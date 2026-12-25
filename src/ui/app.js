@@ -29,13 +29,25 @@ import { FarmWorld3D } from '../world3d/Engine3D.js';
 import { NODE_WORLD_POS, getTerrainHeight } from '../world3d/TerrainAndFoliage.js';
 
 const SAVE_KEY = 'farm_chronicles_three_v1';
+const isMobileViewport = () => window.innerWidth <= 768;
 
 let state = loadState();
 let openDrawer = null;
-let inspectorOpen = true;
+// 手机端默认先收起右侧详情卡，让玩家进场直接看到完整 3D 村庄；点击任意 3D 建筑再上弹底部卡片
+let inspectorOpen = !isMobileViewport();
+let guideCollapsed = isMobileViewport();
+let touchMode = 'pan'; // 'pan' | 'orbit'（手机单指模式切换）
 let world3d = null;
 let worldDirty = true;
 let lastHudKey = '';
+
+function haptic(ms = 10) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(ms);
+  } catch {
+    // ignore unsupported environments
+  }
+}
 
 function loadState() {
   try {
@@ -68,6 +80,7 @@ function markDirty() {
 
 function handleInteriorAction(act) {
   if (!act) return;
+  haptic(12);
   if (act.kind === 'open_drawer') {
     openDrawer = act.drawer;
     inspectorOpen = false;
@@ -86,6 +99,7 @@ function initThreeWorld() {
   const canvas = document.getElementById('canvas3d');
   world3d = new FarmWorld3D(canvas, {
     onSelectTile(tileId) {
+      haptic(8);
       state.selectedTileId = tileId;
       inspectorOpen = true;
       openDrawer = null;
@@ -122,13 +136,13 @@ function getShortStatus(tile) {
     const c = tile.cropId ? CROPS[tile.cropId] : null;
     return c ? `${c.shortName} ${Math.round(tile.cropProgress)}%` : `地力${Math.round(tile.fertility)}`;
   }
-  if (tile.kind === 'livestock') return `Lv.${state.buildingLevels.A3 || 1} · 肥${Math.round(tile.manureProgress)}%`;
+  if (tile.kind === 'livestock') return `Lv.${state.buildingLevels.A3 || 1}`;
   if (tile.kind === 'self_plot') return state.selfPlotPausedTerms > 0 ? '暂缓' : `${Math.round(tile.harvestProgress)}%`;
   if (tile.kind === 'canal') return '通水';
-  if (tile.kind === 'research') return `Lv.${state.buildingLevels.D2 || 1} 科技屋`;
+  if (tile.kind === 'research') return `Lv.${state.buildingLevels.D2 || 1}`;
   if (tile.kind === 'outpost') return '驿口';
-  if (tile.kind === 'granary') return `Lv.${state.buildingLevels.A2 || 1} · ${Math.floor(state.grain)}斤`;
-  return `Lv.${state.buildingLevels.A1 || 1} · 红旗${state.redFlags}`;
+  if (tile.kind === 'granary') return `${Math.floor(state.grain)}斤`;
+  return `Lv.${state.buildingLevels.A1 || 1}`;
 }
 
 function updateFloatingLabels() {
@@ -136,7 +150,8 @@ function updateFloatingLabels() {
   const wrap = document.getElementById('world-labels');
   if (!wrap) return;
 
-  // 室内模式：投影 3D 室内可点击热点标签
+  const mobile = isMobileViewport();
+
   if (world3d.mode === 'interior') {
     const spots = world3d.interiorHotspots || [];
     const sigAll = `in|${world3d.interiorTileId}|${spots.map((s) => s.label).join('|')}`;
@@ -155,26 +170,30 @@ function updateFloatingLabels() {
         el.style.display = 'none';
       } else {
         el.style.display = 'inline-flex';
-        el.style.left = `${scr.x.toFixed(1)}px`;
-        el.style.top = `${scr.y.toFixed(1)}px`;
+        const padX = mobile ? 92 : 76;
+        const minY = mobile ? 176 : 110;
+        const maxY = window.innerHeight - (mobile ? 104 : 90);
+        el.style.left = `${Math.max(padX, Math.min(window.innerWidth - padX, scr.x)).toFixed(1)}px`;
+        el.style.top = `${Math.max(minY, Math.min(maxY, scr.y)).toFixed(1)}px`;
       }
     });
     return;
   }
 
-  // 室外模式：投影 12 个 3D 建筑与地块名牌
   if (wrap.dataset.modeSig !== 'outdoor') {
     wrap.dataset.modeSig = 'outdoor';
     wrap.innerHTML = state.tiles.map((t) => `<div class="world-tag" id="wtag-${t.id}" data-action="select-tile" data-tile="${t.id}"></div>`).join('');
   }
 
+  const minOutY = mobile ? 160 : 70;
+  const maxOutY = window.innerHeight - (mobile ? 88 : 50);
   for (const tile of state.tiles) {
     const el = document.getElementById(`wtag-${tile.id}`);
     if (!el) continue;
     const pos = NODE_WORLD_POS[tile.id];
     const baseY = getTerrainHeight(pos.x, pos.z);
     const scr = world3d.projectToScreen(new THREE.Vector3(pos.x, baseY + pos.labelY, pos.z));
-    if (!scr || scr.x < -80 || scr.x > window.innerWidth + 80 || scr.y < -40 || scr.y > window.innerHeight + 40) {
+    if (!scr || scr.x < -50 || scr.x > window.innerWidth + 50 || scr.y < minOutY || scr.y > maxOutY) {
       el.style.display = 'none';
       continue;
     }
@@ -188,11 +207,11 @@ function updateFloatingLabels() {
     const warn = tile.fog === 'unlocked' && tile.kind === 'field' && (tile.moisture < 32 || tile.fertility < 45);
     const shortName = tile.name.replace(/（.*）/, '');
     const canEnter = pos.enterable && tile.fog === 'unlocked';
-    const sig = `${sel}|${tile.fog}|${shortName}|${stat}|${workers}|${canEnter}`;
+    const sig = `${mobile}|${sel}|${tile.fog}|${shortName}|${stat}|${workers}|${canEnter}`;
     if (el.dataset.sig !== sig) {
       el.dataset.sig = sig;
       el.className = `world-tag fog-${tile.fog} ${sel ? 'selected' : ''}`;
-      el.innerHTML = `<span class="wt-code">${tile.id}</span><span class="wt-name">${shortName}</span><span class="wt-stat ${warn ? 'warn' : ''}">${stat}</span>${canEnter ? '<span class="wt-enter">可进入</span>' : ''}${tile.maxWorkers > 0 && tile.fog !== 'shrouded' ? `<span class="wt-workers">${workers}/${tile.maxWorkers}</span>` : ''}`;
+      el.innerHTML = `<span class="wt-code">${tile.id}</span><span class="wt-name">${shortName}</span><span class="wt-stat ${warn ? 'warn' : ''}">${stat}</span>${canEnter ? `<span class="wt-enter">${mobile ? '进' : '可进入'}</span>` : ''}${tile.maxWorkers > 0 && tile.fog !== 'shrouded' ? `<span class="wt-workers">${workers}/${tile.maxWorkers}</span>` : ''}`;
     }
   }
 }
@@ -261,18 +280,17 @@ function renderInspector() {
   } else if (tile.kind === 'self_plot') {
     body = `<div class="stat-box"><div class="stat-top"><span>自留地收成</span><span class="stat-v tabular">${Math.round(tile.harvestProgress)}%</span></div><div class="mini-track"><div class="mini-fill crop" style="width:${Math.round(tile.harvestProgress)}%"></div></div></div>`;
   } else if (tile.kind === 'research') {
-    body = `<div class="stat-box">点击下方进入 <strong>科技屋 3D 室内场景</strong>，或在底栏「土法农技」中研发矮秆小麦与三系杂交水稻。</div>`;
+    body = `<div class="stat-box">点击上方进入 <strong>科技屋 3D 室内场景</strong>，或在底栏「农技」研发矮秆小麦与三系杂交水稻。</div>`;
   } else if (tile.kind === 'hq') {
     body = `<div class="stat-box"><strong>${term.name}农谚：</strong>${term.proverb}</div><div class="row-wrap"><button class="btn-sm" data-action="toggle-autopause">事件自动暂停：${state.autoPause ? '开' : '关'}</button><button class="btn-sm" data-action="reset">重新开局</button></div>`;
   }
 
-  // 进入独立 3D 室内场景 & 升级建筑形态按钮区
   let buildingOps = '';
   if (canEnter || nextUp) {
     const canAffordUp = nextUp && state.grain >= nextUp.costGrain && state.workpoints >= nextUp.costWorkpoints;
     buildingOps = `
       <div class="building-ops-box">
-        ${canEnter ? `<button id="btn-enter-interior" class="btn-water" style="width:100%" data-action="enter-interior" data-tile="${tile.id}">进入「${tile.name.replace(/（.*）/, '')}」独立 3D 室内交互</button>` : ''}
+        ${canEnter ? `<button id="btn-enter-interior" class="btn-water" style="width:100%" data-action="enter-interior" data-tile="${tile.id}">进入「${tile.name.replace(/（.*）/, '')}」独立 3D 室内</button>` : ''}
         ${nextUp ? `
           <div class="upgrade-card">
             <div class="stat-top"><span class="stat-v">升级 3D 形态：Lv.${curLv} → Lv.${nextUp.nextLevel}</span><span class="tabular">粮${nextUp.costGrain} · 分${nextUp.costWorkpoints}</span></div>
@@ -301,6 +319,7 @@ function renderInspector() {
 
   return `
     <aside class="inspector-card" aria-label="建筑与农活详情">
+      <div class="sheet-handle"></div>
       <div class="insp-head">
         <div>
           <div class="insp-kicker">${kicker} · ${term.name}</div>
@@ -322,7 +341,7 @@ function renderDrawer() {
   let content = '';
 
   if (openDrawer === 'ledger') {
-    title = '生产大队账本 · 全队 10 名社员工分池';
+    title = '生产大队账本 · 10 名社员工分池';
     content = `<div class="card-grid">${state.villagers.map((v) => {
       const as = v.assignedTileId ? state.tiles.find((t) => t.id === v.assignedTileId) : null;
       const canAs = selectedTile && selectedTile.fog !== 'shrouded' && selectedTile.maxWorkers > 0 && v.sickTerms <= 0 && v.assignedTileId !== selectedTile.id;
@@ -338,24 +357,24 @@ function renderDrawer() {
         </div>`;
     }).join('')}</div>`;
   } else if (openDrawer === 'contest') {
-    title = '全队劳动竞赛 & 季度流动红旗（方案 C）';
+    title = '全队劳动竞赛 & 流动红旗（方案 C）';
     const eligible = state.tiles.filter((t) => t.fog !== 'shrouded' && t.maxWorkers > 0 && getTileWorkers(state, t.id).length > 0);
     const canStart = !state.contest.active && state.contest.cooldownTerms === 0;
     content = `
       <div class="stat-grid">
         <div class="sub-card">
           <div class="stat-top"><span class="stat-v">发起劳动竞赛</span><span>${state.contest.active ? `进行中(${state.contest.remainingTerms}节气)` : state.contest.cooldownTerms > 0 ? `冷却(${state.contest.cooldownTerms})` : '就绪'}</span></div>
-          <div style="font-size:12px;color:var(--ink-2)">目标建筑/农田 <strong>效率 +35%、工分 +20%</strong>（持续 2 节气），体力消耗 +40%、口粮消耗 +15%。</div>
+          <div style="font-size:12px;color:var(--ink-2)">目标地块 <strong>效率 +35%、工分 +20%</strong>（持续 2 节气），体力消耗 +40%、口粮消耗 +15%。</div>
           <div class="row-wrap">
-            ${eligible.length ? eligible.map((t) => `<button class="btn-primary btn-sm" data-action="contest" data-tile="${t.id}" ${canStart ? '' : 'disabled'}>${t.id} ${t.name.replace(/（.*）/, '')} 插红旗</button>`).join('') : '<span style="color:var(--ink-muted)">请先派驻社员再发动竞赛</span>'}
+            ${eligible.length ? eligible.map((t) => `<button class="btn-primary btn-sm" data-action="contest" data-tile="${t.id}" ${canStart ? '' : 'disabled'}>${t.id} ${t.name.replace(/（.*）/, '')} 插红旗</button>`).join('') : '<span style="color:var(--ink-muted)">请先派驻社员</span>'}
           </div>
         </div>
         <div class="sub-card">
-          <div class="stat-top"><span class="stat-v">流动红旗评比（秋分/大寒）</span><span class="stat-v">已获 ${state.redFlags} 面</span></div>
+          <div class="stat-top"><span class="stat-v">流动红旗（秋分/大寒）</span><span class="stat-v">已获 ${state.redFlags} 面</span></div>
           <div style="font-size:12px;color:var(--ink-2);line-height:1.65">
-            • 结算存粮 ≥ ${state.grainWarningLine} 斤（当前 ${Math.floor(state.grain)}）<br/>
-            • 本季集体工分 ≥ 160 分（当前 ${Math.floor(state.seasonWorkpoints)}）<br/>
-            • 全员无病倒（${state.hadSickThisSeason ? '本季有病倒' : '全员健康'}）
+            • 存粮 ≥ ${state.grainWarningLine} 斤（当前 ${Math.floor(state.grain)}）<br/>
+            • 本季工分 ≥ 160（当前 ${Math.floor(state.seasonWorkpoints)}）<br/>
+            • 全员无病倒（${state.hadSickThisSeason ? '有病倒' : '全员健康'}）
           </div>
         </div>
       </div>`;
@@ -380,7 +399,7 @@ function renderDrawer() {
         </div>`;
     }).join('')}</div>`;
   } else {
-    title = '青禾村志 · 第一阶段跃迁里程碑（1978–1979 联产承包）';
+    title = '青禾村志 · 第一阶段跃迁里程碑';
     const ms = getMilestones(state);
     content = `
       <div class="card-grid" style="margin-bottom:10px">
@@ -393,6 +412,7 @@ function renderDrawer() {
 
   return `
     <section class="hud-drawer" aria-label="${title}">
+      <div class="sheet-handle"></div>
       <div class="drawer-head">
         <span class="drawer-title">${title}</span>
         <button class="insp-close" data-action="close-drawer">×</button>
@@ -424,7 +444,8 @@ function renderHud(force = false) {
   const term = getSolarTerm(state.termIndex);
   const inMode = world3d ? world3d.mode : 'outdoor';
   const inTileId = world3d ? world3d.interiorTileId : '';
-  const key = `${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.speed}|${Math.floor(state.grain)}|${Math.floor(state.workpoints)}|${state.manure}|${state.selectedTileId}|${inspectorOpen}|${openDrawer}|${Boolean(state.activeModal)}|${state.lastToast}|${JSON.stringify(state.buildingLevels)}`;
+  const mobile = isMobileViewport();
+  const key = `${mobile}|${touchMode}|${guideCollapsed}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.speed}|${Math.floor(state.grain)}|${Math.floor(state.workpoints)}|${state.manure}|${state.selectedTileId}|${inspectorOpen}|${openDrawer}|${Boolean(state.activeModal)}|${state.lastToast}|${JSON.stringify(state.buildingLevels)}`;
   if (!force && key === lastHudKey) return;
   lastHudKey = key;
 
@@ -437,78 +458,99 @@ function renderHud(force = false) {
   const inTile = inTileId ? state.tiles.find((t) => t.id === inTileId) : null;
 
   document.getElementById('hud-root').innerHTML = `
-    <header class="hud-top">
-      <div class="hud-pill">
-        <div class="seal-mini">禾</div>
-        <div>
-          <h1 class="hud-title">青禾村 Three.js 3D</h1>
-          <div class="hud-sub">${inMode === 'interior' && inTile ? `室内 3D 场景 · ${inTile.name}` : '96×72 乡野盆地 · 写实微缩沙盘'}</div>
-        </div>
-        <div class="term-box">
-          <div class="term-line tabular"><span>${state.year}年 · ${term.name}</span><span class="w-chip ${wc}">${state.weather}</span></div>
-          <div class="thin-bar"><div class="thin-fill" style="width:${tp}%"></div></div>
-        </div>
-        <div class="speed-row">
-          <button id="btn-speed-0" class="speed-btn ${state.speed === 0 ? 'active' : ''}" data-action="speed" data-val="0">暂停</button>
-          <button id="btn-speed-1" class="speed-btn ${state.speed === 1 ? 'active' : ''}" data-action="speed" data-val="1">1x</button>
-          <button id="btn-speed-2" class="speed-btn ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2">2x</button>
-        </div>
-      </div>
-
-      <div class="hud-pill res-group">
-        <div class="res-item ${gd ? 'danger' : ''}">
-          <span class="res-k">集体口粮 (底线${state.grainWarningLine})</span>
-          <span class="res-val tabular">${Math.floor(state.grain)} 斤</span>
-        </div>
-        <div class="res-item">
-          <span class="res-k">工分 (闲置${idleCount}人)</span>
-          <span class="res-val tabular">${Math.floor(state.workpoints)} 分</span>
-        </div>
-        <div class="res-item">
-          <span class="res-k">农家肥 · 士气${Math.round(state.morale)}</span>
-          <span class="res-val tabular">${state.manure} 份</span>
-        </div>
-        <div class="res-item">
-          <span class="res-k">红旗 · 跃迁</span>
-          <span class="res-val tabular">${state.redFlags}面 · ${msDone}/4</span>
-        </div>
-      </div>
-    </header>
-
-    <div class="hud-left-stack">
-      ${inMode === 'interior' ? `
-        <div class="interior-banner">
-          <button id="btn-exit-interior" class="btn-primary" data-action="exit-interior">← 返回室外大地图</button>
-          <span style="font-size:12px;color:var(--ink-2)">拖动旋转室内 3D 剖面 · 点击室内物件或悬浮标签交互</span>
-        </div>
-      ` : `
-        <div class="guide-chip">
-          <div class="guide-head">
-            <span class="guide-tag">${guide.title}</span>
-            <button class="btn-sm" data-action="focus-tile" data-tile="${guide.focusTileId}">镜头定位</button>
+    <div class="hud-top-area">
+      <header class="hud-top">
+        <div class="hud-pill">
+          <div class="seal-mini">禾</div>
+          <div class="brand-txt">
+            <h1 class="hud-title">青禾村 Three.js 3D</h1>
+            <div class="hud-sub">${inMode === 'interior' && inTile ? `室内 3D 场景 · ${inTile.name}` : '96×72 乡野盆地 · 写实微缩沙盘'}</div>
           </div>
-          <div class="guide-msg">${guide.text}</div>
+          <div class="term-box">
+            <div class="term-line tabular"><span>${state.year}·${term.name}</span><span class="w-chip ${wc}">${state.weather}</span></div>
+            <div class="thin-bar"><div class="thin-fill" style="width:${tp}%"></div></div>
+          </div>
+          <div class="speed-row">
+            <button id="btn-speed-0" class="speed-btn ${state.speed === 0 ? 'active' : ''}" data-action="speed" data-val="0">暂停</button>
+            <button id="btn-speed-1" class="speed-btn ${state.speed === 1 ? 'active' : ''}" data-action="speed" data-val="1">1x</button>
+            <button id="btn-speed-2" class="speed-btn ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2">2x</button>
+          </div>
         </div>
-      `}
-      <div class="cam-chip">
-        <button class="btn-sm" data-action="cam-rot-l" title="绕当前屏幕中心左转 (Q)">⟲</button>
-        <button class="btn-sm" data-action="cam-rot-r" title="绕当前屏幕中心右转 (E)">⟳</button>
-        <button class="btn-sm" data-action="cam-zoom-in" title="拉近">＋</button>
-        <button class="btn-sm" data-action="cam-zoom-out" title="拉远">－</button>
-        <button class="btn-sm" data-action="cam-reset" title="重置视角">全景</button>
-        <span>${inMode === 'interior' ? '拖拽旋转室内 · 滚轮缩放' : '左键拖动地图 · 右键绕屏幕中心旋转 · WASD'}</span>
+
+        <div class="hud-pill res-group">
+          <div class="res-item ${gd ? 'danger' : ''}">
+            <span class="res-k">${mobile ? '口粮' : `集体口粮 (底线${state.grainWarningLine})`}</span>
+            <span class="res-val tabular">${Math.floor(state.grain)}斤</span>
+          </div>
+          <div class="res-item">
+            <span class="res-k">${mobile ? `工分·闲${idleCount}` : `工分 (闲置${idleCount}人)`}</span>
+            <span class="res-val tabular">${Math.floor(state.workpoints)}分</span>
+          </div>
+          <div class="res-item">
+            <span class="res-k">${mobile ? `肥·气${Math.round(state.morale)}` : `农家肥 · 士气${Math.round(state.morale)}`}</span>
+            <span class="res-val tabular">${state.manure}份</span>
+          </div>
+          <div class="res-item">
+            <span class="res-k">${mobile ? '红旗/跃迁' : '红旗 · 跃迁'}</span>
+            <span class="res-val tabular">${state.redFlags}·${msDone}/4</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="hud-sub-stack">
+        ${inMode === 'interior' ? `
+          <div class="interior-banner">
+            <button id="btn-exit-interior" class="btn-primary btn-sm" data-action="exit-interior">← 返回室外大地图</button>
+            <span>单指旋转室内 · 双指缩放</span>
+          </div>
+        ` : `
+          <div class="guide-chip ${guideCollapsed ? 'collapsed' : ''}">
+            <div class="guide-head">
+              <span class="guide-tag" data-action="toggle-guide" style="cursor:pointer">${guide.title} ${guideCollapsed ? '▾' : '▴'}</span>
+              <button class="btn-sm" data-action="focus-tile" data-tile="${guide.focusTileId}">定位</button>
+            </div>
+            <div class="guide-msg">${guide.text}</div>
+          </div>
+        `}
+        <div class="cam-chip">
+          <button class="btn-sm" data-action="cam-rot-l" title="绕当前屏幕中心左转 (Q)">⟲</button>
+          <button class="btn-sm" data-action="cam-rot-r" title="绕当前屏幕中心右转 (E)">⟳</button>
+          <button class="btn-sm" data-action="cam-zoom-in" title="拉近">＋</button>
+          <button class="btn-sm" data-action="cam-zoom-out" title="拉远">－</button>
+          <button class="btn-sm" data-action="cam-reset" title="重置视角">全景</button>
+          <span>${inMode === 'interior' ? '拖拽旋转室内 · 滚轮缩放' : '左键拖动地图 · 右键绕屏幕中心旋转 · WASD'}</span>
+        </div>
+        ${state.lastToast && (!mobile || (!inspectorOpen && !openDrawer)) ? `<div class="toast-float">${state.lastToast}</div>` : ''}
       </div>
-      ${state.lastToast ? `<div class="toast-float">${state.lastToast}</div>` : ''}
     </div>
+
+    ${!inspectorOpen && !openDrawer ? `
+      <div class="mobile-thumb-pad" aria-label="手机单手镜头操控">
+        ${inMode === 'outdoor' ? `
+          <button id="btn-touch-mode" class="thumb-btn ${touchMode === 'orbit' ? 'mode-orbit' : ''}" data-action="toggle-touch-mode" title="切换单指平移或绕屏心旋转">
+            <span class="thumb-btn-icon">${touchMode === 'orbit' ? '⟳' : '✥'}</span>
+            <span>${touchMode === 'orbit' ? '旋转' : '拖动'}</span>
+          </button>
+        ` : ''}
+        <button class="thumb-btn" data-action="cam-rot-r" title="绕屏心顺时针转45°">
+          <span class="thumb-btn-icon">↻</span>
+          <span>转角</span>
+        </button>
+        <button class="thumb-btn" data-action="cam-reset" title="重置全景">
+          <span class="thumb-btn-icon">⌖</span>
+          <span>全景</span>
+        </button>
+      </div>
+    ` : ''}
 
     ${renderInspector()}
     ${renderDrawer()}
 
     <nav class="hud-dock" aria-label="核心工作台">
-      <button id="tab-ledger" class="dock-btn ${openDrawer === 'ledger' ? 'active' : ''}" data-action="drawer" data-drawer="ledger">账本派工 (10)</button>
-      <button id="tab-contest" class="dock-btn ${openDrawer === 'contest' ? 'active' : ''}" data-action="drawer" data-drawer="contest">劳动竞赛</button>
-      <button id="tab-tech" class="dock-btn ${openDrawer === 'tech' ? 'active' : ''}" data-action="drawer" data-drawer="tech">土法农技 (${state.techs.length}/6)</button>
-      <button id="tab-chronicle" class="dock-btn ${openDrawer === 'chronicle' ? 'active' : ''}" data-action="drawer" data-drawer="chronicle">村志跃迁 (${msDone}/4)</button>
+      <button id="tab-ledger" class="dock-btn ${openDrawer === 'ledger' ? 'active' : ''}" data-action="drawer" data-drawer="ledger">${mobile ? '账本' : '账本派工 (10)'}</button>
+      <button id="tab-contest" class="dock-btn ${openDrawer === 'contest' ? 'active' : ''}" data-action="drawer" data-drawer="contest">${mobile ? '竞赛' : '劳动竞赛'}</button>
+      <button id="tab-tech" class="dock-btn ${openDrawer === 'tech' ? 'active' : ''}" data-action="drawer" data-drawer="tech">${mobile ? `农技${state.techs.length}/6` : `土法农技 (${state.techs.length}/6)`}</button>
+      <button id="tab-chronicle" class="dock-btn ${openDrawer === 'chronicle' ? 'active' : ''}" data-action="drawer" data-drawer="chronicle">${mobile ? `村志${msDone}/4` : `村志跃迁 (${msDone}/4)`}</button>
     </nav>
 
     ${renderModal()}
@@ -522,22 +564,37 @@ document.addEventListener('click', (e) => {
 
   switch (a) {
     case 'speed':
+      haptic(8);
       state.speed = Number(el.dataset.val);
       break;
+    case 'toggle-guide':
+      guideCollapsed = !guideCollapsed;
+      renderHud(true);
+      return;
+    case 'toggle-touch-mode':
+      haptic(10);
+      touchMode = touchMode === 'pan' ? 'orbit' : 'pan';
+      if (world3d) world3d.setTouchMode(touchMode);
+      state.lastToast = touchMode === 'orbit' ? '单指模式：绕屏幕中心 360° 旋转（双指随时缩放）' : '单指模式：拖动平移大地图（双指随时旋转/缩放）';
+      renderHud(true);
+      return;
     case 'select-tile':
+      haptic(8);
       state.selectedTileId = el.dataset.tile;
       inspectorOpen = true;
       openDrawer = null;
       markDirty();
       break;
     case 'focus-tile':
+      haptic(8);
       state.selectedTileId = el.dataset.tile;
-      inspectorOpen = true;
+      inspectorOpen = !isMobileViewport();
       openDrawer = null;
       if (world3d) world3d.focusTile(el.dataset.tile);
       markDirty();
       break;
     case 'enter-interior':
+      haptic(14);
       if (world3d) {
         openDrawer = null;
         inspectorOpen = false;
@@ -545,11 +602,12 @@ document.addEventListener('click', (e) => {
       }
       break;
     case 'exit-interior':
+      haptic(10);
       if (world3d) {
         const prevTile = world3d.interiorTileId;
         world3d.exitInterior();
         if (prevTile) state.selectedTileId = prevTile;
-        inspectorOpen = true;
+        inspectorOpen = !isMobileViewport();
         openDrawer = null;
         markDirty();
       }
@@ -561,6 +619,7 @@ document.addEventListener('click', (e) => {
       return;
     }
     case 'upgrade-building':
+      haptic(18);
       upgradeBuilding(state, el.dataset.tile);
       markDirty();
       break;
@@ -569,6 +628,7 @@ document.addEventListener('click', (e) => {
       markDirty();
       break;
     case 'drawer':
+      haptic(8);
       openDrawer = openDrawer === el.dataset.drawer ? null : el.dataset.drawer;
       if (openDrawer) {
         inspectorOpen = false;
@@ -594,6 +654,7 @@ document.addEventListener('click', (e) => {
       if (world3d) world3d.resetCamera();
       return;
     case 'quick-assign':
+      haptic(10);
       quickAssignToTile(state, el.dataset.tile);
       markDirty();
       break;
@@ -602,6 +663,7 @@ document.addEventListener('click', (e) => {
       markDirty();
       break;
     case 'assign':
+      haptic(8);
       assignVillager(state, el.dataset.villager, el.dataset.tile);
       markDirty();
       break;
@@ -610,26 +672,32 @@ document.addEventListener('click', (e) => {
       markDirty();
       break;
     case 'plant':
+      haptic(10);
       plantCrop(state, el.dataset.tile, el.dataset.crop);
       markDirty();
       break;
     case 'manure':
+      haptic(10);
       applyManure(state, el.dataset.tile);
       markDirty();
       break;
     case 'water':
+      haptic(10);
       emergencyWater(state, el.dataset.tile);
       markDirty();
       break;
     case 'contest':
+      haptic(16);
       startLaborContest(state, el.dataset.tile);
       markDirty();
       break;
     case 'tech':
+      haptic(16);
       researchTech(state, el.dataset.tech);
       markDirty();
       break;
     case 'resolve':
+      haptic(10);
       resolveEventChoice(state, el.dataset.choice);
       markDirty();
       break;
@@ -639,7 +707,7 @@ document.addEventListener('click', (e) => {
     case 'reset':
       state = createInitialState();
       openDrawer = null;
-      inspectorOpen = true;
+      inspectorOpen = !isMobileViewport();
       if (world3d) {
         world3d.exitInterior();
         world3d.resetCamera();
@@ -653,6 +721,8 @@ document.addEventListener('click', (e) => {
   saveState();
   renderHud(true);
 });
+
+window.addEventListener('resize', () => renderHud(true));
 
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -668,7 +738,7 @@ document.addEventListener('keydown', (e) => {
     renderHud(true);
   } else if (e.code === 'Escape' && world3d && world3d.mode === 'interior') {
     world3d.exitInterior();
-    inspectorOpen = true;
+    inspectorOpen = !isMobileViewport();
     markDirty();
     renderHud(true);
   }

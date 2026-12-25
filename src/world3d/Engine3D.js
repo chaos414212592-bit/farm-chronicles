@@ -11,7 +11,7 @@ import { createInteriorScene } from './InteriorScenes.js';
 import { isCanalUnlocked } from '../engine/simulation.js';
 import { isWinterTerm } from '../data/solarTerms.js';
 
-// Three.js 主引擎：室外 96x72 大地图 + 屏幕中心轴心轨道相机（左键拖动平移、右键绕当前屏幕中心 360° 旋转）+ 独立 3D 室内场景切换器
+// Three.js 主引擎：支持桌面键鼠 + 手机原生多点触控（单指平移/旋转切换、双指捏合缩放、双指旋转与俯仰，全部严格绕当前屏幕视角中心）
 
 export class FarmWorld3D {
   constructor(canvas, callbacks) {
@@ -58,24 +58,27 @@ export class FarmWorld3D {
 
     this.camera = new THREE.PerspectiveCamera(40, 1.6, 0.4, 240);
 
-    // 室外屏幕中心轴心相机（target 即当前屏幕正中央的 3D 地面焦点！）
+    // 手机单指操作模式：'pan'（单指拖动大地图）| 'orbit'（单指绕屏幕中心旋转）
+    this.touchOneFingerMode = 'pan';
+
+    const isPortrait = window.innerWidth < window.innerHeight;
     this.outdoorCam = {
       yaw: 0.42, targetYaw: 0.42,
       pitch: 0.62, targetPitch: 0.62,
-      dist: 34, targetDist: 34,
+      dist: isPortrait ? 40 : 34, targetDist: isPortrait ? 40 : 34,
       tx: -6, ty: 0.2, tz: 4,
       targetTx: -6, targetTy: 0.2, targetTz: 4
     };
 
     // 室内 3D 剖面场景状态与相机
-    this.mode = 'outdoor'; // 'outdoor' | 'interior'
+    this.mode = 'outdoor';
     this.interiorTileId = null;
     this.interiorScene = null;
     this.interiorHotspots = [];
     this.interiorCam = {
       yaw: 0.68, targetYaw: 0.68,
       pitch: 0.56, targetPitch: 0.56,
-      dist: 15.5, targetDist: 15.5,
+      dist: isPortrait ? 19.5 : 15.5, targetDist: isPortrait ? 19.5 : 15.5,
       tx: 0, ty: 1.4, tz: 0
     };
 
@@ -90,79 +93,161 @@ export class FarmWorld3D {
     window.addEventListener('resize', () => this._onResize());
   }
 
+  setTouchMode(mode) {
+    this.touchOneFingerMode = mode === 'orbit' ? 'orbit' : 'pan';
+  }
+
   _onResize() {
     const w = Math.max(1, this.canvas.clientWidth);
     const h = Math.max(1, this.canvas.clientHeight);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // 手机竖屏自动适度放宽视场角，让村庄两侧不被裁切
+    this.camera.fov = w < h ? 48 : 40;
     this.camera.updateProjectionMatrix();
   }
 
+  _panCamera(dx, dy) {
+    const cam = this.outdoorCam;
+    const panScale = cam.dist * 0.0016;
+    const cosY = Math.cos(cam.yaw);
+    const sinY = Math.sin(cam.yaw);
+    const moveX = (-dx * cosY - dy * sinY) * panScale;
+    const moveZ = (dx * sinY - dy * cosY) * panScale;
+    cam.targetTx = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, cam.targetTx + moveX));
+    cam.targetTz = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, cam.targetTz + moveZ));
+    cam.targetTy = Math.max(0, getTerrainHeight(cam.targetTx, cam.targetTz));
+  }
+
+  _orbitCamera(dx, dy) {
+    const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
+    cam.targetYaw -= dx * 0.0072;
+    const minP = this.mode === 'interior' ? 0.25 : 0.26;
+    const maxP = this.mode === 'interior' ? 1.15 : 1.24;
+    cam.targetPitch = Math.max(minP, Math.min(maxP, cam.targetPitch + dy * 0.0058));
+  }
+
   _bindControls() {
-    let dragging = false;
-    let dragMode = 'pan'; // 室外：左键平移大地图、右键绕屏幕中心旋转；室内：左/右键皆旋转
-    let lastX = 0, lastY = 0, moved = 0;
+    // 追踪所有活跃触点（兼容鼠标 + 单指 + 双指捏合/旋转/俯仰）
+    const activePointers = new Map(); // pointerId -> { x, y, startX, startY, type, button }
+    let singleDragMode = 'pan';
+    let singleMoved = 0;
+    let hadMultiTouch = false;
+    let prevPinchDist = 0;
+    let prevPinchAngle = 0;
+    let prevMidY = 0;
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    const getTwoPointers = () => {
+      const arr = Array.from(activePointers.values());
+      return arr.length >= 2 ? [arr[0], arr[1]] : null;
+    };
+
     this.canvas.addEventListener('pointerdown', (e) => {
-      dragging = true;
-      if (this.mode === 'interior') {
-        dragMode = 'orbit';
-      } else {
-        dragMode = (e.button === 2 || e.button === 1 || e.shiftKey) ? 'orbit' : 'pan';
-      }
-      lastX = e.clientX;
-      lastY = e.clientY;
-      moved = 0;
       this.canvas.setPointerCapture(e.pointerId);
+      activePointers.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+        startX: e.clientX,
+        startY: e.clientY,
+        type: e.pointerType,
+        button: e.button
+      });
+
+      if (activePointers.size === 1) {
+        hadMultiTouch = false;
+        singleMoved = 0;
+        if (this.mode === 'interior') {
+          singleDragMode = 'orbit';
+        } else if (e.pointerType === 'touch') {
+          singleDragMode = this.touchOneFingerMode;
+        } else {
+          singleDragMode = (e.button === 2 || e.button === 1 || e.shiftKey) ? 'orbit' : 'pan';
+        }
+      } else if (activePointers.size === 2) {
+        hadMultiTouch = true;
+        const [p1, p2] = getTwoPointers();
+        prevPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        prevPinchAngle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+        prevMidY = (p1.y + p2.y) / 2;
+      }
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (dragging) {
-        const dx = e.clientX - lastX;
-        const dy = e.clientY - lastY;
-        moved += Math.hypot(dx, dy);
-        lastX = e.clientX;
-        lastY = e.clientY;
+      if (!activePointers.has(e.pointerId)) {
+        if (e.pointerType === 'mouse') this._updateHoverCursor(e.clientX, e.clientY);
+        return;
+      }
+
+      const ptr = activePointers.get(e.pointerId);
+      const dx = e.clientX - ptr.x;
+      const dy = e.clientY - ptr.y;
+      ptr.x = e.clientX;
+      ptr.y = e.clientY;
+
+      if (activePointers.size === 1 && !hadMultiTouch) {
+        singleMoved += Math.hypot(dx, dy);
+        if (singleDragMode === 'orbit') {
+          this._orbitCamera(dx, dy);
+        } else {
+          this._panCamera(dx, dy);
+        }
+      } else if (activePointers.size >= 2) {
+        // 双指：捏合缩放 + 双指扭转360°旋转 + 双指上下拖动调整俯仰角（全部绕当前屏幕中心！）
+        const [p1, p2] = getTwoPointers();
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+        const midY = (p1.y + p2.y) / 2;
 
         const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
-        if (dragMode === 'orbit') {
-          // 严格以当前屏幕视角中心（cam.tx, cam.ty, cam.tz）为轴心旋转！
-          cam.targetYaw -= dx * 0.0068;
-          const minP = this.mode === 'interior' ? 0.25 : 0.26;
-          const maxP = this.mode === 'interior' ? 1.15 : 1.24;
-          cam.targetPitch = Math.max(minP, Math.min(maxP, cam.targetPitch + dy * 0.0055));
-        } else {
-          // 左键在大地图上沿当前屏幕水平面平滑拖动平移
-          const panScale = cam.dist * 0.00145;
-          const cosY = Math.cos(cam.yaw);
-          const sinY = Math.sin(cam.yaw);
-          // 屏幕右方向 = (cosY, -sinY), 屏幕前方向 = (-sinY, -cosY)
-          const moveX = (-dx * cosY - dy * sinY) * panScale;
-          const moveZ = (dx * sinY - dy * cosY) * panScale;
-          cam.targetTx = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, cam.targetTx + moveX));
-          cam.targetTz = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, cam.targetTz + moveZ));
-          cam.targetTy = Math.max(0, getTerrainHeight(cam.targetTx, cam.targetTz));
+        if (prevPinchDist > 10 && dist > 10) {
+          const scaleDelta = (prevPinchDist - dist) * (cam.dist * 0.0045);
+          const minD = this.mode === 'interior' ? 8.5 : 11;
+          const maxD = this.mode === 'interior' ? 26 : 62;
+          cam.targetDist = Math.max(minD, Math.min(maxD, cam.targetDist + scaleDelta));
         }
-      } else {
-        this._updateHoverCursor(e.clientX, e.clientY);
+
+        // 处理角度跨越 ±PI 跳变
+        let dAngle = angle - prevPinchAngle;
+        if (dAngle > Math.PI) dAngle -= Math.PI * 2;
+        if (dAngle < -Math.PI) dAngle += Math.PI * 2;
+        cam.targetYaw -= dAngle * 1.15;
+
+        // 双指整体上下滑动控制俯仰视角
+        const dMidY = midY - prevMidY;
+        const minP = this.mode === 'interior' ? 0.25 : 0.26;
+        const maxP = this.mode === 'interior' ? 1.15 : 1.24;
+        cam.targetPitch = Math.max(minP, Math.min(maxP, cam.targetPitch + dMidY * 0.0045));
+
+        prevPinchDist = dist;
+        prevPinchAngle = angle;
+        prevMidY = midY;
       }
     });
 
-    this.canvas.addEventListener('pointerup', (e) => {
-      if (!dragging) return;
-      dragging = false;
-      if (moved < 6) {
-        this._handleClick(e.clientX, e.clientY);
+    const onPointerEnd = (e) => {
+      const ptr = activePointers.get(e.pointerId);
+      activePointers.delete(e.pointerId);
+      if (ptr && activePointers.size === 0 && !hadMultiTouch) {
+        const tapLimit = ptr.type === 'touch' ? 14 : 6;
+        if (singleMoved < tapLimit) {
+          this._handleClick(e.clientX, e.clientY);
+        }
       }
-    });
+      if (activePointers.size < 2) {
+        prevPinchDist = 0;
+      }
+    };
+
+    this.canvas.addEventListener('pointerup', onPointerEnd);
+    this.canvas.addEventListener('pointercancel', onPointerEnd);
 
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
       const minD = this.mode === 'interior' ? 8.5 : 11;
-      const maxD = this.mode === 'interior' ? 23 : 60;
+      const maxD = this.mode === 'interior' ? 26 : 62;
       cam.targetDist = Math.max(minD, Math.min(maxD, cam.targetDist + e.deltaY * 0.02));
     }, { passive: false });
 
@@ -209,7 +294,6 @@ export class FarmWorld3D {
     }
   }
 
-  // ===== 室外/室内场景同步 =====
   syncWorld(state, inspectorOpen) {
     const canalOpen = isCanalUnlocked(state);
     if (this.lastCanalState !== canalOpen) {
@@ -219,7 +303,6 @@ export class FarmWorld3D {
       this.worldRoot.add(built.root);
     }
 
-    // 重建 12 个建筑与农田节点（含 Lv.1-Lv.3 形态变化与高密度作物）
     while (this.nodesRoot.children.length) this.nodesRoot.remove(this.nodesRoot.children[0]);
     this.animRefs = { flags: [], villagers: [], drones: [], cropMeshes: [] };
 
@@ -229,7 +312,6 @@ export class FarmWorld3D {
       this.nodesRoot.add(g);
     });
 
-    // 若正在室内场景，则刷新室内 3D 模型（如升级或存粮变化立即体现在室内！）
     if (this.mode === 'interior' && this.interiorTileId) {
       this._buildInterior(this.interiorTileId, state);
     }
@@ -258,9 +340,10 @@ export class FarmWorld3D {
   enterInterior(tileId, state) {
     this.mode = 'interior';
     this.interiorTileId = tileId;
+    const isPortrait = this.canvas.clientWidth < this.canvas.clientHeight;
     this.interiorCam.targetYaw = 0.68;
     this.interiorCam.targetPitch = 0.56;
-    this.interiorCam.targetDist = 15.5;
+    this.interiorCam.targetDist = isPortrait ? 19.5 : 15.5;
     this._buildInterior(tileId, state);
     this.renderer.shadowMap.needsUpdate = true;
   }
@@ -282,10 +365,11 @@ export class FarmWorld3D {
   focusTile(tileId) {
     const p = NODE_WORLD_POS[tileId];
     if (!p) return;
+    const isPortrait = this.canvas.clientWidth < this.canvas.clientHeight;
     this.outdoorCam.targetTx = p.x;
     this.outdoorCam.targetTz = p.z;
     this.outdoorCam.targetTy = Math.max(0, getTerrainHeight(p.x, p.z));
-    this.outdoorCam.targetDist = Math.min(this.outdoorCam.targetDist, 24);
+    this.outdoorCam.targetDist = Math.min(this.outdoorCam.targetDist, isPortrait ? 30 : 24);
   }
 
   rotateBy(deltaYaw) {
@@ -296,18 +380,19 @@ export class FarmWorld3D {
   zoomBy(deltaDist) {
     const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
     const minD = this.mode === 'interior' ? 8.5 : 11;
-    const maxD = this.mode === 'interior' ? 23 : 60;
+    const maxD = this.mode === 'interior' ? 26 : 62;
     cam.targetDist = Math.max(minD, Math.min(maxD, cam.targetDist + deltaDist));
   }
 
   resetCamera() {
+    const isPortrait = this.canvas.clientWidth < this.canvas.clientHeight;
     if (this.mode === 'interior') {
       this.interiorCam.targetYaw = 0.68;
       this.interiorCam.targetPitch = 0.56;
-      this.interiorCam.targetDist = 15.5;
+      this.interiorCam.targetDist = isPortrait ? 19.5 : 15.5;
     } else {
       Object.assign(this.outdoorCam, {
-        targetYaw: 0.42, targetPitch: 0.62, targetDist: 34,
+        targetYaw: 0.42, targetPitch: 0.62, targetDist: isPortrait ? 40 : 34,
         targetTx: -6, targetTy: 0.2, targetTz: 4
       });
     }
@@ -345,7 +430,6 @@ export class FarmWorld3D {
   renderFrame(timeSec, dt) {
     this._updateKeyboard(dt);
 
-    // 平滑阻尼更新当前激活相机（轴心 = cam.tx, cam.ty, cam.tz）
     const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
     const k = Math.min(1, dt * 10);
     cam.yaw += (cam.targetYaw - cam.yaw) * k;
@@ -365,7 +449,6 @@ export class FarmWorld3D {
     );
     this.camera.lookAt(cam.tx, cam.ty, cam.tz);
 
-    // 动态环境动画：水波流动、红旗迎风飘扬、无人机悬停、3D 草帽社员劳作
     this.mats.textures.waterBump.offset.x = (timeSec * 0.14) % 1;
     this.mats.textures.waterBump.offset.y = (timeSec * 0.05) % 1;
 
