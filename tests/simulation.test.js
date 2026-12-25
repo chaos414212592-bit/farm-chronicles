@@ -9,6 +9,8 @@ import {
   applyManure,
   startLaborContest,
   researchTech,
+  upgradeBuilding,
+  performIndoorAction,
   resolveEventChoice,
   harvestField,
   getMilestones
@@ -131,4 +133,32 @@ test('researching hybrid rice and completing all 4 milestones triggers Stage 1 v
   assert.equal(milestones.every((m) => m.done), true);
   assert.equal(s.victoryAchieved, true);
   assert.equal(s.activeModal.kind, 'victory');
+});
+
+test('upgrading A2 granary and D2 tech house advances Lv.1 -> Lv.2 -> Lv.3 with real bonuses', () => {
+  const s = createInitialState();
+  s.grain = 1600;
+  s.workpoints = 1600;
+  s.tiles.find((t) => t.id === 'D2').fog = 'unlocked';
+
+  assert.equal(upgradeBuilding(s, 'A2').ok, true);
+  assert.equal(s.buildingLevels.A2, 2);
+  assert.equal(s.grainCap, 3600);
+
+  assert.equal(upgradeBuilding(s, 'A2').ok, true);
+  assert.equal(s.buildingLevels.A2, 3);
+  assert.equal(s.grainCap, 6500);
+
+  assert.equal(upgradeBuilding(s, 'D2').ok, true);
+  assert.equal(s.buildingLevels.D2, 2);
+  assert.equal(upgradeBuilding(s, 'D2').ok, true);
+  assert.equal(s.buildingLevels.D2, 3);
+});
+
+test('indoor scene interactive actions award bonuses and enforce per-term cooldown', () => {
+  const s = createInitialState();
+  const prevManure = s.manure;
+  assert.equal(performIndoorAction(s, 'indoor_manure', 'A3').ok, true);
+  assert.equal(s.manure, prevManure + 1);
+  assert.equal(performIndoorAction(s, 'indoor_manure', 'A3').ok, false);
 });

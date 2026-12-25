@@ -308,6 +308,110 @@ export function researchTech(state, techId) {
   return { ok: true, msg: state.lastToast };
 }
 
+// 核心建筑 Lv.1 → Lv.2 → Lv.3 形态蜕变与增益配置
+export const BUILDING_UPGRADES = {
+  A1: [
+    null,
+    { name: '二层村委小楼 + 供销代销点', costGrain: 200, costWorkpoints: 200, desc: '升级为二层青砖村委楼与供销门市：全队效率 +12%，声望 +10！' },
+    { name: '乡村振兴数字与直播中心', costGrain: 360, costWorkpoints: 380, desc: '蜕变为现代新中式数字展厅：全队效率再 +18%，士气与声望大幅提升！' }
+  ],
+  A2: [
+    null,
+    { name: '青砖防潮大粮库', costGrain: 180, costWorkpoints: 180, desc: '土坯筒仓升级为青砖天窗大粮库：储粮容量提升至 3,600 斤！' },
+    { name: '波纹钢板立筒仓群与冷链月台', costGrain: 340, costWorkpoints: 360, desc: '升级为现代金属钢板筒仓群：储粮容量跃升至 6,500 斤！' }
+  ],
+  A3: [
+    null,
+    { name: '红砖养殖场 + 户用沼气池', costGrain: 180, costWorkpoints: 180, desc: '新增绿色圆形沼气池穹顶：积肥速度 +60%，立即赠农家肥 +2！' },
+    { name: '现代生态循环种养牧场', costGrain: 340, costWorkpoints: 360, desc: '升级为双沼气罐恒温生态牧场：积肥翻倍，全队熟田地力 +10！' }
+  ],
+  D2: [
+    null,
+    { name: '青砖钢架玻璃农业科技屋', costGrain: 220, costWorkpoints: 240, desc: '竹木拱棚升级为钢架玻璃温室与气象百叶箱：全队作物单产 +12%！' },
+    { name: '物联网数字农业中枢（配无人机坪）', costGrain: 400, costWorkpoints: 460, desc: '蜕变为光伏智慧温室与屋顶无人机起降中枢：全队单产 +25%，全局抗旱保墒！' }
+  ]
+};
+
+export function getNextBuildingUpgrade(state, tileId) {
+  const list = BUILDING_UPGRADES[tileId];
+  if (!list) return null;
+  const lv = (state.buildingLevels && state.buildingLevels[tileId]) || 1;
+  return list[lv] ? { nextLevel: lv + 1, ...list[lv] } : null;
+}
+
+export function upgradeBuilding(state, tileId) {
+  const tile = state.tiles.find((t) => t.id === tileId);
+  const info = getNextBuildingUpgrade(state, tileId);
+  if (!tile || !info) return { ok: false, msg: '该建筑已达当前最高形态' };
+  if (tile.fog !== 'unlocked') return { ok: false, msg: '请先修缮解锁该建筑后再升级' };
+  if (state.grain < info.costGrain) return { ok: false, msg: `集体口粮不足（需 ${info.costGrain} 斤）` };
+  if (state.workpoints < info.costWorkpoints) return { ok: false, msg: `累计工分不足（需 ${info.costWorkpoints} 分）` };
+
+  state.grain -= info.costGrain;
+  state.workpoints -= info.costWorkpoints;
+  if (!state.buildingLevels) state.buildingLevels = { A1: 1, A2: 1, A3: 1, D2: 1 };
+  state.buildingLevels[tileId] = info.nextLevel;
+  tile.name = `${info.name}（Lv.${info.nextLevel}）`;
+
+  if (tileId === 'A1') {
+    state.reputation = Math.min(100, state.reputation + 12);
+    state.morale = Math.min(100, state.morale + 10);
+  } else if (tileId === 'A2') {
+    state.grainCap = info.nextLevel === 2 ? Math.max(state.grainCap, 3600) : Math.max(state.grainCap, 6500);
+  } else if (tileId === 'A3') {
+    state.manure += 2;
+    if (info.nextLevel === 3) {
+      state.tiles.forEach((t) => {
+        if (t.kind === 'field' && t.fog === 'unlocked') t.fertility = Math.min(100, t.fertility + 10);
+      });
+    }
+  } else if (tileId === 'D2' && info.nextLevel === 3) {
+    state.tiles.forEach((t) => {
+      if (t.kind === 'field') t.irrigated = true;
+    });
+  }
+
+  addChronicle(state, `建筑形态蜕变：${info.name}`, info.desc);
+  state.lastToast = `升级落成！${tile.id} 3D 形态已蜕变为 Lv.${info.nextLevel}「${info.name}」！`;
+  return { ok: true, msg: state.lastToast };
+}
+
+export function performIndoorAction(state, kind, tileId) {
+  if (!state.indoorCooldowns) state.indoorCooldowns = {};
+  const cdKey = `${kind}_${tileId || ''}`;
+  if ((state.indoorCooldowns[cdKey] || 0) > state.totalTermsElapsed) {
+    state.lastToast = '本节气已照料过该室内设施，下个节气再来吧！';
+    return { ok: false, msg: state.lastToast };
+  }
+  state.indoorCooldowns[cdKey] = state.totalTermsElapsed + 1;
+
+  if (kind === 'indoor_feed_ox') {
+    const a3 = state.tiles.find((t) => t.id === 'A3');
+    if (a3) a3.oxHealth = 100;
+    state.workpoints += 25;
+    state.seasonWorkpoints += 25;
+    state.morale = Math.min(100, state.morale + 3);
+    state.lastToast = '亲手给老黄牛添足干草：健康 100%，全队工分 +25！';
+    return { ok: true, msg: state.lastToast };
+  }
+  if (kind === 'indoor_manure') {
+    state.manure += 1;
+    state.workpoints += 15;
+    state.lastToast = '清理猪栏积攒优质农家肥：农家肥 +1 份，工分 +15！';
+    return { ok: true, msg: state.lastToast };
+  }
+  if (kind === 'indoor_bonus') {
+    state.workpoints += 25;
+    state.seasonWorkpoints += 25;
+    state.reputation = Math.min(100, state.reputation + 2);
+    state.lastToast = tileId === 'A2'
+      ? '完成粮仓翻晒防潮巡检：工分 +25，声望 +2！'
+      : '巡检育秧苗床记录长势：工分 +25，良种研发更近一步！';
+    return { ok: true, msg: state.lastToast };
+  }
+  return { ok: false, msg: '未知室内动作' };
+}
+
 export function resolveEventChoice(state, choiceId) {
   if (!state.activeModal) return { ok: false, msg: '当前没有待处理的弹框' };
 
@@ -355,8 +459,10 @@ export function computeCropYield(state, tile, crop) {
   const fTiming = tile.sownIdeal ? 1.15 : 1.0;
   const fPaddy = (tile.soilType === 'paddy' && crop.paddyBonus) ? crop.paddyBonus : 1.0;
   const fMorale = state.morale >= 80 ? 1.08 : state.morale < 40 ? 0.88 : 1.0;
+  const d2Lv = (state.buildingLevels && state.buildingLevels.D2) || 1;
+  const fTechHouse = d2Lv === 3 ? 1.25 : d2Lv === 2 ? 1.12 : 1.0;
 
-  return Math.round(crop.baseYield * fFertility * fMoisture * fTiming * fPaddy * fMorale);
+  return Math.round(crop.baseYield * fFertility * fMoisture * fTiming * fPaddy * fMorale * fTechHouse);
 }
 
 function checkFogUnlocks(state) {
@@ -404,6 +510,9 @@ function getGlobalEfficiencyMultiplier(state) {
   let mult = 1.0;
   if (hasTech(state, 'iron_tools')) mult += 0.20;
   if (hasTech(state, 'tractor')) mult += 0.25;
+  const a1Lv = (state.buildingLevels && state.buildingLevels.A1) || 1;
+  if (a1Lv >= 2) mult += 0.12;
+  if (a1Lv >= 3) mult += 0.18;
   const livestock = state.tiles.find((t) => t.id === 'A3');
   if (livestock && livestock.oxHealth >= 60) mult += 0.10;
   if (state.morale >= 85) mult += 0.10;

@@ -149,8 +149,10 @@ export function createInitialState() {
       usedCount: 0
     },
 
-    // 已解锁科技
+    // 已解锁科技与核心建筑等级（支持 Lv.1 -> Lv.2 -> Lv.3 3D形态蜕变）
     techs: [],
+    buildingLevels: { A1: 1, A2: 1, A3: 1, D2: 1 },
+    indoorCooldowns: {},
 
     // 12格地图与10名社员
     tiles: createInitialTiles(),

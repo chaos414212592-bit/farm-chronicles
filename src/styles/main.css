@@ -140,6 +140,55 @@ html, body {
   background: rgba(255, 255, 255, 0.24);
 }
 
+.wt-enter {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.world-tag.selected .wt-enter {
+  background: rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
+
+.interior-tag {
+  border-color: var(--blue);
+  background: rgba(255, 252, 245, 0.95);
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.interior-banner {
+  background: var(--glass-strong);
+  backdrop-filter: blur(14px);
+  border: 1.5px solid var(--red);
+  border-radius: 12px;
+  padding: 9px 12px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.building-ops-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.upgrade-card {
+  background: rgba(189, 131, 34, 0.11);
+  border: 1px solid rgba(189, 131, 34, 0.35);
+  border-radius: 9px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 /* ===== 悬浮 HUD 根层 ===== */
 .hud-root {
   position: absolute;
@@ -382,6 +431,12 @@ button:disabled {
   width: fit-content;
   font-size: 11px;
   color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.cam-chip button {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .toast-float {
