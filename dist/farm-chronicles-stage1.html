@@ -3,814 +3,505 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>青禾村编年史 · 第一阶段：生产队长（1965–1978）</title>
-  <meta name="description" content="Farm Chronicles（青禾村编年史）第一阶段可玩原型：可暂停实时制 + 二十四节气，体验从集体工分排班、人力开荒修渠、劳动竞赛到三系杂交水稻的农业演变。" />
+  <title>青禾村编年史 3D · 第一阶段：生产队长（1965–1978）</title>
+  <meta name="description" content="Farm Chronicles 3D（青禾村编年史）：WebGL 低多边形 3D 建模中国乡村微缩沙盘。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23b53429'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='%23faf4e6' font-family='serif' font-weight='bold'%3E禾%3C/text%3E%3C/svg%3E" />
   <style>
-/* 青禾村编年史 · 第一阶段（1965-1978）暖黄账本与水墨拓荒视觉体系 */
+/* 青禾村编年史 3D · 全屏 WebGL 视口 + 极简通透悬浮游戏 HUD */
 
 :root {
-  --bg-desk: #e8dcc4;
-  --bg-paper: #faf4e6;
-  --bg-paper-alt: #f3ead6;
-  --bg-inset: #efe4cc;
-  --ink-primary: #2a2016;
-  --ink-secondary: #5c4b39;
-  --ink-muted: #84725c;
-  --border-hairline: #cfc0a3;
-  --border-strong: #9f8b6d;
+  --glass-bg: rgba(252, 248, 240, 0.86);
+  --glass-strong: rgba(253, 250, 243, 0.94);
+  --glass-border: rgba(154, 134, 102, 0.34);
+  --ink: #241c14;
+  --ink-2: #574837;
+  --ink-muted: #82715c;
 
-  --stamp-red: #b53429;
-  --stamp-red-soft: #f5e2de;
-  --canal-blue: #2d6579;
-  --canal-blue-soft: #ddebf0;
-  --crop-green: #466f3d;
-  --crop-green-soft: #e3eedd;
-  --harvest-gold: #b87e22;
-  --harvest-gold-soft: #f6ebd1;
-  --drought-amber: #bd5422;
+  --red: #b83429;
+  --red-soft: rgba(184, 52, 41, 0.12);
+  --blue: #2b6d85;
+  --blue-soft: rgba(43, 109, 133, 0.14);
+  --green: #3f7139;
+  --green-soft: rgba(63, 113, 57, 0.14);
+  --gold: #bd8322;
+  --gold-soft: rgba(189, 131, 34, 0.16);
+  --warn: #c45420;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --shadow-paper: 0 2px 10px rgba(58, 41, 22, 0.08);
-  --shadow-modal: 0 18px 48px rgba(42, 32, 22, 0.28);
-
-  --font-serif: "Songti SC", "Noto Serif SC", "STSong", "SimSun", Georgia, serif;
+  --shadow-float: 0 8px 28px rgba(34, 24, 14, 0.16);
+  --shadow-sm: 0 3px 12px rgba(34, 24, 14, 0.12);
+  --font-serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
 }
 
-*, *::before, *::after {
-  box-sizing: border-box;
-}
+*, *::before, *::after { box-sizing: border-box; }
 
 html, body {
   margin: 0;
   padding: 0;
-  min-height: 100%;
-  background-color: var(--bg-desk);
-  background-image:
-    radial-gradient(rgba(130, 102, 68, 0.09) 1px, transparent 0),
-    linear-gradient(180deg, #ede2cc 0%, #e4d5b7 100%);
-  background-size: 22px 22px, 100% 100%;
-  color: var(--ink-primary);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #dce8ee;
+  color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+}
+
+.stage-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.canvas3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.canvas3d:active {
+  cursor: grabbing;
+}
+
+/* ===== 3D 投影悬浮建筑名牌 ===== */
+.world-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+.world-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(253, 249, 241, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(154, 134, 102, 0.45);
+  box-shadow: 0 3px 10px rgba(34, 24, 14, 0.15);
+  font-size: 11.5px;
+  white-space: nowrap;
+  transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.world-tag:hover {
+  background: #ffffff;
+  border-color: var(--red);
+  transform: translate(-50%, -108%) scale(1.04);
+  z-index: 20;
+}
+
+.world-tag.selected {
+  background: var(--red);
+  border-color: #8f2219;
+  color: #fffaf3;
+  z-index: 25;
+}
+
+.world-tag.fog-shrouded {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.wt-code {
+  font-weight: 800;
+  font-size: 10.5px;
+  opacity: 0.75;
+}
+
+.wt-name {
+  font-family: var(--font-serif);
+  font-weight: 700;
+}
+
+.wt-stat {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.wt-stat.warn { color: var(--warn); }
+.world-tag.selected .wt-stat { color: #ffe7bf; }
+
+.wt-workers {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(36, 28, 20, 0.12);
+  font-weight: 700;
+}
+
+.world-tag.selected .wt-workers {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* ===== 悬浮 HUD 根层 ===== */
+.hud-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.hud-root button,
+.hud-card,
+.hud-top,
+.hud-dock,
+.hud-drawer,
+.modal-backdrop {
+  pointer-events: auto;
 }
 
 button {
   font-family: inherit;
   cursor: pointer;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-paper);
-  color: var(--ink-primary);
-  border-radius: var(--radius-sm);
-  padding: 6px 12px;
-  font-size: 13px;
-  font-weight: 500;
-  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 252, 245, 0.9);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: all 0.14s ease;
 }
 
 button:hover:not(:disabled) {
-  background: #fffaf0;
-  border-color: var(--ink-secondary);
-  box-shadow: 0 1px 4px rgba(58, 41, 22, 0.12);
-}
-
-button:active:not(:disabled) {
-  transform: translateY(1px);
+  background: #ffffff;
+  border-color: var(--ink-2);
+  box-shadow: 0 2px 6px rgba(34, 24, 14, 0.1);
 }
 
 button:disabled {
-  opacity: 0.48;
+  opacity: 0.44;
   cursor: not-allowed;
 }
 
 .btn-primary {
-  background: var(--stamp-red);
-  border-color: #92251c;
-  color: #fff9f2;
+  background: var(--red);
+  border-color: #93251c;
+  color: #fffaf3;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #9f2a20;
-  border-color: #7c1d15;
-}
-
-.btn-water {
-  background: var(--canal-blue);
-  border-color: #214e5e;
-  color: #f4fafc;
-}
-
-.btn-water:hover:not(:disabled) {
-  background: #235364;
-  border-color: #183d4a;
+  background: #9e291f;
+  border-color: #7d1e16;
 }
 
 .btn-green {
-  background: var(--crop-green);
-  border-color: #35562e;
-  color: #f5fbf2;
+  background: var(--green);
+  border-color: #2f572a;
+  color: #f5fbf4;
 }
 
-.btn-green:hover:not(:disabled) {
-  background: #395c31;
+.btn-green:hover:not(:disabled) { background: #356130; }
+
+.btn-water {
+  background: var(--blue);
+  border-color: #1f5366;
+  color: #f4fafc;
 }
 
-.btn-sm {
-  padding: 4px 9px;
-  font-size: 12px;
-}
+.btn-water:hover:not(:disabled) { background: #235a6e; }
 
-.tabular {
-  font-variant-numeric: tabular-nums;
-}
+.btn-sm { padding: 4px 8px; font-size: 12px; }
+.tabular { font-variant-numeric: tabular-nums; }
 
-/* ==================== App Shell ==================== */
-.app-shell {
-  max-width: 1340px;
-  margin: 0 auto;
-  padding: 12px 14px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-/* ==================== Segment 1: Top Bar ==================== */
-.top-bar {
-  background: var(--bg-paper);
-  border: 1px solid var(--border-hairline);
-  border-top: 3px solid var(--stamp-red);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-paper);
-  padding: 10px 14px;
+/* ===== 顶部极简悬浮条 ===== */
+.hud-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
+  gap: 8px;
+  pointer-events: none;
 }
 
-.brand-block {
+.hud-pill {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 10px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  padding: 6px 12px;
+  box-shadow: var(--shadow-sm);
 }
 
-.era-seal {
-  width: 38px;
-  height: 38px;
-  border: 2px solid var(--stamp-red);
-  border-radius: 6px;
-  color: var(--stamp-red);
+.seal-mini {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--red);
+  color: #fff8ef;
   font-family: var(--font-serif);
   font-weight: 700;
   font-size: 14px;
-  line-height: 1.05;
   display: grid;
   place-items: center;
-  text-align: center;
-  background: var(--stamp-red-soft);
-  flex-shrink: 0;
-  transform: rotate(-2deg);
 }
 
-.brand-titles h1 {
-  margin: 0;
+.hud-title {
   font-family: var(--font-serif);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--ink-primary);
+  margin: 0;
+  line-height: 1.15;
 }
 
-.brand-sub {
-  font-size: 12px;
+.hud-sub {
+  font-size: 11px;
   color: var(--ink-muted);
 }
 
-.time-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: var(--bg-paper-alt);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  padding: 6px 10px;
-}
-
-.term-display {
+.term-box {
   display: flex;
   flex-direction: column;
-  min-width: 122px;
+  min-width: 104px;
 }
 
-.term-main {
+.term-line {
   font-family: var(--font-serif);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.weather-chip {
+.w-chip {
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: 10.5px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--bg-inset);
-  color: var(--ink-secondary);
-  border: 1px solid var(--border-hairline);
+  background: rgba(36, 28, 20, 0.08);
+  color: var(--ink-2);
 }
 
-.weather-chip.drought {
-  background: #fbe7dc;
-  color: var(--drought-amber);
-  border-color: #dfa385;
-}
+.w-chip.drought { background: #fbe5d8; color: var(--warn); }
+.w-chip.rain { background: var(--blue-soft); color: var(--blue); }
 
-.weather-chip.rain {
-  background: var(--canal-blue-soft);
-  color: var(--canal-blue);
-  border-color: #9dc2cf;
-}
-
-.term-progress-track {
-  height: 4px;
-  background: #ddd0b7;
+.thin-bar {
+  height: 3.5px;
+  background: rgba(36, 28, 20, 0.12);
   border-radius: 2px;
-  margin-top: 4px;
+  margin-top: 3px;
   overflow: hidden;
 }
 
-.term-progress-fill {
+.thin-fill {
   height: 100%;
-  background: var(--harvest-gold);
+  background: var(--gold);
   transition: width 0.25s linear;
 }
 
-.speed-group {
-  display: flex;
-  gap: 4px;
-}
-
-.speed-btn {
-  padding: 4px 8px;
-  font-size: 12px;
-  min-width: 38px;
-}
-
+.speed-row { display: flex; gap: 3px; }
+.speed-btn { padding: 4px 8px; font-size: 11.5px; min-width: 34px; border-radius: 6px; }
 .speed-btn.active,
 .speed-btn.active:hover:not(:disabled) {
-  background: var(--ink-primary);
+  background: var(--ink);
   color: #faf4e6;
-  border-color: var(--ink-primary);
+  border-color: var(--ink);
 }
 
-.resource-strip {
+.res-group {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
 
-.res-pill {
-  background: var(--bg-paper-alt);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  padding: 5px 10px;
-  min-width: 92px;
-}
-
-.res-pill.danger {
-  background: var(--stamp-red-soft);
-  border-color: var(--stamp-red);
-  animation: gentle-pulse 1.8s infinite;
-}
-
-@keyframes gentle-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(181, 52, 41, 0.25); }
-  50% { box-shadow: 0 0 0 4px rgba(181, 52, 41, 0); }
-}
-
-.res-label {
-  font-size: 11px;
-  color: var(--ink-muted);
+.res-item {
   display: flex;
-  justify-content: space-between;
-  gap: 6px;
+  flex-direction: column;
+  line-height: 1.15;
 }
 
-.res-value {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink-primary);
-  line-height: 1.25;
-}
+.res-item.danger .res-val { color: var(--red); }
+.res-k { font-size: 10.5px; color: var(--ink-muted); }
+.res-val { font-size: 14px; font-weight: 800; }
 
-.res-pill.danger .res-value {
-  color: var(--stamp-red);
-}
-
-.grain-bar-wrap {
-  position: relative;
-  height: 4px;
-  background: #ddd0b7;
-  border-radius: 2px;
-  margin-top: 3px;
-}
-
-.grain-bar-fill {
-  height: 100%;
-  background: var(--harvest-gold);
-  border-radius: 2px;
-}
-
-.res-pill.danger .grain-bar-fill {
-  background: var(--stamp-red);
-}
-
-.grain-warn-mark {
+/* ===== 左上轻引导与镜头控制 ===== */
+.hud-left-stack {
   position: absolute;
-  top: -2px;
-  width: 2px;
-  height: 8px;
-  background: var(--stamp-red);
-}
-
-/* ==================== Guide & Toast Ribbon ==================== */
-.guide-ribbon {
-  background: var(--bg-paper);
-  border: 1px solid var(--border-hairline);
-  border-left: 4px solid var(--harvest-gold);
-  border-radius: var(--radius-sm);
-  padding: 8px 12px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-  box-shadow: var(--shadow-paper);
-}
-
-.guide-main {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 240px;
-}
-
-.guide-badge {
-  font-family: var(--font-serif);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 2px 8px;
-  background: var(--harvest-gold-soft);
-  color: #7c520f;
-  border: 1px solid #d9b675;
-  border-radius: 4px;
-  white-space: nowrap;
-}
-
-.guide-text {
-  font-size: 13px;
-  color: var(--ink-primary);
-}
-
-.proverb-toast {
-  font-size: 12px;
-  color: var(--ink-secondary);
-  background: var(--bg-inset);
-  padding: 3px 9px;
-  border-radius: 4px;
-  max-width: 440px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ==================== Segment 2: Center Sandbox + Right Diary ==================== */
-.main-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 0.95fr);
-  gap: 12px;
-  align-items: start;
-}
-
-.map-panel {
-  background: var(--bg-paper);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-paper);
-  padding: 10px 12px;
+  top: 66px;
+  left: 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-width: 310px;
 }
 
-.map-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.map-title {
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.contest-banner {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--stamp-red);
-  background: var(--stamp-red-soft);
-  border: 1px solid #dfa49e;
-  padding: 2px 9px;
-  border-radius: 999px;
-}
-
-.map-legend {
-  display: flex;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--ink-muted);
-}
-
-.village-map-wrap {
-  width: 100%;
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  border: 1.5px solid var(--border-strong);
-  background: #e5d6b8;
-  box-shadow: inset 0 1px 6px rgba(58, 41, 22, 0.12);
-}
-
-.village-map-svg {
-  width: 100%;
-  height: auto;
-  display: block;
-  user-select: none;
-}
-
-.map-node {
-  cursor: pointer;
-  transition: filter 0.14s ease;
-}
-
-.map-node:hover {
-  filter: drop-shadow(0 4px 6px rgba(42, 32, 22, 0.24)) brightness(1.03);
-}
-
-.map-node.is-selected {
-  filter: drop-shadow(0 4px 8px rgba(181, 52, 41, 0.26));
-}
-
-.water-flow {
-  animation: water-dash 1.8s linear infinite;
-}
-
-@keyframes water-dash {
-  from { stroke-dashoffset: 44; }
-  to { stroke-dashoffset: 0; }
-}
-
-.worker-unit {
-  animation: worker-bob 1.25s ease-in-out infinite;
-}
-
-@keyframes worker-bob {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.88; }
-}
-
-.flag-wave {
-  animation: flag-flutter 1.6s ease-in-out infinite;
-}
-
-@keyframes flag-flutter {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.82; }
-}
-
-.pulse-ring {
-  animation: sound-pulse 1.5s ease-out infinite;
-}
-
-@keyframes sound-pulse {
-  0% { opacity: 0.9; }
-  100% { opacity: 0.15; }
-}
-
-.unit-jump-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.unit-jump-btn {
-  padding: 3px 8px;
-  font-size: 11.5px;
-  background: var(--bg-paper-alt);
-  border-color: var(--border-hairline);
-  color: var(--ink-secondary);
-}
-
-.unit-jump-btn.fog-shrouded {
-  border-style: dashed;
-  opacity: 0.68;
-}
-
-.unit-jump-btn.active,
-.unit-jump-btn.active:hover:not(:disabled) {
-  background: var(--stamp-red);
-  border-color: var(--stamp-red);
-  color: #fff9f2;
-}
-
-.map-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.tile-card {
-  position: relative;
-  background: var(--bg-paper-alt);
-  border: 1.5px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  padding: 6px;
-  text-align: left;
+.guide-chip {
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+  border-left: 3.5px solid var(--gold);
+  border-radius: 10px;
+  padding: 8px 11px;
+  box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
   gap: 4px;
-  cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
-  overflow: hidden;
 }
 
-.tile-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--border-strong);
-  box-shadow: 0 5px 14px rgba(58, 41, 22, 0.12);
-}
-
-.tile-card.selected {
-  border-color: var(--stamp-red);
-  box-shadow: 0 0 0 2px rgba(181, 52, 41, 0.18), 0 5px 14px rgba(58, 41, 22, 0.12);
-  background: #fffbf2;
-}
-
-.tile-card.fog-shrouded {
-  background: #e3d9c5;
-  border-style: dashed;
-  opacity: 0.85;
-}
-
-.tile-card.fog-preview {
-  background: #efe6d2;
-  border-style: dashed;
-  border-color: #9e8a6b;
-}
-
-.tile-card.contest-active {
-  border-color: var(--stamp-red);
-}
-
-.tile-svg-wrap {
-  width: 100%;
-  aspect-ratio: 22 / 10;
-  border-radius: 6px;
-  overflow: hidden;
-  background: #e5d8bd;
-  border: 1px solid rgba(130, 108, 78, 0.25);
-  position: relative;
-}
-
-.tile-svg-wrap svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.tile-code-tag {
-  position: absolute;
-  top: 4px;
-  left: 5px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(250, 244, 230, 0.9);
-  color: var(--ink-secondary);
-  border: 1px solid rgba(159, 139, 109, 0.5);
-}
-
-.tile-worker-tag {
-  position: absolute;
-  top: 4px;
-  right: 5px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(42, 32, 22, 0.82);
-  color: #faf4e6;
-}
-
-.tile-flag-tag {
-  position: absolute;
-  bottom: 4px;
-  right: 5px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--stamp-red);
-  color: #fff;
-}
-
-.tile-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.tile-name {
-  font-family: var(--font-serif);
-  font-weight: 700;
-  font-size: 13.5px;
-  color: var(--ink-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tile-status-chip {
-  font-size: 11px;
-  color: var(--ink-secondary);
-  white-space: nowrap;
-}
-
-.tile-status-chip.warn {
-  color: var(--drought-amber);
-  font-weight: 600;
-}
-
-.tile-status-chip.good {
-  color: var(--crop-green);
-  font-weight: 600;
-}
-
-.tile-mini-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.mini-bar-row {
+.guide-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.guide-tag {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 12px;
+  color: #82530d;
+}
+
+.guide-msg { font-size: 12px; color: var(--ink-2); }
+
+.cam-chip {
+  background: rgba(252, 248, 240, 0.78);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 5px 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
   font-size: 11px;
   color: var(--ink-muted);
 }
 
-.mini-track {
-  flex: 1;
-  height: 5px;
-  background: #ddd0b7;
-  border-radius: 3px;
-  overflow: hidden;
+.toast-float {
+  background: rgba(36, 28, 20, 0.84);
+  color: #faf4e6;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  box-shadow: var(--shadow-sm);
 }
 
-.mini-fill {
-  height: 100%;
-  border-radius: 3px;
-  transition: width 0.25s ease;
-}
-
-.mini-fill.crop { background: var(--crop-green); }
-.mini-fill.project { background: var(--harvest-gold); }
-.mini-fill.fert { background: #8c5a32; }
-.mini-fill.water { background: var(--canal-blue); }
-
-/* ==================== Right Contextual Drawer: 农活日记页 ==================== */
-.diary-panel {
-  background: var(--bg-paper);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-paper);
-  padding: 14px 16px;
+/* ===== 右侧悬浮建筑/农活日记抽屉 ===== */
+.inspector-card {
+  position: absolute;
+  top: 66px;
+  right: 12px;
+  width: 318px;
+  max-height: calc(100vh - 142px);
+  overflow-y: auto;
+  background: var(--glass-strong);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 13px 14px;
+  box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  position: relative;
-}
-
-.diary-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
   gap: 10px;
-  border-bottom: 1.5px dashed var(--border-hairline);
-  padding-bottom: 10px;
 }
 
-.diary-kicker {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--stamp-red);
+.insp-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  border-bottom: 1px dashed var(--glass-border);
+  padding-bottom: 8px;
+}
+
+.insp-kicker {
+  font-size: 10.5px;
   font-weight: 700;
+  color: var(--red);
+  letter-spacing: 0.06em;
 }
 
-.diary-title {
+.insp-title {
   margin: 2px 0 0;
   font-family: var(--font-serif);
-  font-size: 18px;
+  font-size: 16.5px;
   font-weight: 700;
 }
 
-.diary-stamp {
+.insp-close {
+  border: none;
+  background: rgba(36, 28, 20, 0.07);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.diary-note {
+  background: rgba(244, 236, 219, 0.65);
+  border: 1px solid rgba(154, 134, 102, 0.25);
+  border-radius: 8px;
+  padding: 7px 9px;
   font-family: var(--font-serif);
-  font-size: 12px;
-  color: var(--stamp-red);
-  border: 1.5px solid var(--stamp-red);
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: var(--stamp-red-soft);
-  white-space: nowrap;
-}
-
-.diary-quote {
-  background: repeating-linear-gradient(
-    transparent,
-    transparent 23px,
-    rgba(190, 173, 145, 0.35) 24px
-  );
-  background-color: #fdf9ef;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  padding: 9px 11px;
-  font-family: var(--font-serif);
-  font-size: 13.5px;
-  line-height: 24px;
-  color: var(--ink-secondary);
-}
-
-.diary-section {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.section-label {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.55;
 }
 
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 7px;
 }
 
 .stat-box {
-  background: var(--bg-paper-alt);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  padding: 7px 9px;
+  background: rgba(244, 236, 219, 0.72);
+  border: 1px solid rgba(154, 134, 102, 0.26);
+  border-radius: 8px;
+  padding: 6px 8px;
 }
 
-.stat-box-head {
+.stat-top {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--ink-muted);
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
-.stat-box-val {
-  font-weight: 700;
-  color: var(--ink-primary);
+.stat-v { font-weight: 700; color: var(--ink); }
+
+.mini-track {
+  height: 5px;
+  background: rgba(36, 28, 20, 0.12);
+  border-radius: 3px;
+  overflow: hidden;
 }
 
-.crop-picker {
+.mini-fill { height: 100%; border-radius: 3px; transition: width 0.2s ease; }
+.mini-fill.fert { background: #8c5a32; }
+.mini-fill.water { background: var(--blue); }
+.mini-fill.crop { background: var(--green); }
+.mini-fill.project { background: var(--gold); }
+
+.crop-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
@@ -818,377 +509,220 @@ button:disabled {
 
 .crop-btn {
   text-align: left;
-  padding: 7px 8px;
+  padding: 6px 8px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .crop-btn.active {
-  background: var(--crop-green-soft);
-  border-color: var(--crop-green);
+  background: var(--green-soft);
+  border-color: var(--green);
 }
 
-.crop-btn-name {
-  font-weight: 700;
-  font-size: 12.5px;
-}
+.crop-n { font-weight: 700; font-size: 12px; }
+.crop-m { font-size: 10.5px; color: var(--ink-muted); }
 
-.crop-btn-meta {
-  font-size: 11px;
-  color: var(--ink-muted);
-}
+.row-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
 
-.action-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.assigned-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.worker-chip {
+.w-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: var(--bg-paper-alt);
-  border: 1px solid var(--border-hairline);
+  gap: 5px;
+  background: rgba(244, 236, 219, 0.9);
+  border: 1px solid var(--glass-border);
   border-radius: 999px;
-  padding: 3px 9px;
-  font-size: 12px;
+  padding: 2px 8px;
+  font-size: 11.5px;
 }
 
-.worker-chip button {
+.w-pill button {
   border: none;
   background: transparent;
   padding: 0 2px;
-  color: var(--stamp-red);
-  font-weight: 700;
+  color: var(--red);
+  font-weight: 800;
 }
 
-/* ==================== Segment 3: Bottom Era Workbench ==================== */
-.workbench {
-  background: var(--bg-paper);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-paper);
-  overflow: hidden;
-}
-
-.workbench-tabs {
+/* ===== 底部悬浮功能 Dock 与上弹抽屉 ===== */
+.hud-dock {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  background: var(--bg-paper-alt);
-  border-bottom: 1px solid var(--border-hairline);
-  padding: 0 10px;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
+  background: var(--glass-strong);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 6px 8px;
+  box-shadow: var(--shadow-float);
 }
 
-.tab-btn {
-  border: none;
-  border-bottom: 2.5px solid transparent;
-  border-radius: 0;
+.dock-btn {
+  border: 1px solid transparent;
   background: transparent;
-  padding: 10px 14px;
+  padding: 7px 13px;
+  border-radius: 10px;
   font-family: var(--font-serif);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
-  color: var(--ink-secondary);
+  color: var(--ink-2);
   white-space: nowrap;
 }
 
-.tab-btn:hover {
-  background: rgba(181, 52, 41, 0.04);
+.dock-btn:hover {
+  background: rgba(36, 28, 20, 0.06);
+  border-color: transparent;
   box-shadow: none;
 }
 
-.tab-btn.active {
-  color: var(--stamp-red);
-  border-bottom-color: var(--stamp-red);
-  background: var(--bg-paper);
+.dock-btn.active,
+.dock-btn.active:hover {
+  background: var(--red);
+  color: #fffaf3;
+  border-color: #93251c;
 }
 
-.workbench-body {
-  padding: 12px 14px;
+.hud-drawer {
+  position: absolute;
+  bottom: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(820px, calc(100vw - 24px));
+  max-height: 46vh;
+  overflow-y: auto;
+  background: var(--glass-strong);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow-float);
 }
 
-.villager-grid {
+.drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.drawer-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 8px;
 }
 
-.villager-card {
-  background: var(--bg-paper-alt);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+.sub-card {
+  background: rgba(244, 236, 219, 0.72);
+  border: 1px solid rgba(154, 134, 102, 0.3);
+  border-radius: 9px;
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
   gap: 5px;
 }
 
-.villager-card.sick {
-  background: #f5e8e6;
-  border-color: #d7a5a0;
+.sub-card.done {
+  background: var(--green-soft);
+  border-color: var(--green);
 }
 
-.v-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-
-.v-name {
-  font-weight: 700;
-  font-size: 13.5px;
-}
-
-.v-role {
-  font-size: 11px;
-  color: var(--ink-muted);
-}
-
-.v-meta {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11.5px;
-  color: var(--ink-secondary);
-}
-
-.tech-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
-  gap: 10px;
-}
-
-.tech-card {
-  background: var(--bg-paper-alt);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.tech-card.done {
-  background: var(--crop-green-soft);
-  border-color: #9ec094;
-}
-
-.tech-era {
-  font-size: 11px;
-  color: var(--harvest-gold);
-  font-weight: 700;
-}
-
-.tech-name {
-  font-family: var(--font-serif);
-  font-size: 14.5px;
-  font-weight: 700;
-  margin-top: 2px;
-}
-
-.tech-desc {
-  font-size: 12px;
-  color: var(--ink-secondary);
-}
-
-.tech-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.contest-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 12px;
-}
-
-.contest-box {
-  background: var(--bg-paper-alt);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.milestone-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.milestone-card {
-  background: var(--bg-paper-alt);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  padding: 9px 11px;
-}
-
-.milestone-card.done {
-  background: var(--crop-green-soft);
-  border-color: var(--crop-green);
-}
-
-.chronicle-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 210px;
-  overflow-y: auto;
-  padding-right: 4px;
+.sub-card.sick {
+  background: var(--red-soft);
+  border-color: var(--red);
 }
 
 .chronicle-item {
-  border-left: 2.5px solid var(--border-strong);
+  border-left: 2.5px solid var(--gold);
   padding: 3px 0 3px 10px;
-  font-size: 12.5px;
+  margin-bottom: 6px;
+  font-size: 12px;
 }
 
-.chronicle-stamp {
-  font-size: 11px;
-  color: var(--stamp-red);
-  font-weight: 700;
-}
-
-/* ==================== Event / Settlement / Victory Modal ==================== */
+/* ===== 事件 / 结算 / 跃迁弹框 ===== */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(34, 25, 16, 0.56);
+  background: rgba(24, 18, 12, 0.52);
+  backdrop-filter: blur(4px);
   display: grid;
   place-items: center;
   padding: 16px;
   z-index: 100;
-  backdrop-filter: blur(2px);
 }
 
 .modal-sheet {
-  width: min(560px, 100%);
-  max-height: 90vh;
+  width: min(520px, 100%);
+  max-height: 88vh;
   overflow-y: auto;
-  background: var(--bg-paper);
-  border: 2px solid var(--stamp-red);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-modal);
+  background: var(--glass-strong);
+  border: 2px solid var(--red);
+  border-radius: 16px;
+  box-shadow: 0 22px 60px rgba(24, 16, 10, 0.34);
   padding: 20px 22px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .modal-type {
-  display: inline-block;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  color: var(--stamp-red);
-  background: var(--stamp-red-soft);
-  border: 1px solid #dda49d;
+  color: var(--red);
+  background: var(--red-soft);
   padding: 2px 9px;
-  border-radius: 4px;
+  border-radius: 999px;
   width: fit-content;
 }
 
 .modal-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 700;
 }
 
-.modal-speaker {
-  font-size: 12.5px;
-  color: var(--ink-muted);
-}
-
 .modal-body {
-  font-size: 14px;
+  background: rgba(244, 236, 219, 0.65);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  padding: 11px 13px;
+  font-size: 13.5px;
   line-height: 1.65;
-  color: var(--ink-primary);
-  background: #fdf9ef;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
-  padding: 12px 14px;
-}
-
-.choice-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .choice-btn {
   text-align: left;
-  padding: 11px 13px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
-.choice-btn:hover {
-  border-color: var(--stamp-red);
-  background: #fff9f2;
-}
+.choice-btn:hover { border-color: var(--red); background: #fff9f2; }
 
-.choice-label {
-  font-weight: 700;
-  font-size: 13.5px;
-  color: var(--ink-primary);
-}
-
-.choice-hint {
-  font-size: 12px;
-  color: var(--ink-secondary);
-}
-
-.settlement-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-/* ==================== Responsive ==================== */
-@media (max-width: 980px) {
-  .main-stage {
-    grid-template-columns: 1fr;
-  }
-  .contest-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 640px) {
-  .app-shell {
-    padding: 8px 10px 20px;
-  }
-  .map-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .proverb-toast {
-    max-width: 100%;
-    white-space: normal;
-  }
+@media (max-width: 780px) {
+  .inspector-card { width: calc(100vw - 24px); max-height: 44vh; top: auto; bottom: 66px; }
+  .hud-left-stack { max-width: calc(100vw - 24px); }
 }
 
   </style>
 </head>
 <body>
-  <div id="app" class="app-shell"></div>
+  <div id="stage-root" class="stage-root">
+    <canvas id="canvas3d" class="canvas3d"></canvas>
+    <div id="world-labels" class="world-labels"></div>
+    <div id="hud-root" class="hud-root"></div>
+  </div>
   <script>
 (() => {
 'use strict';
@@ -2654,437 +2188,1033 @@ function openModal(state, kind, payload) {
 }
 
 
-// ===== src/ui/villageMap.js =====
-// 手绘感江淮过渡带「青禾村（红星三小队）」整幅活态地形与建筑单位 SVG 大地图
+// ===== src/engine3d/renderer3d.js =====
+// 轻量级零依赖 WebGL 3D 渲染器（支持透视轨道相机、半球光+太阳光+高光材质、大气雾效、3D射线拾取与坐标投影）
 
+const VERT_SRC = `
+attribute vec3 aPos;
+attribute vec3 aNorm;
+attribute vec3 aColor;
+attribute float aSpec;
 
-// 12 个建筑/地块节点在 960x540 村落沙盘上的自然坐标布局
-const NODE_POS = {
-  A1: { x: 145, y: 105 }, // 村口大队部
-  A2: { x: 375, y: 98  }, // 集体粮仓
-  A3: { x: 605, y: 102 }, // 集体畜圈
-  D2: { x: 825, y: 112 }, // 赤脚农技试验田
-  B1: { x: 165, y: 262 }, // 熟田一号
-  B2: { x: 405, y: 248 }, // 熟田二号
-  B3: { x: 642, y: 232 }, // 微型自留地
-  C3: { x: 825, y: 288 }, // 东洼苇滩荒地
-  C1: { x: 170, y: 425 }, // 西坡灌木荒地
-  D1: { x: 398, y: 438 }, // 北岭山地陡坡/梯田
-  C2: { x: 615, y: 378 }, // 淤塞古渠水闸
-  D3: { x: 825, y: 438 }  // 公社土路驿口
-};
+uniform mat4 uProj;
+uniform mat4 uView;
+uniform mat4 uModel;
 
-function renderWorkerSprites(workers, x, y) {
-  if (!workers.length) return '';
-  return workers.slice(0, 4).map((w, i) => {
-    const ox = x - 34 + i * 22;
-    const oy = y + 18 + (i % 2) * 5;
-    const hatColor = w.tier === 'tech' ? '#e6d4a8' : w.tier === 'elder' ? '#b89462' : '#d8b774';
-    const coatColor = w.id === 'v1' ? '#4f6544' : w.tier === 'tech' ? '#3f6d82' : '#4a647a';
-    return `
-      <g class="worker-unit" transform="translate(${ox}, ${oy})">
-        <ellipse cx="0" cy="11" rx="6" ry="2.5" fill="rgba(42,32,22,0.28)"/>
-        <rect x="-4" y="1" width="8" height="9" rx="2.5" fill="${coatColor}" stroke="#2a2016" stroke-width="0.9"/>
-        <circle cx="0" cy="-3" r="3.6" fill="#f1cfb0" stroke="#2a2016" stroke-width="0.8"/>
-        <path d="M-7 -4 Q0 -10 7 -4 Z" fill="${hatColor}" stroke="#7c5d33" stroke-width="0.8"/>
-      </g>`;
-  }).join('');
+varying vec3 vNormal;
+varying vec3 vColor;
+varying vec3 vWorldPos;
+varying float vSpec;
+
+void main() {
+  vec4 wp = uModel * vec4(aPos, 1.0);
+  vWorldPos = wp.xyz;
+  vNormal = normalize(mat3(uModel) * aNorm);
+  vColor = aColor;
+  vSpec = aSpec;
+  gl_Position = uProj * uView * wp;
+}
+`;
+
+const FRAG_SRC = `
+precision mediump float;
+
+varying vec3 vNormal;
+varying vec3 vColor;
+varying vec3 vWorldPos;
+varying float vSpec;
+
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uSkyColor;
+uniform vec3 uGroundColor;
+uniform vec3 uCamPos;
+uniform vec3 uFogColor;
+uniform float uHighlight;
+
+void main() {
+  vec3 N = normalize(vNormal);
+  vec3 L = normalize(uSunDir);
+  vec3 V = normalize(uCamPos - vWorldPos);
+
+  // 半球环境光（天光 + 地面暖反光），让背光面通透自然
+  float hemi = N.y * 0.5 + 0.5;
+  vec3 ambient = mix(uGroundColor, uSkyColor, hemi) * 0.58;
+
+  // 柔和漫反射太阳光（带轻微 wrap lighting 模拟微缩模型柔光）
+  float ndl = max(dot(N, L), 0.0);
+  float wrap = max((dot(N, L) + 0.25) / 1.25, 0.0);
+  vec3 diffuse = uSunColor * (ndl * 0.58 + wrap * 0.22);
+
+  // 水面/玻璃 Blinn-Phong 高光
+  vec3 H = normalize(L + V);
+  float spec = pow(max(dot(N, H), 0.0), 28.0) * vSpec * 0.65;
+
+  // 边缘轮廓提亮（Rim Light）增强 3D 建模立体感
+  float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.14;
+
+  vec3 col = vColor * (ambient + diffuse) + vec3(1.0, 0.96, 0.88) * (spec + rim);
+
+  // 选中/悬停轻微暖光提亮
+  col = mix(col, col * 1.22 + vec3(0.08, 0.05, 0.02), uHighlight);
+
+  // 柔和远景大气雾
+  float dist = length(uCamPos - vWorldPos);
+  float fogFactor = smoothstep(32.0, 68.0, dist);
+  col = mix(col, uFogColor, fogFactor * 0.65);
+
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+// 4x4 列主序矩阵工具
+function mat4Identity() {
+  return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
 }
 
-function renderUnitArt(tile, state) {
-  const isContest = state.contest.active && state.contest.targetTileId === tile.id;
+function mat4Perspective(fovRad, aspect, near, far) {
+  const f = 1 / Math.tan(fovRad / 2);
+  const nf = 1 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) * nf, -1,
+    0, 0, 2 * far * near * nf, 0
+  ]);
+}
 
-  // 浓雾遮蔽态
-  if (tile.fog === 'shrouded') {
-    return `
-      <g class="unit-fog-shrouded">
-        <ellipse cx="0" cy="4" rx="74" ry="42" fill="#d9ceb5" stroke="#a69578" stroke-width="1.3" stroke-dasharray="5 4"/>
-        <path d="M-46 18 Q-12 -10 24 14 T62 12 L62 28 L-46 28 Z" fill="#b7a789" opacity="0.48"/>
-        <ellipse cx="-24" cy="-8" rx="34" ry="16" fill="#f6efe0" opacity="0.85"/>
-        <ellipse cx="18" cy="2" rx="40" ry="18" fill="#f6efe0" opacity="0.82"/>
-        <ellipse cx="32" cy="-14" rx="26" ry="13" fill="#faf4e6" opacity="0.78"/>
-        <text x="0" y="6" text-anchor="middle" font-size="13" fill="#6d5d47" font-family="serif" font-weight="700">迷雾未探</text>
-      </g>`;
-  }
+function mat4LookAt(eye, target, up) {
+  let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+  let len = Math.hypot(zx, zy, zz) || 1;
+  zx /= len; zy /= len; zz /= len;
 
-  // 轮廓预览态（可开荒/修渠/修缮工程）
-  if (tile.fog === 'preview') {
-    const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
-    let sketch = '';
-    if (tile.kind === 'canal') {
-      sketch = `
-        <path d="M-58 14 Q0 -16 58 8" fill="none" stroke="#8a7253" stroke-width="14" stroke-linecap="round"/>
-        <path d="M-58 14 Q0 -16 58 8" fill="none" stroke="#cbb897" stroke-width="8" stroke-linecap="round" stroke-dasharray="6 5"/>
-        <rect x="-12" y="-12" width="24" height="22" rx="2" fill="#d7c7a7" stroke="#6f5a3e" stroke-width="1.6"/>
-        <line x1="-12" y1="-2" x2="12" y2="-2" stroke="#6f5a3e" stroke-width="1.4"/>`;
-    } else if (tile.kind === 'research') {
-      sketch = `
-        <rect x="-40" y="-12" width="80" height="34" rx="3" fill="#efe6d1" stroke="#6d7c58" stroke-width="1.8" stroke-dasharray="5 3"/>
-        <path d="M-45 -10 L0 -32 L45 -10" fill="none" stroke="#6d7c58" stroke-width="2" stroke-dasharray="5 3"/>
-        <text x="0" y="10" text-anchor="middle" font-size="11.5" fill="#5e6c4b" font-family="serif">待修育种棚</text>`;
-    } else if (tile.id === 'D1') {
-      sketch = `
-        <path d="M-56 20 Q0 -4 56 18 M-48 4 Q0 -16 48 4 M-36 -12 Q0 -26 36 -12" fill="none" stroke="#846b4c" stroke-width="3.2" stroke-dasharray="6 3"/>`;
-    } else if (tile.kind === 'outpost') {
-      sketch = `
-        <path d="M-56 18 Q0 4 56 12" fill="none" stroke="#a68d67" stroke-width="12" stroke-dasharray="7 4"/>
-        <rect x="-24" y="-16" width="48" height="26" rx="2" fill="#efe6d1" stroke="#7c6548" stroke-width="1.6" stroke-dasharray="4 3"/>`;
-    } else {
-      sketch = `
-        <ellipse cx="-24" cy="4" rx="20" ry="14" fill="#8b9669" opacity="0.72"/>
-        <ellipse cx="6" cy="-4" rx="24" ry="16" fill="#788858" opacity="0.72"/>
-        <ellipse cx="32" cy="6" rx="18" ry="13" fill="#929d70" opacity="0.72"/>
-        <circle cx="-12" cy="14" r="6" fill="#9c8a72"/>
-        <circle cx="22" cy="16" r="5" fill="#9c8a72"/>`;
+  let xx = up[1] * zz - up[2] * zy;
+  let xy = up[2] * zx - up[0] * zz;
+  let xz = up[0] * zy - up[1] * zx;
+  len = Math.hypot(xx, xy, xz) || 1;
+  xx /= len; xy /= len; xz /= len;
+
+  const yx = zy * xz - zz * xy;
+  const yy = zz * xx - zx * xz;
+  const yz = zx * xy - zy * xx;
+
+  return new Float32Array([
+    xx, yx, zx, 0,
+    xy, yy, zy, 0,
+    xz, yz, zz, 0,
+    -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+    -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+    -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+    1
+  ]);
+}
+
+function mat4Multiply(a, b) {
+  const out = new Float32Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      out[c * 4 + r] =
+        a[0 * 4 + r] * b[c * 4 + 0] +
+        a[1 * 4 + r] * b[c * 4 + 1] +
+        a[2 * 4 + r] * b[c * 4 + 2] +
+        a[3 * 4 + r] * b[c * 4 + 3];
     }
-    return `
-      <g class="unit-preview">
-        <ellipse cx="0" cy="4" rx="74" ry="42" fill="#e9ddc3" stroke="#998464" stroke-width="1.5" stroke-dasharray="6 3"/>
-        ${sketch}
-        <ellipse cx="-38" cy="-22" rx="24" ry="9" fill="#faf4e6" opacity="0.7"/>
-        <ellipse cx="38" cy="-20" rx="22" ry="9" fill="#faf4e6" opacity="0.65"/>
-        <rect x="-46" y="24" width="92" height="7" rx="3.5" fill="#cbbba0"/>
-        <rect x="-46" y="24" width="${Math.round(0.92 * pct)}" height="7" rx="3.5" fill="#b87e22"/>
-      </g>`;
+  }
+  return out;
+}
+
+function mat4TRS(tx, ty, tz, ry = 0, sx = 1, sy = 1, sz = 1) {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  return new Float32Array([
+    c * sx, 0, -s * sx, 0,
+    0, sy, 0, 0,
+    s * sz, 0, c * sz, 0,
+    tx, ty, tz, 1
+  ]);
+}
+
+// 3D 程序化网格构建器（支持立方体、斜坡屋顶、圆柱、圆锥、低多边形球体、自定义三角形）
+class MeshBuilder {
+  constructor() {
+    this.data = []; // interleaved: x, y, z, nx, ny, nz, r, g, b, spec
   }
 
-  // ===== 已解锁建筑单位 =====
+  tri(p1, p2, p3, color, spec = 0) {
+    const ux = p2[0] - p1[0], uy = p2[1] - p1[1], uz = p2[2] - p1[2];
+    const vx = p3[0] - p1[0], vy = p3[1] - p1[1], vz = p3[2] - p1[2];
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
 
-  // A1 村口大队部
-  if (tile.kind === 'hq') {
-    const showRedFlag = state.redFlags > 0 || state.contest.active;
-    return `
-      <g class="unit-building">
-        <ellipse cx="0" cy="24" rx="72" ry="22" fill="#d5c19a" opacity="0.75"/>
-        <!-- 院墙与红瓦砖房 -->
-        <rect x="-48" y="-10" width="84" height="36" rx="2" fill="#f7efe0" stroke="#6f593f" stroke-width="1.8"/>
-        <polygon points="-56,-8 -6,-36 44,-8" fill="#a83b2e" stroke="#79241b" stroke-width="1.5"/>
-        <rect x="-46" y="-8" width="80" height="7" fill="#b53429" opacity="0.88"/>
-        <text x="-6" y="-2" text-anchor="middle" font-size="7.2" fill="#fff6e6" font-weight="700">为人民服务 · 红星三队</text>
-        <rect x="-14" y="6" width="16" height="20" fill="#7c5636" stroke="#4d3520" stroke-width="1"/>
-        <rect x="-38" y="4" width="14" height="12" fill="#5e808f" stroke="#4d3520" stroke-width="1"/>
-        <rect x="12" y="4" width="14" height="12" fill="#5e808f" stroke="#4d3520" stroke-width="1"/>
-        <!-- 旗杆与流动红旗 -->
-        <line x1="52" y1="-36" x2="52" y2="26" stroke="#53402d" stroke-width="2.6"/>
-        <circle cx="52" cy="-37" r="2.6" fill="#c48a2c"/>
-        ${showRedFlag
-          ? `<path class="flag-wave" d="M53 -35 Q67 -30 80 -34 L76 -20 Q64 -17 53 -21 Z" fill="#b53429" stroke="#8a2219" stroke-width="0.8"/>`
-          : ''}
-        ${state.contest.active
-          ? `<circle class="pulse-ring" cx="-6" cy="-36" r="9" fill="none" stroke="#b53429" stroke-width="1.8"/>
-             <circle class="pulse-ring" cx="-6" cy="-36" r="16" fill="none" stroke="#b53429" stroke-width="1.2" opacity="0.55"/>`
-          : ''}
-      </g>`;
+    const [r, g, b] = color;
+    this.data.push(
+      p1[0], p1[1], p1[2], nx, ny, nz, r, g, b, spec,
+      p2[0], p2[1], p2[2], nx, ny, nz, r, g, b, spec,
+      p3[0], p3[1], p3[2], nx, ny, nz, r, g, b, spec
+    );
   }
 
-  // A2 集体粮仓
-  if (tile.kind === 'granary') {
-    const fillRatio = Math.max(0.06, Math.min(1, state.grain / state.grainCap));
-    const fillH = Math.round(fillRatio * 34);
-    const low = state.grain < state.grainWarningLine;
-    return `
-      <g class="unit-building">
-        <ellipse cx="0" cy="25" rx="68" ry="20" fill="#d5c19a" opacity="0.75"/>
-        <!-- 双筒土坯粮仓 -->
-        <rect x="-46" y="-12" width="54" height="40" rx="3" fill="#ebdbb9" stroke="#755c3d" stroke-width="1.8"/>
-        <rect x="-44" y="${26 - fillH}" width="50" height="${fillH}" fill="${low ? '#cf624a' : '#d29c3a'}" opacity="0.85"/>
-        <line x1="-46" y1="18" x2="8" y2="18" stroke="#b53429" stroke-width="1.6" stroke-dasharray="3 2"/>
-        <polygon points="-53,-10 -19,-34 15,-10" fill="#8f5c34" stroke="#623d20" stroke-width="1.5"/>
-        <!-- 侧副仓 -->
-        <rect x="12" y="-2" width="34" height="30" rx="3" fill="#e5d3ad" stroke="#755c3d" stroke-width="1.6"/>
-        <polygon points="8,0 29,-18 50,0" fill="#9c683d" stroke="#623d20" stroke-width="1.3"/>
-        <text x="-19" y="11" text-anchor="middle" font-size="11.5" fill="#2a2016" font-weight="700">${Math.floor(state.grain)}斤</text>
-      </g>`;
+  quad(p1, p2, p3, p4, color, spec = 0) {
+    this.tri(p1, p2, p3, color, spec);
+    this.tri(p1, p3, p4, color, spec);
   }
 
-  // A3 集体畜圈
-  if (tile.kind === 'livestock') {
-    return `
-      <g class="unit-building">
-        <ellipse cx="0" cy="24" rx="70" ry="21" fill="#cfb68a" opacity="0.8"/>
-        <!-- 草棚顶 -->
-        <polygon points="-56,-14 -24,-32 8,-14" fill="#a8804c" stroke="#74552f" stroke-width="1.4"/>
-        <line x1="-48" y1="-14" x2="-48" y2="14" stroke="#74552f" stroke-width="2.4"/>
-        <line x1="0" y1="-14" x2="0" y2="14" stroke="#74552f" stroke-width="2.4"/>
-        <!-- 木栅栏 -->
-        <path d="M-54 6 H56 M-54 16 H56 M-44 -2 V22 M-14 -2 V22 M16 -2 V22 M46 -2 V22" stroke="#7c5b37" stroke-width="2.2"/>
-        <!-- 老黄牛 -->
-        <ellipse cx="-20" cy="10" rx="16" ry="9.5" fill="#9c6a3c" stroke="#5f3f21" stroke-width="1"/>
-        <circle cx="-36" cy="5" r="5.5" fill="#9c6a3c"/>
-        <path d="M-40 1 Q-44 -4 -37 -1 M-32 1 Q-28 -4 -35 -1" stroke="#f5ebd6" stroke-width="1.4" fill="none"/>
-        <!-- 两头猪 -->
-        <ellipse cx="22" cy="13" rx="10" ry="6.5" fill="#dda092" stroke="#9e675a" stroke-width="0.9"/>
-        <ellipse cx="38" cy="16" rx="8.5" ry="5.5" fill="#dda092" stroke="#9e675a" stroke-width="0.9"/>
-        <!-- 沤肥堆 -->
-        <path d="M-56 25 Q-44 12 -30 25 Z" fill="#5e4528"/>
-      </g>`;
+  // 带轻微底部暗化（AO）的 3D 立方体
+  box(cx, cy, cz, sx, sy, sz, color, spec = 0, rotY = 0) {
+    const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+    const c = Math.cos(rotY), s = Math.sin(rotY);
+    const xf = (x, y, z) => [cx + x * c + z * s, cy + y, cz - x * s + z * c];
+
+    const v0 = xf(-hx, -hy,  hz), v1 = xf( hx, -hy,  hz), v2 = xf( hx,  hy,  hz), v3 = xf(-hx,  hy,  hz);
+    const v4 = xf(-hx, -hy, -hz), v5 = xf( hx, -hy, -hz), v6 = xf( hx,  hy, -hz), v7 = xf(-hx,  hy, -hz);
+
+    const topCol = [Math.min(1, color[0] * 1.06), Math.min(1, color[1] * 1.06), Math.min(1, color[2] * 1.06)];
+    const sideCol = [color[0] * 0.96, color[1] * 0.96, color[2] * 0.96];
+    const botCol = [color[0] * 0.78, color[1] * 0.78, color[2] * 0.78];
+
+    this.quad(v0, v1, v2, v3, sideCol, spec); // front
+    this.quad(v5, v4, v7, v6, sideCol, spec); // back
+    this.quad(v4, v0, v3, v7, sideCol, spec); // left
+    this.quad(v1, v5, v6, v2, sideCol, spec); // right
+    this.quad(v3, v2, v6, v7, topCol, spec);  // top
+    this.quad(v4, v5, v1, v0, botCol, spec);  // bottom
   }
 
-  // B3 微型自留地
-  if (tile.kind === 'self_plot') {
-    return `
-      <g class="unit-field">
-        <polygon points="-58,-12 52,-18 62,22 -48,28" fill="#9c7549" stroke="#6c5030" stroke-width="2" stroke-dasharray="6 3"/>
-        <g fill="#4d7e42">
-          <circle cx="-30" cy="-2" r="7"/><circle cx="-6" cy="-4" r="7"/><circle cx="18" cy="-5" r="7"/><circle cx="40" cy="-6" r="6.5"/>
-          <circle cx="-24" cy="14" r="7"/><circle cx="0" cy="13" r="7"/><circle cx="24" cy="12" r="7"/><circle cx="44" cy="11" r="6.5"/>
-        </g>
-        <circle cx="18" cy="12" r="2.8" fill="#c94b34"/>
-        <circle cx="40" cy="-6" r="2.8" fill="#c94b34"/>
-        <circle cx="-6" cy="13" r="2.8" fill="#e0a938"/>
-      </g>`;
+  // 双坡人字屋顶（经典中国乡村瓦房，外向 CCW 绕序）
+  gableRoof(cx, baseY, cz, width, height, depth, color, rotY = 0) {
+    const hw = width / 2, hd = depth / 2;
+    const c = Math.cos(rotY), s = Math.sin(rotY);
+    const xf = (x, y, z) => [cx + x * c + z * s, baseY + y, cz - x * s + z * c];
+
+    const fl = xf(-hw, 0,  hd), fr = xf(hw, 0,  hd), fm = xf(0, height,  hd);
+    const bl = xf(-hw, 0, -hd), br = xf(hw, 0, -hd), bm = xf(0, height, -hd);
+
+    const gableCol = [color[0] * 0.86, color[1] * 0.86, color[2] * 0.86];
+    this.quad(fl, fm, bm, bl, color, 0.1);
+    this.quad(fr, br, bm, fm, color, 0.1);
+    this.tri(fl, fr, fm, gableCol, 0);
+    this.tri(br, bl, bm, gableCol, 0);
   }
 
-  // C2 已通水古渠水闸
-  if (tile.kind === 'canal') {
-    return `
-      <g class="unit-canal">
-        <ellipse cx="0" cy="6" rx="70" ry="34" fill="#d9d5bc" opacity="0.65"/>
-        <path d="M-66 18 Q0 -16 66 8" fill="none" stroke="#367a94" stroke-width="20" stroke-linecap="round"/>
-        <path class="water-flow" d="M-62 18 Q0 -16 62 8" fill="none" stroke="#a6dce8" stroke-width="3" stroke-dasharray="10 8"/>
-        <!-- 石拱水闸桥 -->
-        <rect x="-18" y="-14" width="36" height="24" rx="3" fill="#c4b596" stroke="#5c4c38" stroke-width="1.8"/>
-        <path d="M-10 10 Q0 -2 10 10" fill="#2c6378"/>
-        <line x1="-18" y1="-4" x2="18" y2="-4" stroke="#5c4c38" stroke-width="1.5"/>
-      </g>`;
-  }
+  // 圆柱 / 圆台 / 圆锥（粮仓、水塔、树干、草帽、农机轮子，外向 CCW 绕序）
+  cylinder(cx, baseY, cz, rBot, rTop, height, segs, color, spec = 0) {
+    const topY = baseY + height;
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0);
+      const c1 = Math.cos(a1), s1 = Math.sin(a1);
 
-  // D2 赤脚农技试验田
-  if (tile.kind === 'research') {
-    return `
-      <g class="unit-building">
-        <ellipse cx="0" cy="24" rx="68" ry="20" fill="#c6cfad" opacity="0.8"/>
-        <rect x="-46" y="-8" width="92" height="32" rx="4" fill="#f7f2e3" stroke="#456b43" stroke-width="1.8"/>
-        <path d="M-50 -6 Q0 -34 50 -6 Z" fill="#5e8761" stroke="#3f6142" stroke-width="1.5"/>
-        <line x1="-16" y1="-6" x2="-16" y2="24" stroke="#b9c7ac" stroke-width="1.5"/>
-        <line x1="16" y1="-6" x2="16" y2="24" stroke="#b9c7ac" stroke-width="1.5"/>
-        <text x="0" y="13" text-anchor="middle" font-size="11" fill="#2b4f2f" font-family="serif" font-weight="700">良种育苗棚</text>
-      </g>`;
-  }
+      const b0 = [cx + c0 * rBot, baseY, cz + s0 * rBot];
+      const b1 = [cx + c1 * rBot, baseY, cz + s1 * rBot];
+      const t0 = [cx + c0 * rTop, topY,  cz + s0 * rTop];
+      const t1 = [cx + c1 * rTop, topY,  cz + s1 * rTop];
 
-  // D3 公社土路驿口
-  if (tile.kind === 'outpost') {
-    const hasWell = state.techs.includes('diesel_well');
-    const hasTractor = state.techs.includes('tractor');
-    return `
-      <g class="unit-building">
-        <ellipse cx="0" cy="22" rx="70" ry="20" fill="#ccb58d" opacity="0.8"/>
-        <rect x="-46" y="-12" width="46" height="30" rx="2" fill="#f4ebda" stroke="#755c3d" stroke-width="1.7"/>
-        <polygon points="-50,-10 -23,-28 4,-10" fill="#8b5a34"/>
-        <rect x="-28" y="4" width="11" height="14" fill="#6d4c2f"/>
-        <!-- 机井水塔 -->
-        ${hasWell
-          ? `<rect x="10" y="-16" width="18" height="24" rx="2" fill="#3a7d96" stroke="#224e5f" stroke-width="1.6"/>
-             <line x1="14" y1="8" x2="12" y2="22" stroke="#4c3d2c" stroke-width="2"/>
-             <line x1="24" y1="8" x2="26" y2="22" stroke="#4c3d2c" stroke-width="2"/>`
-          : `<circle cx="22" cy="8" r="8" fill="#b49d78" stroke="#755c3d" stroke-width="1.2" stroke-dasharray="3 2"/>`}
-        <!-- 东方红手扶拖拉机 -->
-        ${hasTractor
-          ? `<g transform="translate(38, 10)">
-               <rect x="-12" y="-10" width="24" height="13" rx="2" fill="#b53429" stroke="#792018" stroke-width="1"/>
-               <circle cx="-6" cy="5" r="5" fill="#2a2016"/><circle cx="7" cy="5" r="6" fill="#2a2016"/>
-             </g>`
-          : ''}
-      </g>`;
-  }
-
-  // 已开垦熟田 / 水田 / 层叠梯田
-  const soilColor = tile.soilType === 'paddy'
-    ? '#5b7c68'
-    : tile.fertility >= 70
-    ? '#7a5230'
-    : tile.fertility >= 45
-    ? '#9a7147'
-    : '#bfa075';
-
-  const cropFill = tile.cropId === 'wheat' || tile.cropId === 'dwarf_wheat'
-    ? (tile.cropProgress >= 70 ? '#d8a132' : '#658c44')
-    : tile.cropId === 'soybean'
-    ? '#5f9452'
-    : tile.cropId === 'hybrid_rice'
-    ? (tile.cropProgress >= 75 ? '#d4a32f' : '#327535')
-    : (tile.cropProgress >= 75 ? '#c89b38' : '#588a42');
-
-  const sproutH = tile.cropId ? Math.max(6, Math.round((tile.cropProgress / 100) * 19)) : 0;
-  let stalks = '';
-  if (tile.cropId) {
-    for (let r = 0; r < 3; r++) {
-      const y = -8 + r * 14;
-      for (let c = 0; c < 6; c++) {
-        const x = -46 + c * 18 + (r % 2) * 4;
-        stalks += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y - sproutH}" stroke="${cropFill}" stroke-width="3" stroke-linecap="round"/>`;
+      if (rTop > 0.001) {
+        this.quad(b0, t0, t1, b1, color, spec);
+        this.tri([cx, topY, cz], t1, t0, [Math.min(1, color[0] * 1.07), Math.min(1, color[1] * 1.07), Math.min(1, color[2] * 1.07)], spec);
+      } else {
+        this.tri(b0, [cx, topY, cz], b1, color, spec);
+      }
+      if (rBot > 0.001) {
+        this.tri([cx, baseY, cz], b0, b1, [color[0] * 0.8, color[1] * 0.8, color[2] * 0.8], spec);
       }
     }
   }
 
-  const terraceRings = tile.soilType === 'terrace'
-    ? `<path d="M-64 16 Q0 -2 64 16 M-56 2 Q0 -14 56 2 M-44 -12 Q0 -24 44 -12" fill="none" stroke="#56391f" stroke-width="2.2" opacity="0.58"/>`
-    : '';
-
-  const waterBorder = tile.irrigated
-    ? `<path d="M-64 26 L56 22" stroke="#3a7d96" stroke-width="6" stroke-linecap="round"/>
-       <path class="water-flow" d="M-60 26 L52 22" stroke="#a6dce8" stroke-width="2" stroke-dasharray="8 6"/>`
-    : '';
-
-  const droughtCrack = tile.moisture < 32 && !tile.irrigated
-    ? `<path d="M-30 -10 L-18 2 L-24 14 M22 -6 L34 6 L26 16" stroke="#4f331a" stroke-width="1.4" opacity="0.65" fill="none"/>`
-    : '';
-
-  return `
-    <g class="unit-field">
-      <polygon points="-66,-22 58,-26 68,24 -56,28" fill="${soilColor}" stroke="#593f25" stroke-width="1.8"/>
-      <line x1="-58" y1="-8" x2="58" y2="-11" stroke="rgba(42,32,22,0.2)" stroke-width="1.4"/>
-      <line x1="-56" y1="6" x2="60" y2="3" stroke="rgba(42,32,22,0.2)" stroke-width="1.4"/>
-      <line x1="-54" y1="20" x2="62" y2="17" stroke="rgba(42,32,22,0.2)" stroke-width="1.4"/>
-      ${terraceRings}
-      ${droughtCrack}
-      ${stalks}
-      ${waterBorder}
-      ${!tile.cropId ? `<text x="2" y="6" text-anchor="middle" font-size="12" fill="#faf4e6" opacity="0.9" font-family="serif">休耕待播</text>` : ''}
-      ${isContest ? `<path class="flag-wave" d="M44 -34 L62 -28 L44 -20 Z" fill="#b53429"/><line x1="44" y1="-34" x2="44" y2="-8" stroke="#4c3520" stroke-width="2"/>` : ''}
-    </g>`;
-}
-
-function getShortStatus(tile, state) {
-  if (tile.fog === 'shrouded') return '未勘探';
-  if (tile.fog === 'preview') return `工程 ${Math.round((tile.projectProgress / tile.projectRequired) * 100)}%`;
-  if (tile.kind === 'field') {
-    if (tile.moisture < 32) return '急缺水!';
-    const crop = tile.cropId ? CROPS[tile.cropId] : null;
-    return crop ? `${crop.shortName} ${Math.round(tile.cropProgress)}%` : `地力${Math.round(tile.fertility)}`;
+  // 低多边形菱面球体（树冠、蓬松云雾、岩石，外向 CCW 绕序）
+  icosphere(cx, cy, cz, rx, ry, rz, color, spec = 0) {
+    const rings = 4, segs = 7;
+    const pts = [];
+    for (let r = 0; r <= rings; r++) {
+      const phi = (r / rings) * Math.PI;
+      const row = [];
+      for (let s = 0; s <= segs; s++) {
+        const theta = (s / segs) * Math.PI * 2;
+        row.push([
+          cx + Math.sin(phi) * Math.cos(theta) * rx,
+          cy + Math.cos(phi) * ry,
+          cz + Math.sin(phi) * Math.sin(theta) * rz
+        ]);
+      }
+      pts.push(row);
+    }
+    for (let r = 0; r < rings; r++) {
+      for (let s = 0; s < segs; s++) {
+        const p00 = pts[r][s], p10 = pts[r + 1][s], p11 = pts[r + 1][s + 1], p01 = pts[r][s + 1];
+        if (r < rings - 1) this.tri(p00, p11, p10, color, spec);
+        if (r > 0) this.tri(p00, p01, p11, color, spec);
+      }
+    }
   }
-  if (tile.kind === 'livestock') return `积肥 ${Math.round(tile.manureProgress)}%`;
-  if (tile.kind === 'self_plot') return state.selfPlotPausedTerms > 0 ? '抗旱暂停' : `收菜 ${Math.round(tile.harvestProgress)}%`;
-  if (tile.kind === 'canal') return '通水灌溉';
-  if (tile.kind === 'research') return '良种研发';
-  if (tile.kind === 'outpost') return '连通公社';
-  if (tile.kind === 'granary') return `容量${state.grainCap}`;
-  return `声望 ${state.reputation}`;
+
+  // 水平扁圆盘（接触阴影、水塘、圆环）
+  disc(cx, y, cz, radius, segs, color, spec = 0) {
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      this.tri(
+        [cx, y, cz],
+        [cx + Math.cos(a1) * radius, y, cz + Math.sin(a1) * radius],
+        [cx + Math.cos(a0) * radius, y, cz + Math.sin(a0) * radius],
+        color, spec
+      );
+    }
+  }
+
+  // 水平高亮圆环（3D 选中指示环）
+  ring(cx, y, cz, rIn, rOut, segs, color) {
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      this.quad(
+        [cx + c0 * rIn, y, cz + s0 * rIn],
+        [cx + c1 * rIn, y, cz + s1 * rIn],
+        [cx + c1 * rOut, y, cz + s1 * rOut],
+        [cx + c0 * rOut, y, cz + s0 * rOut],
+        color, 0.2
+      );
+    }
+  }
+
+  toFloat32Array() {
+    return new Float32Array(this.data);
+  }
 }
 
-function renderVillageMapSvg(state) {
-  const canalOpen = state.tiles.some((t) => t.id === 'C2' && t.fog === 'unlocked');
-  const isWinter = state.termIndex >= 18 || state.termIndex <= 1;
-  const isRain = state.weather === '喜雨';
-  const isDrought = state.droughtActive;
+class WebGL3DScene {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' })
+      || canvas.getContext('experimental-webgl', { antialias: true });
+    if (!gl) throw new Error('WebGL unavailable');
+    this.gl = gl;
 
-  // 环境背景色调随节气/天气微调
-  const groundTop = isWinter ? '#e5e3d8' : isDrought ? '#ebd7b0' : '#eadbc0';
-  const groundBot = isWinter ? '#d4d0c2' : isDrought ? '#dfc291' : '#d8c299';
+    this.prog = this._createProgram(VERT_SRC, FRAG_SRC);
+    gl.useProgram(this.prog);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
 
-  // 渲染 12 个可交互建筑与地块单位
-  const nodesSvg = state.tiles.map((tile) => {
-    const pos = NODE_POS[tile.id];
-    const selected = state.selectedTileId === tile.id;
-    const workers = getTileWorkers(state, tile.id);
-    const shortName = tile.name.replace(/（.*）/, '');
-    const status = getShortStatus(tile, state);
-    const isWarn = tile.fog === 'unlocked' && tile.kind === 'field' && (tile.moisture < 32 || tile.fertility < 45);
-    const isContest = state.contest.active && state.contest.targetTileId === tile.id;
+    this.loc = {
+      aPos: gl.getAttribLocation(this.prog, 'aPos'),
+      aNorm: gl.getAttribLocation(this.prog, 'aNorm'),
+      aColor: gl.getAttribLocation(this.prog, 'aColor'),
+      aSpec: gl.getAttribLocation(this.prog, 'aSpec'),
+      uProj: gl.getUniformLocation(this.prog, 'uProj'),
+      uView: gl.getUniformLocation(this.prog, 'uView'),
+      uModel: gl.getUniformLocation(this.prog, 'uModel'),
+      uSunDir: gl.getUniformLocation(this.prog, 'uSunDir'),
+      uSunColor: gl.getUniformLocation(this.prog, 'uSunColor'),
+      uSkyColor: gl.getUniformLocation(this.prog, 'uSkyColor'),
+      uGroundColor: gl.getUniformLocation(this.prog, 'uGroundColor'),
+      uCamPos: gl.getUniformLocation(this.prog, 'uCamPos'),
+      uFogColor: gl.getUniformLocation(this.prog, 'uFogColor'),
+      uHighlight: gl.getUniformLocation(this.prog, 'uHighlight')
+    };
 
-    return `
-      <g class="map-node ${selected ? 'is-selected' : ''} fog-${tile.fog}"
-         id="tile-${tile.id}" data-action="select-tile" data-tile="${tile.id}"
-         transform="translate(${pos.x}, ${pos.y})" role="button" tabindex="0">
-        ${selected ? `<ellipse cx="0" cy="4" rx="82" ry="49" fill="rgba(181,52,41,0.09)" stroke="#b53429" stroke-width="2.5"/>` : ''}
-        ${renderUnitArt(tile, state)}
-        ${renderWorkerSprites(workers, 0, 0)}
+    // 轨道相机状态（平滑阻尼）
+    this.camera = {
+      yaw: 0.54,
+      targetYaw: 0.54,
+      pitch: 0.64,
+      targetPitch: 0.64,
+      dist: 24.5,
+      targetDist: 24.5,
+      tx: 0, ty: 0.4, tz: 0.3,
+      targetTx: 0, targetTy: 0.4, targetTz: 0.3
+    };
 
-        <!-- 编号角标 -->
-        <g transform="translate(-66, -34)">
-          <rect x="0" y="0" width="26" height="17" rx="4" fill="#faf4e6" stroke="#9f8b6d" stroke-width="1"/>
-          <text x="13" y="12.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5c4b39">${tile.id}</text>
-        </g>
+    this.meshes = []; // { buf, count, model, highlight }
+    this.proj = mat4Identity();
+    this.view = mat4Identity();
+    this.vp = mat4Identity();
+    this.eye = [0, 15, 20];
+  }
 
-        <!-- 驻守人数角标 -->
-        ${tile.maxWorkers > 0 && tile.fog !== 'shrouded' ? `
-          <g transform="translate(28, -34)">
-            <rect x="0" y="0" width="40" height="17" rx="8.5" fill="${workers.length > 0 ? '#2a2016' : '#8a7a64'}"/>
-            <text x="20" y="12" text-anchor="middle" font-size="10.5" font-weight="700" fill="#faf4e6">${workers.length}/${tile.maxWorkers}人</text>
-          </g>` : ''}
+  _compile(type, src) {
+    const gl = this.gl;
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
 
-        <!-- 底部手写名牌 -->
-        <g transform="translate(0, 44)">
-          <rect x="-72" y="-11" width="144" height="22" rx="5"
-                fill="${selected ? '#fff9ee' : 'rgba(250,244,230,0.94)'}"
-                stroke="${selected ? '#b53429' : isContest ? '#b53429' : '#bda988'}" stroke-width="${selected ? 1.6 : 1}"/>
-          <text x="-65" y="3.5" font-size="11.5" font-family="serif" font-weight="700" fill="#2a2016">${shortName}</text>
-          <text x="65" y="3.5" text-anchor="end" font-size="10.5" font-weight="700" fill="${isWarn ? '#bd5422' : '#466f3d'}">${status}</text>
-        </g>
-      </g>`;
-  }).join('');
+  _createProgram(vs, fs) {
+    const gl = this.gl;
+    const p = gl.createProgram();
+    gl.attachShader(p, this._compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, this._compile(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(p));
+    }
+    return p;
+  }
 
-  // 装饰性小树与天气粒子
+  uploadMesh(float32Data) {
+    const gl = this.gl;
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, float32Data, gl.STATIC_DRAW);
+    return { buf, count: float32Data.length / 10 };
+  }
+
+  deleteMesh(mesh) {
+    if (mesh && mesh.buf) this.gl.deleteBuffer(mesh.buf);
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(this.canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.floor(this.canvas.clientHeight * dpr));
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    this.gl.viewport(0, 0, w, h);
+    this.aspect = w / h;
+  }
+
+  updateCamera() {
+    const c = this.camera;
+    const lerp = 0.16;
+    c.yaw += (c.targetYaw - c.yaw) * lerp;
+    c.pitch += (c.targetPitch - c.pitch) * lerp;
+    c.dist += (c.targetDist - c.dist) * lerp;
+    c.tx += (c.targetTx - c.tx) * lerp;
+    c.ty += (c.targetTy - c.ty) * lerp;
+    c.tz += (c.targetTz - c.tz) * lerp;
+
+    const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
+    const ex = c.tx + Math.sin(c.yaw) * cp * c.dist;
+    const ey = c.ty + sp * c.dist;
+    const ez = c.tz + Math.cos(c.yaw) * cp * c.dist;
+    this.eye = [ex, ey, ez];
+
+    this.proj = mat4Perspective(38 * Math.PI / 180, this.aspect || 1.6, 0.5, 140);
+    this.view = mat4LookAt(this.eye, [c.tx, c.ty, c.tz], [0, 1, 0]);
+    this.vp = mat4Multiply(this.proj, this.view);
+  }
+
+  // 将 3D 世界坐标投影到 CSS 像素坐标（用于悬浮 3D 名牌与精确拾取）
+  projectToScreen(wx, wy, wz) {
+    const m = this.vp;
+    const cx = m[0] * wx + m[4] * wy + m[8] * wz + m[12];
+    const cy = m[1] * wx + m[5] * wy + m[9] * wz + m[13];
+    const cw = m[3] * wx + m[7] * wy + m[11] * wz + m[15];
+    if (cw <= 0.01) return null;
+    const ndcX = cx / cw;
+    const ndcY = cy / cw;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    return {
+      x: (ndcX * 0.5 + 0.5) * w,
+      y: (-ndcY * 0.5 + 0.5) * h,
+      depth: cw
+    };
+  }
+
+  // 屏幕坐标转 3D 射线与地面 y=0.5 的交点（用于 3D 拾取）
+  pickWorldPoint(clientX, clientY, planeY = 0.5) {
+    const rect = this.canvas.getBoundingClientRect();
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = -(((clientY - rect.top) / rect.height) * 2 - 1);
+
+    // 由相机基底向量直接构造透视射线（避免 4x4 求逆误差）
+    const c = this.camera;
+    const eye = this.eye;
+    let fx = c.tx - eye[0], fy = c.ty - eye[1], fz = c.tz - eye[2];
+    const fl = Math.hypot(fx, fy, fz) || 1;
+    fx /= fl; fy /= fl; fz /= fl;
+
+    // right = normalize(forward x up)
+    let rx = -fz, ry = 0, rz = fx;
+    const rl = Math.hypot(rx, ry, rz) || 1;
+    rx /= rl; rz /= rl;
+
+    // camUp = right x forward
+    const ux = ry * fz - rz * fy;
+    const uy = rz * fx - rx * fz;
+    const uz = rx * fy - ry * fx;
+
+    const tanHalf = Math.tan(19 * Math.PI / 180);
+    const aspect = rect.width / rect.height;
+    let dx = fx + rx * nx * tanHalf * aspect + ux * ny * tanHalf;
+    let dy = fy + ry * nx * tanHalf * aspect + uy * ny * tanHalf;
+    let dz = fz + rz * nx * tanHalf * aspect + uz * ny * tanHalf;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    dx /= dl; dy /= dl; dz /= dl;
+
+    if (Math.abs(dy) < 0.001) return null;
+    const t = (planeY - eye[1]) / dy;
+    if (t < 0) return null;
+    return [eye[0] + dx * t, planeY, eye[2] + dz * t];
+  }
+
+  render(drawList, env) {
+    this.resize();
+    this.updateCamera();
+    const gl = this.gl;
+    const loc = this.loc;
+
+    const bg = env.bgColor;
+    gl.clearColor(bg[0], bg[1], bg[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    gl.useProgram(this.prog);
+    gl.uniformMatrix4fv(loc.uProj, false, this.proj);
+    gl.uniformMatrix4fv(loc.uView, false, this.view);
+    gl.uniform3fv(loc.uSunDir, env.sunDir);
+    gl.uniform3fv(loc.uSunColor, env.sunColor);
+    gl.uniform3fv(loc.uSkyColor, env.skyColor);
+    gl.uniform3fv(loc.uGroundColor, env.groundColor);
+    gl.uniform3fv(loc.uCamPos, this.eye);
+    gl.uniform3fv(loc.uFogColor, bg);
+
+    const stride = 10 * 4;
+    for (const item of drawList) {
+      if (!item || !item.mesh || item.mesh.count === 0) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, item.mesh.buf);
+      gl.enableVertexAttribArray(loc.aPos);
+      gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(loc.aNorm);
+      gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, stride, 3 * 4);
+      gl.enableVertexAttribArray(loc.aColor);
+      gl.vertexAttribPointer(loc.aColor, 3, gl.FLOAT, false, stride, 6 * 4);
+      gl.enableVertexAttribArray(loc.aSpec);
+      gl.vertexAttribPointer(loc.aSpec, 1, gl.FLOAT, false, stride, 9 * 4);
+
+      gl.uniformMatrix4fv(loc.uModel, false, item.model || mat4Identity());
+      gl.uniform1f(loc.uHighlight, item.highlight || 0);
+      gl.drawArrays(gl.TRIANGLES, 0, item.mesh.count);
+    }
+  }
+}
+
+
+// ===== src/engine3d/villageModels.js =====
+// 3D 程序化低多边形（Low-Poly）青禾村地形、12个中式乡村建筑/农田模型、古渠水流、迷雾云团与社员小人
+
+
+
+// 12 个单位在 3D 浮空微缩沙盘（宽 22 × 深 15）上的世界坐标
+const WORLD_POS = {
+  A1: { x: -6.8, y: 0.45, z: -4.2, r: 2.3 }, // 村口大队部
+  A2: { x: -2.2, y: 0.45, z: -4.4, r: 2.2 }, // 集体粮仓
+  A3: { x:  2.6, y: 0.45, z: -4.3, r: 2.3 }, // 集体畜圈
+  D2: { x:  7.2, y: 0.45, z: -4.1, r: 2.2 }, // 赤脚农技试验田
+
+  B1: { x: -6.6, y: 0.42, z:  0.1, r: 2.3 }, // 熟田一号
+  B2: { x: -1.8, y: 0.42, z: -0.1, r: 2.3 }, // 熟田二号
+  B3: { x:  2.8, y: 0.42, z: -0.3, r: 2.1 }, // 微型自留地
+  C3: { x:  7.2, y: 0.35, z:  0.6, r: 2.3 }, // 东洼苇滩荒地
+
+  C1: { x: -6.6, y: 0.45, z:  4.5, r: 2.3 }, // 西坡灌木荒地
+  D1: { x: -1.8, y: 0.55, z:  4.6, r: 2.4 }, // 北岭山地梯田
+  C2: { x:  2.8, y: 0.32, z:  3.5, r: 2.2 }, // 淤塞古渠水闸
+  D3: { x:  7.3, y: 0.45, z:  4.7, r: 2.2 }  // 公社土路驿口
+};
+
+function hex(h) {
+  const n = parseInt(h.slice(1), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+const C = {
+  grass: hex('#8ea668'),
+  grassWinter: hex('#b8c1b0'),
+  grassDry: hex('#b5a468'),
+  soilEdge: hex('#7b5839'),
+  rockEdge: hex('#61564a'),
+  road: hex('#cfb78a'),
+  wallWhite: hex('#f2ead8'),
+  wallAdobe: hex('#decba5'),
+  roofRed: hex('#b44032'),
+  roofBrown: hex('#8f5d38'),
+  roofStraw: hex('#c8a258'),
+  wood: hex('#734d2e'),
+  woodLight: hex('#9a6c43'),
+  windowBlue: hex('#568599'),
+  waterBlue: hex('#3788a8'),
+  waterFoam: hex('#9cd8e8'),
+  canalDry: hex('#9a8363'),
+  stone: hex('#ada392'),
+  soilRich: hex('#6f4a2b'),
+  soilMid: hex('#916941'),
+  soilPoor: hex('#b8976b'),
+  paddyWater: hex('#4e7e78'),
+  wheatGreen: hex('#5b8c3e'),
+  wheatGold: hex('#dba232'),
+  riceGreen: hex('#397c3a'),
+  soyGreen: hex('#629c52'),
+  pine: hex('#4c7542'),
+  pineLight: hex('#638d52'),
+  fogCloud: hex('#ece6d8'),
+  oxBrown: hex('#8f5a30'),
+  pigPink: hex('#df9b8e'),
+  redFlag: hex('#cc3328'),
+  tractorRed: hex('#c4382b'),
+  darkWheel: hex('#28231e'),
+  shadow: hex('#4f4232'),
+  glass: hex('#9ac8cf'),
+  hatStraw: hex('#dfc07a'),
+  skin: hex('#efc8a4'),
+  tunicBlue: hex('#3f617a'),
+  tunicGreen: hex('#4b6844')
+};
+
+function addTree(mb, x, y, z, scale = 1, winter = false) {
+  mb.disc(x, y + 0.02, z, 0.5 * scale, 7, C.shadow);
+  mb.cylinder(x, y, z, 0.11 * scale, 0.08 * scale, 0.55 * scale, 6, C.wood);
+  const c1 = winter ? hex('#8fa088') : C.pine;
+  const c2 = winter ? hex('#a6b49e') : C.pineLight;
+  mb.cylinder(x, y + 0.42 * scale, z, 0.58 * scale, 0, 0.92 * scale, 6, c1);
+  mb.cylinder(x, y + 0.88 * scale, z, 0.42 * scale, 0, 0.72 * scale, 6, c2);
+}
+
+// 1. 浮空微缩沙盘底座地形（带岩石/土层剖面、村庄道路、贯穿全村的古渠河道、远景山丘与树木）
+function buildTerrainMesh(state) {
+  const mb = new MeshBuilder();
+  const winter = isWinterTerm(state.termIndex);
+  const canalOpen = isCanalUnlocked(state);
+  const grassCol = winter ? C.grassWinter : state.droughtActive ? C.grassDry : C.grass;
+
+  // 主浮空地台（三层剖面：深岩底 + 沃土中层 + 草地顶层）
+  mb.box(0, -1.05, 0.2, 21.8, 0.9, 14.8, C.rockEdge);
+  mb.box(0, -0.35, 0.2, 22.0, 0.6, 15.0, C.soilEdge);
+  mb.box(0,  0.18, 0.2, 22.2, 0.48, 15.2, grassCol);
+
+  // 东北与西南轻微起伏小丘陵（增加地形高差与层次感）
+  mb.cylinder(-9.4, 0.42, -5.8, 2.2, 0.9, 1.35, 7, grassCol);
+  mb.cylinder(-8.2, 0.42, -6.1, 1.5, 0.5, 0.95, 7, grassCol);
+  mb.cylinder( 9.3, 0.42, -5.6, 2.0, 0.7, 1.15, 7, grassCol);
+  mb.cylinder(-9.5, 0.42,  6.2, 1.9, 0.8, 1.1,  7, grassCol);
+
+  // 黄土村庄主干道（连通 A1-A2-A3-D2 与南下支路）
+  mb.box(0.2, 0.43, -2.55, 16.5, 0.05, 0.72, C.road);
+  mb.box(-4.2, 0.43, 1.2, 0.68, 0.05, 7.6, C.road);
+  mb.box(1.5, 0.43, 5.8, 12.0, 0.05, 0.68, C.road);
+
+  // 贯穿全村的古渠沟槽与流水
+  const canalColor = canalOpen ? C.waterBlue : C.canalDry;
+  const canalSpec = canalOpen ? 0.95 : 0.0;
+  // 东段入水 → C2 水闸 → 西段分渠
+  mb.box(6.4, 0.36, 2.7, 7.8, 0.16, 0.78, canalColor, canalSpec, -0.14);
+  mb.box(0.5, 0.36, 2.75, 6.2, 0.16, 0.72, canalColor, canalSpec, 0.22);
+  mb.box(-5.2, 0.36, 2.15, 6.6, 0.16, 0.64, canalColor, canalSpec, -0.05);
+  // 石砌渠岸
+  mb.box(2.8, 0.43, 2.95, 3.6, 0.12, 0.14, C.stone);
+  mb.box(2.8, 0.43, 4.05, 3.6, 0.12, 0.14, C.stone);
+
+  // 装饰性低多边形松树与村口老槐树
   const trees = [
-    [45, 75], [260, 62], [492, 65], [712, 68], [920, 175],
-    [48, 338], [285, 345], [512, 185], [715, 355], [915, 365]
-  ].map(([tx, ty]) => `
-    <g transform="translate(${tx},${ty})" opacity="0.72">
-      <line x1="0" y1="6" x2="0" y2="15" stroke="#6c5030" stroke-width="2.4"/>
-      <circle cx="0" cy="0" r="10" fill="${isWinter ? '#9ca892' : '#6f8e56'}"/>
-      <circle cx="-6" cy="4" r="7" fill="${isWinter ? '#8b9781' : '#5e7d47'}"/>
-      <circle cx="6" cy="4" r="7" fill="${isWinter ? '#a8b39e' : '#7b9961'}"/>
-    </g>`).join('');
+    [-9.5, -3.5, 1.25], [-9.2, -1.6, 0.95], [-4.4, -5.9, 1.1], [0.2, -6.0, 1.2],
+    [5.0, -5.8, 1.05], [9.6, -2.4, 1.15], [9.8, 2.6, 1.0], [-9.6, 2.8, 1.2],
+    [-4.3, 6.1, 0.95], [5.1, 6.2, 1.05], [0.5, -1.8, 0.85], [-4.3, -1.7, 0.8]
+  ];
+  for (const [tx, tz, sc] of trees) {
+    addTree(mb, tx, 0.42, tz, sc, winter);
+  }
 
-  const weatherFx = isRain
-    ? `<g stroke="#4b8399" stroke-width="1.3" opacity="0.38">
-         <line x1="120" y1="20" x2="108" y2="55"/><line x1="290" y1="40" x2="278" y2="75"/>
-         <line x1="480" y1="15" x2="468" y2="50"/><line x1="690" y1="35" x2="678" y2="70"/>
-         <line x1="860" y1="25" x2="848" y2="60"/><line x1="210" y1="190" x2="198" y2="225"/>
-         <line x1="560" y1="220" x2="548" y2="255"/><line x1="780" y1="200" x2="768" y2="235"/>
-       </g>`
-    : isWinter
-    ? `<g fill="#ffffff" opacity="0.65">
-         <circle cx="110" cy="45" r="2.5"/><circle cx="280" cy="95" r="2"/><circle cx="460" cy="40" r="2.8"/>
-         <circle cx="670" cy="80" r="2.2"/><circle cx="880" cy="55" r="2.5"/><circle cx="340" cy="310" r="2.4"/>
-         <circle cx="720" cy="390" r="2.2"/><circle cx="150" cy="490" r="2.6"/>
-       </g>`
-    : '';
+  return mb.toFloat32Array();
+}
 
-  return `
-    <svg class="village-map-svg" viewBox="0 0 960 520" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="青禾村红星三小队实景大地图">
-      <defs>
-        <linearGradient id="valley-bg" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${groundTop}"/>
-          <stop offset="100%" stop-color="${groundBot}"/>
-        </linearGradient>
-      </defs>
+// 2. 为单个 3D 节点（建筑 / 农田 / 工程 / 迷雾）生成专属 3D 建模网格
+function buildNodeMesh(tile, state, isSelected) {
+  const mb = new MeshBuilder();
+  const p = WORLD_POS[tile.id];
+  const { x, y, z } = p;
 
-      <!-- 地形底图与等高线 -->
-      <rect width="960" height="520" rx="10" fill="url(#valley-bg)"/>
-      <path d="M0 70 Q240 28 480 56 T960 44 L960 0 L0 0 Z" fill="#cbb791" opacity="0.45"/>
-      <path d="M0 475 Q220 432 450 472 T960 458 L960 520 L0 520 Z" fill="#c7b084" opacity="0.48"/>
+  // 选中时的 3D 地面发光红环
+  if (isSelected) {
+    mb.ring(x, y + 0.04, z, p.r - 0.16, p.r + 0.04, 24, C.redFlag);
+  }
 
-      <!-- 村落黄土小路网络（连通大队部、粮仓、畜圈、农田与公社驿口） -->
-      <path d="M145 130 Q260 156 375 130 T605 135 Q715 150 825 140" fill="none" stroke="#c7b086" stroke-width="18" stroke-linecap="round"/>
-      <path d="M145 130 Q260 156 375 130 T605 135 Q715 150 825 140" fill="none" stroke="#e4d4b2" stroke-width="10" stroke-linecap="round" stroke-dasharray="1 0"/>
-      <path d="M295 145 Q292 260 285 360 Q285 435 398 440 Q610 448 825 445" fill="none" stroke="#c7b086" stroke-width="14" stroke-linecap="round"/>
-      <path d="M295 145 Q292 260 285 360 Q285 435 398 440 Q610 448 825 445" fill="none" stroke="#e4d4b2" stroke-width="8" stroke-linecap="round"/>
+  // ===== 浓雾遮蔽态：3D 蓬松水墨云团 =====
+  if (tile.fog === 'shrouded') {
+    mb.box(x, y + 0.04, z, 3.4, 0.08, 2.6, hex('#9f9884'));
+    mb.icosphere(x - 0.8, y + 0.95, z - 0.2, 1.15, 0.72, 0.95, C.fogCloud);
+    mb.icosphere(x + 0.65, y + 1.1, z + 0.15, 1.35, 0.82, 1.05, hex('#f5f1e6'));
+    mb.icosphere(x + 0.1, y + 0.85, z - 0.65, 1.0, 0.65, 0.85, C.fogCloud);
+    mb.icosphere(x - 0.3, y + 0.8, z + 0.65, 0.95, 0.58, 0.8, hex('#e8e1d1'));
+    return mb.toFloat32Array();
+  }
 
-      <!-- 贯穿全村的古渠主干水道（通水后由干涸转为蓝色活水） -->
-      <path d="M960 320 Q760 355 615 378 Q460 398 280 328 Q160 288 0 315"
-            fill="none" stroke="${canalOpen ? '#3a7d96' : '#a79271'}" stroke-width="${canalOpen ? 16 : 12}" stroke-linecap="round" opacity="${canalOpen ? 0.85 : 0.55}"/>
-      ${canalOpen
-        ? `<path class="water-flow" d="M960 320 Q760 355 615 378 Q460 398 280 328 Q160 288 0 315"
-                 fill="none" stroke="#a6dce8" stroke-width="3" stroke-dasharray="12 10"/>`
-        : ''}
+  // ===== 轮廓预览态：待开荒/施工地基 + 3D 进度桩 =====
+  if (tile.fog === 'preview') {
+    const pct = tile.projectProgress / tile.projectRequired;
+    mb.box(x, y + 0.05, z, 3.4, 0.1, 2.6, hex('#b5a37e'));
+    // 四角施工木桩
+    for (const [dx, dz] of [[-1.5,-1.1],[1.5,-1.1],[-1.5,1.1],[1.5,1.1]]) {
+      mb.cylinder(x + dx, y + 0.08, z + dz, 0.07, 0.06, 0.45, 5, C.wood);
+    }
+    if (tile.kind === 'canal') {
+      // 干涸石闸底座
+      mb.box(x, y + 0.25, z, 1.1, 0.45, 1.4, C.stone);
+      mb.box(x, y + 0.06, z, 3.2, 0.08, 0.8, C.canalDry);
+    } else if (tile.kind === 'research') {
+      // 半搭起来的育苗棚木架
+      for (let i = -1; i <= 1; i++) {
+        mb.box(x + i * 1.1, y + 0.5, z - 0.8, 0.1, 0.9, 0.1, C.woodLight);
+        mb.box(x + i * 1.1, y + 0.5, z + 0.8, 0.1, 0.9, 0.1, C.woodLight);
+        mb.box(x + i * 1.1, y + 0.95, z, 0.1, 0.1, 1.7, C.woodLight);
+      }
+    } else if (tile.id === 'D1') {
+      // 未修整的陡坡土丘
+      mb.box(x, y + 0.25, z + 0.5, 3.2, 0.4, 0.9, hex('#9d815c'));
+      mb.box(x, y + 0.55, z - 0.2, 2.8, 0.5, 0.9, hex('#8d724e'));
+      mb.box(x, y + 0.85, z - 0.8, 2.3, 0.5, 0.8, hex('#7d6342'));
+    } else {
+      // 灌木丛与乱石（随开荒进度减少！）
+      if (pct < 0.75) {
+        mb.icosphere(x - 0.75, y + 0.42, z - 0.2, 0.65, 0.48, 0.6, hex('#6a824e'));
+        mb.icosphere(x + 0.55, y + 0.48, z + 0.25, 0.72, 0.52, 0.65, hex('#5c7644'));
+      }
+      if (pct < 0.45) {
+        mb.icosphere(x + 0.1, y + 0.38, z - 0.55, 0.58, 0.42, 0.52, hex('#7a8e5a'));
+        mb.icosphere(x - 0.3, y + 0.22, z + 0.55, 0.35, 0.24, 0.3, C.stone);
+      }
+    }
+    // 3D 进度条（立在前方地面）
+    mb.box(x, y + 0.14, z + 1.38, 2.6, 0.08, 0.22, C.stone);
+    if (pct > 0.01) {
+      const w = 2.52 * pct;
+      mb.box(x - 1.26 + w / 2, y + 0.17, z + 1.38, w, 0.08, 0.2, C.wheatGold);
+    }
+    // 飘在边上的薄雾小云
+    mb.icosphere(x + 1.25, y + 1.15, z - 0.9, 0.65, 0.34, 0.5, C.fogCloud);
+    return mb.toFloat32Array();
+  }
 
-      <!-- 村落林木与手绘指南针 -->
-      ${trees}
-      <g transform="translate(918, 42)" opacity="0.65">
-        <circle cx="0" cy="0" r="18" fill="#faf4e6" stroke="#8e795c" stroke-width="1.2"/>
-        <polygon points="0,-13 4,0 0,3 -4,0" fill="#b53429"/>
-        <polygon points="0,13 4,0 0,-3 -4,0" fill="#6f5a3e"/>
-        <text x="0" y="-19" text-anchor="middle" font-size="9" fill="#6f5a3e" font-family="serif" font-weight="700">北</text>
-      </g>
+  // ===== 已解锁 3D 建筑模型 =====
 
-      <!-- 12 个建筑与农田交互节点 -->
-      ${nodesSvg}
+  // A1 村口大队部（青砖白墙红瓦礼堂 + 旗杆 + 喇叭）
+  if (tile.kind === 'hq') {
+    mb.box(x, y + 0.08, z, 3.6, 0.16, 2.8, C.stone); // 院坝石基
+    mb.box(x - 0.25, y + 0.8, z - 0.1, 2.5, 1.3, 1.65, C.wallWhite); // 主体砖房
+    mb.gableRoof(x - 0.25, y + 1.45, z - 0.1, 2.85, 0.85, 1.9, C.roofRed); // 双坡红瓦顶
+    mb.box(x - 0.25, y + 2.31, z - 0.1, 2.82, 0.08, 0.12, hex('#8d2b20')); // 屋脊
+    // 门窗与标语额匾
+    mb.box(x - 0.25, y + 0.58, z + 0.74, 0.52, 0.84, 0.06, C.wood);
+    mb.box(x - 1.0,  y + 0.85, z + 0.74, 0.46, 0.42, 0.06, C.windowBlue, 0.6);
+    mb.box(x + 0.5,  y + 0.85, z + 0.74, 0.46, 0.42, 0.06, C.windowBlue, 0.6);
+    mb.box(x - 0.25, y + 1.32, z + 0.75, 1.8, 0.18, 0.06, C.redFlag); // 红底标语牌
+    // 旗杆（红旗作为动态动画部件单独渲染，或此处画底座）
+    mb.cylinder(x + 1.38, y + 0.16, z + 0.65, 0.06, 0.04, 2.55, 6, C.wood);
+    mb.icosphere(x + 1.38, y + 2.75, z + 0.65, 0.1, 0.1, 0.1, C.wheatGold, 0.5);
+    // 广播大喇叭
+    mb.cylinder(x - 0.25, y + 2.3, z - 0.1, 0.04, 0.04, 0.55, 5, C.stone);
+    mb.cylinder(x - 0.1, y + 2.72, z + 0.05, 0.18, 0.05, 0.25, 6, C.wallWhite);
+    return mb.toFloat32Array();
+  }
 
-      <!-- 气象氛围层 -->
-      ${weatherFx}
-    </svg>
-  `;
+  // A2 集体粮仓（双筒圆形土坯粮仓 + 锥顶 + 粮袋）
+  if (tile.kind === 'granary') {
+    mb.box(x, y + 0.07, z, 3.4, 0.14, 2.6, C.stone);
+    // 主大筒仓
+    mb.cylinder(x - 0.55, y + 0.14, z - 0.1, 0.92, 0.92, 1.48, 12, C.wallAdobe);
+    mb.cylinder(x - 0.55, y + 1.60, z - 0.1, 1.12, 0, 0.82, 12, C.roofBrown);
+    // 储粮水位指示环（红色低粮警戒线 + 金色储粮环）
+    const ratio = Math.min(1, state.grain / state.grainCap);
+    mb.cylinder(x - 0.55, y + 0.2, z - 0.1, 0.95, 0.95, 0.06 + ratio * 1.25, 12, state.grain < state.grainWarningLine ? C.redFlag : C.wheatGold);
+    // 副小筒仓
+    mb.cylinder(x + 0.82, y + 0.14, z - 0.25, 0.66, 0.66, 1.12, 10, C.wallAdobe);
+    mb.cylinder(x + 0.82, y + 1.24, z - 0.25, 0.82, 0, 0.65, 10, C.roofStraw);
+    // 堆放在外的粮袋（数量随存粮变化）
+    const sacks = Math.min(5, Math.max(1, Math.floor(state.grain / 250)));
+    for (let i = 0; i < sacks; i++) {
+      mb.icosphere(x + 0.45 + (i % 3) * 0.36, y + 0.26 + Math.floor(i / 3) * 0.24, z + 0.8, 0.2, 0.14, 0.26, hex('#d7bc84'));
+    }
+    return mb.toFloat32Array();
+  }
+
+  // A3 集体畜圈（草棚 + 围栏 + 3D 黄牛 + 2 头肥猪 + 沤肥堆）
+  if (tile.kind === 'livestock') {
+    mb.box(x, y + 0.06, z, 3.5, 0.12, 2.7, hex('#b69c70'));
+    // 木围栏四边
+    for (let i = -1.5; i <= 1.5; i += 0.75) {
+      mb.box(x + i, y + 0.34, z + 1.22, 0.08, 0.48, 0.08, C.wood);
+      mb.box(x + i, y + 0.34, z - 1.22, 0.08, 0.48, 0.08, C.wood);
+    }
+    mb.box(x, y + 0.46, z + 1.22, 3.2, 0.07, 0.07, C.woodLight);
+    mb.box(x, y + 0.26, z + 1.22, 3.2, 0.07, 0.07, C.woodLight);
+    mb.box(x, y + 0.46, z - 1.22, 3.2, 0.07, 0.07, C.woodLight);
+    mb.box(x - 1.55, y + 0.42, z, 0.07, 0.08, 2.5, C.woodLight);
+    mb.box(x + 1.55, y + 0.42, z, 0.07, 0.08, 2.5, C.woodLight);
+    // 遮雨草棚
+    mb.box(x - 0.85, y + 0.65, z - 0.7, 0.1, 1.1, 0.1, C.wood);
+    mb.box(x + 0.25, y + 0.65, z - 0.7, 0.1, 1.1, 0.1, C.wood);
+    mb.gableRoof(x - 0.3, y + 1.15, z - 0.7, 1.6, 0.48, 1.1, C.roofStraw);
+    // 3D 老黄牛
+    mb.box(x - 0.55, y + 0.52, z + 0.25, 0.92, 0.46, 0.44, C.oxBrown);
+    mb.box(x - 1.08, y + 0.68, z + 0.25, 0.34, 0.3, 0.32, C.oxBrown);
+    mb.box(x - 1.18, y + 0.86, z + 0.1,  0.07, 0.18, 0.07, C.wallWhite);
+    mb.box(x - 1.18, y + 0.86, z + 0.4,  0.07, 0.18, 0.07, C.wallWhite);
+    for (const [lx, lz] of [[-0.85,0.1],[-0.85,0.4],[-0.22,0.1],[-0.22,0.4]]) {
+      mb.box(x + lx, y + 0.24, z + lz, 0.12, 0.32, 0.12, C.wood);
+    }
+    // 两头 3D 肥猪
+    for (const [px, pz, sc] of [[0.65, 0.3, 1.0], [1.02, -0.35, 0.82]]) {
+      mb.box(x + px, y + 0.34 * sc, z + pz, 0.56 * sc, 0.32 * sc, 0.32 * sc, C.pigPink);
+      mb.box(x + px - 0.32 * sc, y + 0.36 * sc, z + pz, 0.2 * sc, 0.22 * sc, 0.24 * sc, C.pigPink);
+    }
+    // 沤肥堆
+    mb.icosphere(x - 1.25, y + 0.28, z - 0.8, 0.48, 0.34, 0.42, hex('#4f3a21'));
+    return mb.toFloat32Array();
+  }
+
+  // B3 微型自留地（竹篱笆菜园 + 立体蔬菜）
+  if (tile.kind === 'self_plot') {
+    mb.box(x, y + 0.08, z, 3.1, 0.14, 2.3, C.soilRich);
+    // 篱笆边框
+    mb.box(x, y + 0.24, z + 1.15, 3.15, 0.2, 0.06, C.woodLight);
+    mb.box(x, y + 0.24, z - 1.15, 3.15, 0.2, 0.06, C.woodLight);
+    mb.box(x - 1.55, y + 0.24, z, 0.06, 0.2, 2.35, C.woodLight);
+    mb.box(x + 1.55, y + 0.24, z, 0.06, 0.2, 2.35, C.woodLight);
+    // 3D 白菜与番茄丛
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        const vx = x - 1.05 + c * 0.7;
+        const vz = z - 0.65 + r * 0.65;
+        mb.icosphere(vx, y + 0.28, vz, 0.22, 0.18, 0.22, C.soyGreen);
+        if ((r + c) % 2 === 0) mb.icosphere(vx + 0.08, y + 0.4, vz, 0.08, 0.08, 0.08, C.redFlag);
+      }
+    }
+    return mb.toFloat32Array();
+  }
+
+  // C2 已通水古渠石拱水闸
+  if (tile.kind === 'canal') {
+    mb.box(x, y + 0.08, z, 3.4, 0.14, 1.5, C.waterBlue, 0.95);
+    // 石桥墩与拱顶
+    mb.box(x - 0.7, y + 0.42, z, 0.45, 0.72, 1.65, C.stone);
+    mb.box(x + 0.7, y + 0.42, z, 0.45, 0.72, 1.65, C.stone);
+    mb.box(x, y + 0.76, z, 2.05, 0.22, 1.55, hex('#bfb49f'));
+    // 水闸木闸门
+    mb.box(x, y + 0.95, z - 0.72, 1.8, 0.22, 0.1, C.wood);
+    mb.box(x, y + 0.95, z + 0.72, 1.8, 0.22, 0.1, C.wood);
+    return mb.toFloat32Array();
+  }
+
+  // D2 赤脚农技试验田（玻璃育苗温室 + 良种试验床）
+  if (tile.kind === 'research') {
+    mb.box(x, y + 0.07, z, 3.4, 0.14, 2.6, C.stone);
+    // 温室基墙与玻璃墙体
+    mb.box(x, y + 0.34, z - 0.1, 2.7, 0.42, 1.8, C.wallWhite);
+    mb.box(x, y + 0.82, z - 0.1, 2.6, 0.56, 1.72, C.glass, 0.92);
+    mb.gableRoof(x, y + 1.1, z - 0.1, 2.76, 0.62, 1.82, hex('#7cb39b'));
+    // 木桁架肋条
+    for (const dx of [-1.25, 0, 1.25]) {
+      mb.box(x + dx, y + 0.85, z + 0.78, 0.08, 0.62, 0.08, C.wood);
+    }
+    // 室外良种试验秧盘
+    mb.box(x - 0.6, y + 0.22, z + 1.0, 1.1, 0.14, 0.42, C.riceGreen);
+    mb.box(x + 0.65, y + 0.22, z + 1.0, 1.1, 0.14, 0.42, C.wheatGold);
+    return mb.toFloat32Array();
+  }
+
+  // D3 公社土路驿口（驿站砖房 + 机井水塔 + 东方红拖拉机）
+  if (tile.kind === 'outpost') {
+    mb.box(x, y + 0.07, z, 3.5, 0.14, 2.6, C.road);
+    mb.box(x - 0.75, y + 0.62, z - 0.2, 1.5, 1.0, 1.4, C.wallWhite);
+    mb.gableRoof(x - 0.75, y + 1.12, z - 0.2, 1.75, 0.55, 1.6, C.roofBrown);
+    // 机井水塔（研发 diesel_well 后竖起！）
+    if (hasTech(state, 'diesel_well')) {
+      for (const [dx, dz] of [[0.55,-0.55],[1.15,-0.55],[0.55,0.05],[1.15,0.05]]) {
+        mb.box(x + dx, y + 0.65, z + dz, 0.09, 1.15, 0.09, C.stone);
+      }
+      mb.cylinder(x + 0.85, y + 1.2, z - 0.25, 0.56, 0.56, 0.78, 10, C.waterBlue, 0.6);
+      mb.cylinder(x + 0.85, y + 1.98, z - 0.25, 0.64, 0, 0.38, 10, C.roofRed);
+    }
+    // 东方红手扶拖拉机（研发 tractor 后停在门口！）
+    if (hasTech(state, 'tractor')) {
+      const tx = x + 0.65, tz = z + 0.72;
+      mb.box(tx, y + 0.44, tz, 0.95, 0.42, 0.52, C.tractorRed, 0.4);
+      mb.cylinder(tx - 0.35, y + 0.65, tz, 0.05, 0.05, 0.42, 6, C.darkWheel);
+      mb.box(tx + 0.25, y + 0.72, tz, 0.36, 0.28, 0.44, C.wood);
+      mb.cylinder(tx - 0.25, y + 0.14, tz + 0.3, 0.24, 0.24, 0.12, 8, C.darkWheel);
+      mb.cylinder(tx + 0.28, y + 0.14, tz + 0.3, 0.3,  0.3,  0.14, 8, C.darkWheel);
+    }
+    return mb.toFloat32Array();
+  }
+
+  // ===== 已开垦 3D 农田 / 水田 / 层叠梯田 =====
+  const soil = tile.soilType === 'paddy'
+    ? C.paddyWater
+    : tile.fertility >= 70 ? C.soilRich : tile.fertility >= 45 ? C.soilMid : C.soilPoor;
+  const spec = tile.soilType === 'paddy' ? 0.85 : 0;
+
+  if (tile.soilType === 'terrace') {
+    // 3 级层叠 3D 梯田台地
+    mb.box(x, y + 0.14, z + 0.8, 3.5, 0.28, 0.95, soil);
+    mb.box(x, y + 0.38, z,       3.3, 0.52, 0.95, soil);
+    mb.box(x, y + 0.62, z - 0.8, 3.0, 0.72, 0.9,  soil);
+  } else {
+    // 田埂 + 耕作土块
+    mb.box(x, y + 0.06, z, 3.6, 0.12, 2.75, hex('#6d583d'));
+    mb.box(x, y + 0.14, z, 3.35, 0.1, 2.48, soil, spec);
+  }
+
+  // 灌溉蓝色水渠边沟
+  if (tile.irrigated) {
+    mb.box(x, y + 0.16, z + 1.32, 3.55, 0.08, 0.22, C.waterBlue, 0.9);
+  }
+
+  // 3D 农作物阵列（高度与颜色随生长进度实时拔节、成熟变金！）
+  if (tile.cropId) {
+    const prog = Math.max(0.12, tile.cropProgress / 100);
+    const h = 0.18 + prog * 0.68;
+    const isWheat = tile.cropId === 'wheat' || tile.cropId === 'dwarf_wheat';
+    const isSoy = tile.cropId === 'soybean';
+    const col = isSoy
+      ? C.soyGreen
+      : prog >= 0.72
+      ? C.wheatGold
+      : isWheat ? C.wheatGreen : C.riceGreen;
+
+    const rows = tile.soilType === 'terrace' ? 3 : 4;
+    const cols = 6;
+    for (let r = 0; r < rows; r++) {
+      const rz = z - 0.82 + (r / (rows - 1)) * 1.64;
+      const baseY = tile.soilType === 'terrace' ? y + (2 - r) * 0.24 + 0.28 : y + 0.19;
+      for (let c = 0; c < cols; c++) {
+        const cx = x - 1.25 + c * 0.5;
+        if (isSoy) {
+          mb.icosphere(cx, baseY + h * 0.45, rz, 0.18, h * 0.45, 0.18, col);
+        } else {
+          mb.cylinder(cx, baseY, rz, 0.08, 0.03, h, 5, col);
+          if (prog >= 0.68) {
+            mb.icosphere(cx, baseY + h, rz, 0.09, 0.14, 0.09, C.wheatGold);
+          }
+        }
+      }
+    }
+  }
+
+  return mb.toFloat32Array();
+}
+
+// 3. 动态动画单位：在岗 3D 草帽社员小人 + 飘动 3D 红旗（每帧随时间微动）
+function buildDynamicActorsMesh(state, timeSec) {
+  const mb = new MeshBuilder();
+
+  // 队部流动红旗与竞赛目标地块红旗
+  const hq = WORLD_POS.A1;
+  if (state.redFlags > 0 || state.contest.active) {
+    const wave = Math.sin(timeSec * 5.2) * 0.12;
+    mb.quad(
+      [hq.x + 1.4, hq.y + 2.68, hq.z + 0.65],
+      [hq.x + 2.2, hq.y + 2.62, hq.z + 0.65 + wave],
+      [hq.x + 2.15, hq.y + 2.15, hq.z + 0.65 - wave],
+      [hq.x + 1.4, hq.y + 2.18, hq.z + 0.65],
+      C.redFlag, 0.2
+    );
+    // 背面双面可见
+    mb.quad(
+      [hq.x + 1.4, hq.y + 2.18, hq.z + 0.65],
+      [hq.x + 2.15, hq.y + 2.15, hq.z + 0.65 - wave],
+      [hq.x + 2.2, hq.y + 2.62, hq.z + 0.65 + wave],
+      [hq.x + 1.4, hq.y + 2.68, hq.z + 0.65],
+      C.redFlag, 0.2
+    );
+  }
+
+  if (state.contest.active && state.contest.targetTileId) {
+    const tp = WORLD_POS[state.contest.targetTileId];
+    if (tp) {
+      const wave = Math.sin(timeSec * 6.5) * 0.14;
+      mb.cylinder(tp.x + 1.45, tp.y + 0.15, tp.z - 1.0, 0.05, 0.04, 1.9, 5, C.wood);
+      mb.quad(
+        [tp.x + 1.47, tp.y + 2.02, tp.z - 1.0],
+        [tp.x + 2.15, tp.y + 1.96, tp.z - 1.0 + wave],
+        [tp.x + 2.1,  tp.y + 1.56, tp.z - 1.0 - wave],
+        [tp.x + 1.47, tp.y + 1.6,  tp.z - 1.0],
+        C.redFlag, 0.2
+      );
+      mb.quad(
+        [tp.x + 1.47, tp.y + 1.6,  tp.z - 1.0],
+        [tp.x + 2.1,  tp.y + 1.56, tp.z - 1.0 - wave],
+        [tp.x + 2.15, tp.y + 1.96, tp.z - 1.0 + wave],
+        [tp.x + 1.47, tp.y + 2.02, tp.z - 1.0],
+        C.redFlag, 0.2
+      );
+    }
+  }
+
+  // 所有在岗的 3D 草帽社员小人
+  state.tiles.forEach((tile) => {
+    if (tile.fog === 'shrouded') return;
+    const workers = getTileWorkers(state, tile.id);
+    if (!workers.length) return;
+    const p = WORLD_POS[tile.id];
+
+    workers.forEach((w, idx) => {
+      const phase = timeSec * 4.2 + idx * 1.9;
+      const bob = Math.abs(Math.sin(phase)) * 0.11;
+      const sway = Math.sin(phase * 0.6) * 0.18;
+      const wx = p.x - 0.85 + idx * 0.62 + sway;
+      const wz = p.z + 0.85 + (idx % 2) * 0.25;
+      const wy = p.y + (tile.soilType === 'terrace' && tile.fog === 'unlocked' ? 0.35 : 0.18);
+
+      const coat = w.id === 'v1' ? C.tunicGreen : w.tier === 'tech' ? hex('#447b8c') : C.tunicBlue;
+      mb.disc(wx, wy + 0.01, wz, 0.22, 6, C.shadow);
+      // 身体
+      mb.cylinder(wx, wy + bob, wz, 0.16, 0.13, 0.44, 6, coat);
+      // 头部
+      mb.icosphere(wx, wy + 0.56 + bob, wz, 0.15, 0.15, 0.15, C.skin);
+      // 标志性 3D 斗笠草帽
+      mb.cylinder(wx, wy + 0.66 + bob, wz, 0.32, 0.03, 0.18, 7, C.hatStraw);
+    });
+  });
+
+  return mb.toFloat32Array();
+}
+
+// 4. 随节气/天气切换的 3D 光照与天空氛围配置
+function getEnvironmentConfig(state) {
+  const winter = isWinterTerm(state.termIndex);
+  if (state.droughtActive) {
+    return {
+      bgColor: hex('#ebd8b5'),
+      sunDir: [0.65, 0.9, 0.35],
+      sunColor: [1.08, 0.92, 0.72],
+      skyColor: [0.95, 0.88, 0.72],
+      groundColor: [0.65, 0.52, 0.36]
+    };
+  }
+  if (state.weather === '喜雨') {
+    return {
+      bgColor: hex('#c7d6dc'),
+      sunDir: [0.45, 0.85, 0.5],
+      sunColor: [0.85, 0.90, 0.95],
+      skyColor: [0.76, 0.85, 0.92],
+      groundColor: [0.46, 0.52, 0.46]
+    };
+  }
+  if (winter) {
+    return {
+      bgColor: hex('#d9e0e3'),
+      sunDir: [0.55, 0.65, 0.6],
+      sunColor: [0.95, 0.96, 1.0],
+      skyColor: [0.82, 0.88, 0.96],
+      groundColor: [0.62, 0.64, 0.66]
+    };
+  }
+  // 晴暖/丰收黄金暖阳
+  return {
+    bgColor: hex('#dfeaf0'),
+    sunDir: [0.62, 0.88, 0.48],
+    sunColor: [1.04, 0.97, 0.84],
+    skyColor: [0.78, 0.89, 1.0],
+    groundColor: [0.62, 0.54, 0.40]
+  };
 }
 
 
@@ -3096,11 +3226,19 @@ function renderVillageMapSvg(state) {
 
 
 
-const SAVE_KEY = 'farm_chronicles_stage1_v1';
+
+const SAVE_KEY = 'farm_chronicles_3d_v1';
 
 let state = loadState();
-let activeTab = 'ledger'; // 'ledger' | 'contest' | 'tech' | 'chronicle'
-let tickTimer = null;
+let openDrawer = null; // null | 'ledger' | 'contest' | 'tech' | 'chronicle'
+let inspectorOpen = true;
+let hoveredTileId = null;
+let scene3d = null;
+let terrainMesh = null;
+let nodeMeshes = {};
+let dynamicMesh = null;
+let sceneDirty = true;
+let lastHudRenderKey = '';
 
 function loadState() {
   try {
@@ -3110,7 +3248,7 @@ function loadState() {
       if (parsed && parsed.tiles && parsed.villagers) return parsed;
     }
   } catch {
-    // ignore storage errors in restricted sandboxes
+    // ignore storage errors
   }
   return createInitialState();
 }
@@ -3123,525 +3261,590 @@ function saveState() {
   }
 }
 
-function resetGame() {
-  state = createInitialState();
-  saveState();
-  render();
+function markSceneDirty() {
+  sceneDirty = true;
 }
 
-function startLoop() {
-  if (tickTimer) clearInterval(tickTimer);
-  tickTimer = setInterval(() => {
-    if (state.speed === 0 || state.activeModal) return;
-    const steps = state.speed === 2 ? 2 : 1;
-    for (let i = 0; i < steps; i++) {
-      if (state.activeModal) break;
-      tickDay(state);
+function focusCameraOnTile(tileId) {
+  if (!scene3d || !WORLD_POS[tileId]) return;
+  const p = WORLD_POS[tileId];
+  scene3d.camera.targetTx = p.x * 0.45;
+  scene3d.camera.targetTz = p.z * 0.45;
+  scene3d.camera.targetDist = Math.min(scene3d.camera.targetDist, 21.5);
+}
+
+function resetCamera() {
+  if (!scene3d) return;
+  scene3d.camera.targetYaw = 0.54;
+  scene3d.camera.targetPitch = 0.64;
+  scene3d.camera.targetDist = 24.5;
+  scene3d.camera.targetTx = 0;
+  scene3d.camera.targetTz = 0.3;
+}
+
+function rebuildStatic3DMeshes() {
+  if (!scene3d) return;
+  if (terrainMesh) scene3d.deleteMesh(terrainMesh);
+  terrainMesh = scene3d.uploadMesh(buildTerrainMesh(state));
+
+  Object.values(nodeMeshes).forEach((m) => scene3d.deleteMesh(m));
+  nodeMeshes = {};
+  state.tiles.forEach((tile) => {
+    const selected = state.selectedTileId === tile.id && inspectorOpen;
+    nodeMeshes[tile.id] = scene3d.uploadMesh(buildNodeMesh(tile, state, selected));
+  });
+  sceneDirty = false;
+}
+
+function init3D() {
+  const canvas = document.getElementById('canvas3d');
+  scene3d = new WebGL3DScene(canvas);
+  rebuildStatic3DMeshes();
+
+  // 鼠标拖拽 360° 轨道旋转 + 右键平移 + 滚轮缩放 + 单击 3D 拾取
+  let dragging = false;
+  let dragMode = 'orbit';
+  let downX = 0, downY = 0, lastX = 0, lastY = 0;
+  let moved = 0;
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+    downX = lastX = e.clientX;
+    downY = lastY = e.clientY;
+    moved = 0;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (dragging) {
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      moved += Math.hypot(dx, dy);
+      lastX = e.clientX;
+      lastY = e.clientY;
+      const cam = scene3d.camera;
+      if (dragMode === 'orbit') {
+        cam.targetYaw -= dx * 0.007;
+        cam.targetPitch = Math.max(0.28, Math.min(1.25, cam.targetPitch + dy * 0.006));
+      } else {
+        const s = cam.dist * 0.0016;
+        const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+        cam.targetTx = Math.max(-7, Math.min(7, cam.targetTx - (dx * cy - dy * sy) * s));
+        cam.targetTz = Math.max(-5, Math.min(5, cam.targetTz - (dx * sy + dy * cy) * s));
+      }
+    } else {
+      const hit = pickTileAt(e.clientX, e.clientY);
+      hoveredTileId = hit;
+      canvas.style.cursor = hit ? 'pointer' : 'grab';
     }
-    if (state.dayInTerm === 1) saveState();
-    render();
-  }, 550);
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (moved < 6) {
+      const hit = pickTileAt(e.clientX, e.clientY);
+      if (hit) {
+        state.selectedTileId = hit;
+        inspectorOpen = true;
+        markSceneDirty();
+        renderHud(true);
+      }
+    }
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    scene3d.camera.targetDist = Math.max(13, Math.min(36, scene3d.camera.targetDist + e.deltaY * 0.015));
+  }, { passive: false });
+
+  // 60fps 主渲染循环
+  function frame(ts) {
+    const timeSec = ts * 0.001;
+    if (sceneDirty) rebuildStatic3DMeshes();
+
+    if (dynamicMesh) scene3d.deleteMesh(dynamicMesh);
+    dynamicMesh = scene3d.uploadMesh(buildDynamicActorsMesh(state, timeSec));
+
+    const drawList = [{ mesh: terrainMesh, highlight: 0 }];
+    state.tiles.forEach((tile) => {
+      const hl = tile.id === state.selectedTileId && inspectorOpen
+        ? 0.22
+        : tile.id === hoveredTileId ? 0.14 : 0;
+      drawList.push({ mesh: nodeMeshes[tile.id], highlight: hl });
+    });
+    drawList.push({ mesh: dynamicMesh, highlight: 0 });
+
+    scene3d.render(drawList, getEnvironmentConfig(state));
+    updateWorldLabels();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 }
 
-function setSpeed(spd) {
-  state.speed = spd;
-  render();
+function pickTileAt(clientX, clientY) {
+  if (!scene3d) return null;
+  const pt = scene3d.pickWorldPoint(clientX, clientY, 0.7);
+  if (!pt) return null;
+  let bestId = null;
+  let bestDist = Infinity;
+  for (const tile of state.tiles) {
+    const p = WORLD_POS[tile.id];
+    const d = Math.hypot(pt[0] - p.x, pt[2] - p.z);
+    if (d < p.r && d < bestDist) {
+      bestDist = d;
+      bestId = tile.id;
+    }
+  }
+  return bestId;
 }
 
-function renderTopBar() {
-  const term = getSolarTerm(state.termIndex);
-  const termPct = Math.round(((state.dayInTerm - 1) / DAYS_PER_TERM) * 100);
-  const grainDanger = state.grain < state.grainWarningLine;
-  const grainPct = Math.min(100, Math.round((state.grain / state.grainCap) * 100));
-  const warnPos = Math.min(95, Math.round((state.grainWarningLine / state.grainCap) * 100));
-  const milestones = getMilestones(state);
-  const doneCount = milestones.filter((m) => m.done).length;
-  const idleCount = getIdleVillagers(state).length;
-  const weatherClass = state.droughtActive ? 'drought' : (state.weather === '喜雨' ? 'rain' : '');
-
-  return `
-    <header class="top-bar">
-      <div class="brand-block">
-        <div class="era-seal">青禾<br/>三队</div>
-        <div class="brand-titles">
-          <h1>青禾村编年史 · 生产队长</h1>
-          <div class="brand-sub">第一阶段（1965–1978）· 方案 A+C 集体工分池 & 劳动竞赛</div>
-        </div>
-      </div>
-
-      <div class="time-controls" aria-label="节气与时间控制">
-        <div class="term-display">
-          <div class="term-main tabular">
-            <span>${state.year}年 · ${term.name}</span>
-            <span class="weather-chip ${weatherClass}">${state.weather}</span>
-          </div>
-          <div class="term-progress-track" title="本节气进度：第 ${state.dayInTerm}/${DAYS_PER_TERM} 天">
-            <div class="term-progress-fill" style="width:${termPct}%"></div>
-          </div>
-        </div>
-        <div class="speed-group">
-          <button id="btn-speed-0" class="speed-btn ${state.speed === 0 ? 'active' : ''}" data-action="speed" data-val="0" title="暂停 (Space)">暂停</button>
-          <button id="btn-speed-1" class="speed-btn ${state.speed === 1 ? 'active' : ''}" data-action="speed" data-val="1" title="标准农时 (1)">1x</button>
-          <button id="btn-speed-2" class="speed-btn ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2" title="农忙加速 (2)">2x</button>
-        </div>
-      </div>
-
-      <div class="resource-strip">
-        <div class="res-pill ${grainDanger ? 'danger' : ''}" title="口粮警戒线：${state.grainWarningLine} 斤；仓库上限：${state.grainCap} 斤">
-          <div class="res-label"><span>集体口粮</span><span>底线 ${state.grainWarningLine}</span></div>
-          <div class="res-value tabular">${Math.floor(state.grain)} 斤</div>
-          <div class="grain-bar-wrap">
-            <div class="grain-bar-fill" style="width:${grainPct}%"></div>
-            <div class="grain-warn-mark" style="left:${warnPos}%"></div>
-          </div>
-        </div>
-
-        <div class="res-pill" title="累计集体工分（用于农技研发与赛季评先）">
-          <div class="res-label"><span>累计工分</span><span>闲置 ${idleCount}人</span></div>
-          <div class="res-value tabular">${Math.floor(state.workpoints)} 分</div>
-        </div>
-
-        <div class="res-pill" title="畜圈沤制农家肥，可直接给地块 +18 地力">
-          <div class="res-label"><span>农家肥</span><span>士气 ${Math.round(state.morale)}</span></div>
-          <div class="res-value tabular">${state.manure} 份</div>
-        </div>
-
-        <div class="res-pill" title="点击底栏「青禾村志」查看 4 项阶段跃迁条件">
-          <div class="res-label"><span>流动红旗</span><span>跃迁 ${doneCount}/4</span></div>
-          <div class="res-value tabular">${state.redFlags} 面</div>
-        </div>
-      </div>
-    </header>
-  `;
+function getShortStatus(tile) {
+  if (tile.fog === 'shrouded') return '未探';
+  if (tile.fog === 'preview') return `${Math.round((tile.projectProgress / tile.projectRequired) * 100)}%`;
+  if (tile.kind === 'field') {
+    if (tile.moisture < 32) return '缺水!';
+    const c = tile.cropId ? CROPS[tile.cropId] : null;
+    return c ? `${c.shortName} ${Math.round(tile.cropProgress)}%` : `地力${Math.round(tile.fertility)}`;
+  }
+  if (tile.kind === 'livestock') return `肥${Math.round(tile.manureProgress)}%`;
+  if (tile.kind === 'self_plot') return state.selfPlotPausedTerms > 0 ? '暂缓' : `${Math.round(tile.harvestProgress)}%`;
+  if (tile.kind === 'canal') return '通水';
+  if (tile.kind === 'research') return '良种';
+  if (tile.kind === 'outpost') return '驿口';
+  if (tile.kind === 'granary') return `${Math.floor(state.grain)}斤`;
+  return `红旗${state.redFlags}`;
 }
 
-function renderGuideRibbon() {
-  const guide = getGuideStep(state);
-  return `
-    <div class="guide-ribbon">
-      <div class="guide-main">
-        <span class="guide-badge">${guide.title}</span>
-        <span class="guide-text">${guide.text}</span>
-        <button class="btn-sm" data-action="select-tile" data-tile="${guide.focusTileId}">定位地块</button>
-      </div>
-      <div class="proverb-toast" title="${state.lastToast}">${state.lastToast}</div>
-    </div>
-  `;
+function ensureWorldLabelsDom() {
+  const wrap = document.getElementById('world-labels');
+  if (!wrap || wrap.children.length === state.tiles.length) return;
+  wrap.innerHTML = state.tiles.map((t) => `<div class="world-tag" id="wtag-${t.id}" data-action="select-tile" data-tile="${t.id}"></div>`).join('');
 }
 
-function renderMapPanel() {
-  const contestTile = state.contest.active
-    ? state.tiles.find((t) => t.id === state.contest.targetTileId)
-    : null;
+function updateWorldLabels() {
+  if (!scene3d) return;
+  ensureWorldLabelsDom();
+  for (const tile of state.tiles) {
+    const el = document.getElementById(`wtag-${tile.id}`);
+    if (!el) continue;
+    const p = WORLD_POS[tile.id];
+    const liftY = tile.fog === 'shrouded' ? 1.95 : tile.kind === 'hq' ? 2.85 : tile.kind === 'granary' ? 2.45 : tile.kind === 'research' ? 2.1 : 1.45;
+    const scr = scene3d.projectToScreen(p.x, p.y + liftY, p.z);
+    if (!scr) {
+      el.style.display = 'none';
+      continue;
+    }
+    el.style.display = 'inline-flex';
+    el.style.left = `${scr.x.toFixed(1)}px`;
+    el.style.top = `${scr.y.toFixed(1)}px`;
 
-  const quickUnits = state.tiles.map((t) => {
-    const selected = state.selectedTileId === t.id;
-    const shortName = t.name.replace(/（.*）/, '');
-    return `<button class="unit-jump-btn ${selected ? 'active' : ''} fog-${t.fog}" data-action="select-tile" data-tile="${t.id}">${t.id} ${shortName}</button>`;
-  }).join('');
-
-  return `
-    <section class="map-panel" aria-label="青禾村活态沙盘大地图">
-      <div class="map-header">
-        <div class="map-title">
-          <span>红星三小队 · 村落实景大地图（点击任意建筑 / 农田 / 迷雾操作）</span>
-          ${contestTile ? `<span class="contest-banner">红旗竞赛：${contestTile.name}（余 ${state.contest.remainingTerms} 节气）</span>` : ''}
-        </div>
-        <div class="map-legend">
-          <span>草帽小人=在岗社员</span>
-          <span>蓝渠=已灌溉</span>
-          <span>虚线云雾=待开荒/未探</span>
-        </div>
-      </div>
-      <div class="village-map-wrap">
-        ${renderVillageMapSvg(state)}
-      </div>
-      <div class="unit-jump-bar" aria-label="快速定位建筑与农田">${quickUnits}</div>
-    </section>
-  `;
+    const selected = state.selectedTileId === tile.id && inspectorOpen;
+    const workers = getTileWorkers(state, tile.id).length;
+    const stat = getShortStatus(tile);
+    const warn = tile.fog === 'unlocked' && tile.kind === 'field' && (tile.moisture < 32 || tile.fertility < 45);
+    const shortName = tile.name.replace(/（.*）/, '');
+    const sig = `${selected}|${tile.fog}|${shortName}|${stat}|${workers}`;
+    if (el.dataset.sig !== sig) {
+      el.dataset.sig = sig;
+      el.className = `world-tag fog-${tile.fog} ${selected ? 'selected' : ''}`;
+      el.innerHTML = `<span class="wt-code">${tile.id}</span><span class="wt-name">${shortName}</span><span class="wt-stat ${warn ? 'warn' : ''}">${stat}</span>${tile.maxWorkers > 0 && tile.fog !== 'shrouded' ? `<span class="wt-workers">${workers}/${tile.maxWorkers}</span>` : ''}`;
+    }
+  }
 }
 
-function renderDiaryPanel() {
+function renderInspector() {
+  if (!inspectorOpen) return '';
   const tile = state.tiles.find((t) => t.id === state.selectedTileId) || state.tiles[0];
   const workers = getTileWorkers(state, tile.id);
   const unlockedCrops = getUnlockedCrops(state.techs);
   const term = getSolarTerm(state.termIndex);
+  const kicker = tile.kind === 'livestock' ? '饲养日志 · 周老栓' : tile.fog === 'preview' ? '勘探工程簿' : '农活日记页';
 
-  const kicker = tile.kind === 'livestock'
-    ? '《饲养日志》 · 周老栓手记'
-    : tile.fog === 'preview'
-    ? '《勘探工程簿》 · 待建任务'
-    : '《农活日记页》 · 实时地块';
-
-  let bodyHtml = '';
-
+  let body = '';
   if (tile.fog === 'shrouded') {
     const cond = tile.requiresTile
-      ? `需先疏通/解锁地图节点「${tile.requiresTile}」`
+      ? `需先疏通地图节点「${tile.requiresTile}」`
       : tile.requiresEvent
-      ? '开垦至 3 块熟田或步入 1966 年惊蛰触发「修梯田运动」后显露轮廓'
-      : `需累计拥有至少 ${tile.requiresUnlockedFields} 块已开垦熟田`;
-    bodyHtml = `
-      <div class="diary-section">
-        <div class="section-label"><span>驱雾前置条件</span></div>
-        <div class="stat-box">${cond}</div>
-      </div>`;
+      ? '开垦至 3 块熟田或 1966 年惊蛰触发「修梯田运动」后显露'
+      : `需累计拥有至少 ${tile.requiresUnlockedFields} 块熟田`;
+    body = `<div class="stat-box"><div class="stat-top"><span>驱雾前置条件</span></div><div>${cond}</div></div>`;
   } else if (tile.fog === 'preview') {
     const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
-    bodyHtml = `
-      <div class="diary-section">
-        <div class="section-label"><span>${tile.projectName}</span><span class="tabular">${pct}%</span></div>
-        <div class="mini-track" style="height:9px"><div class="mini-fill project" style="width:${pct}%"></div></div>
-        <div class="stat-grid">
-          <div class="stat-box"><div class="stat-box-head"><span>预计耗粮</span><span class="stat-box-val tabular">${tile.projectGrainCost} 斤</span></div></div>
-          <div class="stat-box"><div class="stat-box-head"><span>落成变为</span><span class="stat-box-val">${tile.unlockTargetName.replace(/（.*）/, '')}</span></div></div>
-        </div>
+    body = `
+      <div class="stat-box">
+        <div class="stat-top"><span>${tile.projectName}</span><span class="stat-v tabular">${pct}%</span></div>
+        <div class="mini-track" style="height:7px"><div class="mini-fill project" style="width:${pct}%"></div></div>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-box"><div class="stat-top"><span>预计耗粮</span><span class="stat-v tabular">${tile.projectGrainCost} 斤</span></div></div>
+        <div class="stat-box"><div class="stat-top"><span>落成变为</span><span class="stat-v">${tile.unlockTargetName.replace(/（.*）/, '')}</span></div></div>
       </div>`;
   } else if (tile.kind === 'field') {
     const crop = tile.cropId ? CROPS[tile.cropId] : null;
-    const cropButtons = unlockedCrops.map((c) => {
-      const active = tile.cropId === c.id;
-      return `
-        <button class="crop-btn ${active ? 'active' : ''}" data-action="plant" data-tile="${tile.id}" data-crop="${c.id}">
-          <span class="crop-btn-name">${c.shortName} ${active ? '· 生长中' : ''}</span>
-          <span class="crop-btn-meta">产${c.baseYield}斤 | 地力${c.fertilityDelta > 0 ? '+' + c.fertilityDelta : c.fertilityDelta}</span>
-        </button>`;
-    }).join('');
-
-    bodyHtml = `
+    body = `
       <div class="stat-grid">
         <div class="stat-box">
-          <div class="stat-box-head"><span>土壤地力</span><span class="stat-box-val tabular">${Math.round(tile.fertility)}/100</span></div>
+          <div class="stat-top"><span>土壤地力</span><span class="stat-v tabular">${Math.round(tile.fertility)}</span></div>
           <div class="mini-track"><div class="mini-fill fert" style="width:${Math.round(tile.fertility)}%"></div></div>
         </div>
         <div class="stat-box">
-          <div class="stat-box-head"><span>土壤墒情 ${tile.irrigated ? '· 有水渠' : ''}</span><span class="stat-box-val tabular">${Math.round(tile.moisture)}/100</span></div>
+          <div class="stat-top"><span>墒情 ${tile.irrigated ? '· 渠灌' : ''}</span><span class="stat-v tabular">${Math.round(tile.moisture)}</span></div>
           <div class="mini-track"><div class="mini-fill water" style="width:${Math.round(tile.moisture)}%"></div></div>
         </div>
       </div>
-
-      <div class="diary-section">
-        <div class="section-label">
-          <span>当前作物：${crop ? crop.name : '休耕空地'}</span>
-          <span class="tabular">${crop ? Math.round(tile.cropProgress) + '%' : '点击下方播种'}</span>
+      <div>
+        <div class="stat-top" style="margin-bottom:5px"><span>${crop ? crop.name : '休耕待播'}</span><span class="stat-v tabular">${crop ? Math.round(tile.cropProgress) + '%' : ''}</span></div>
+        ${crop ? `<div class="mini-track" style="height:6px;margin-bottom:7px"><div class="mini-fill crop" style="width:${Math.round(tile.cropProgress)}%"></div></div>` : ''}
+        <div class="crop-grid">
+          ${unlockedCrops.map((c) => `
+            <button class="crop-btn ${tile.cropId === c.id ? 'active' : ''}" data-action="plant" data-tile="${tile.id}" data-crop="${c.id}">
+              <span class="crop-n">${c.shortName}</span>
+              <span class="crop-m">产${c.baseYield} | 地力${c.fertilityDelta > 0 ? '+' + c.fertilityDelta : c.fertilityDelta}</span>
+            </button>`).join('')}
         </div>
-        ${crop ? `<div class="mini-track" style="height:8px"><div class="mini-fill crop" style="width:${Math.round(tile.cropProgress)}%"></div></div>` : ''}
-        <div class="crop-picker">${cropButtons}</div>
       </div>
-
-      <div class="action-row">
-        <button class="btn-green btn-sm" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''}>施农家肥 (+18地力 / 剩${state.manure})</button>
-        <button class="btn-water btn-sm" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>挑水灌溉 (+24墒情)</button>
+      <div class="row-wrap">
+        <button class="btn-green btn-sm" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''}>施农家肥 (+18 / 剩${state.manure})</button>
+        <button class="btn-water btn-sm" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>挑水灌溉 (+24)</button>
       </div>`;
   } else if (tile.kind === 'livestock') {
-    bodyHtml = `
-      <div class="stat-grid">
-        <div class="stat-box"><div class="stat-box-head"><span>老黄牛健康</span><span class="stat-box-val tabular">${tile.oxHealth}%</span></div></div>
-        <div class="stat-box"><div class="stat-box-head"><span>沤肥进度</span><span class="stat-box-val tabular">${Math.round(tile.manureProgress)}%</span></div></div>
-      </div>`;
+    body = `<div class="stat-grid"><div class="stat-box"><div class="stat-top"><span>黄牛健康</span><span class="stat-v tabular">${tile.oxHealth}%</span></div></div><div class="stat-box"><div class="stat-top"><span>沤肥进度</span><span class="stat-v tabular">${Math.round(tile.manureProgress)}%</span></div></div></div>`;
   } else if (tile.kind === 'self_plot') {
-    bodyHtml = `
-      <div class="stat-box">
-        <div class="stat-box-head"><span>自留地收成进度</span><span class="stat-box-val tabular">${Math.round(tile.harvestProgress)}%</span></div>
-        <div class="mini-track"><div class="mini-fill crop" style="width:${Math.round(tile.harvestProgress)}%"></div></div>
-      </div>`;
+    body = `<div class="stat-box"><div class="stat-top"><span>自留地收成</span><span class="stat-v tabular">${Math.round(tile.harvestProgress)}%</span></div><div class="mini-track"><div class="mini-fill crop" style="width:${Math.round(tile.harvestProgress)}%"></div></div></div>`;
   } else if (tile.kind === 'research') {
-    bodyHtml = `
-      <div class="stat-box">育种棚已就绪！点击底栏「<strong>土法农技</strong>」标签，消耗口粮与工分研发矮秆小麦与三系杂交水稻。</div>`;
+    body = `<div class="stat-box">育苗棚已就绪！点击底部「<strong>土法农技</strong>」研发矮秆小麦与三系杂交水稻。</div>`;
   } else if (tile.kind === 'hq') {
-    bodyHtml = `
-      <div class="stat-box">
-        <strong>节气农谚（${term.name}）：</strong>${term.proverb}
-      </div>
-      <div class="action-row">
-        <button class="btn-sm" data-action="toggle-autopause">事件自动暂停：${state.autoPause ? '开' : '关'}</button>
-        <button class="btn-sm" data-action="reset">重新开局（1965）</button>
-      </div>`;
+    body = `<div class="stat-box"><strong>${term.name}农谚：</strong>${term.proverb}</div><div class="row-wrap"><button class="btn-sm" data-action="toggle-autopause">事件自动暂停：${state.autoPause ? '开' : '关'}</button><button class="btn-sm" data-action="reset">重新开局</button></div>`;
   }
 
-  // 劳力槽位分配模块（对所有可派工节点显示）
-  let laborHtml = '';
+  let labor = '';
   if (tile.fog !== 'shrouded' && tile.maxWorkers > 0) {
-    const canContest = !state.contest.active && state.contest.cooldownTerms === 0 && workers.length > 0;
-    const workerChips = workers.length > 0
-      ? workers.map((w) => `
-          <span class="worker-chip">
-            <span>${w.name}（体${Math.round(w.stamina)}）</span>
-            <button title="调回休整" data-action="unassign" data-villager="${w.id}">×</button>
-          </span>`).join('')
-      : `<span style="font-size:12px;color:var(--ink-muted)">暂未派驻社员</span>`;
-
-    laborHtml = `
-      <div class="diary-section" style="border-top:1px dashed var(--border-hairline);padding-top:10px;">
-        <div class="section-label">
-          <span>劳力派驻（工分池）</span>
-          <span class="tabular">${workers.length} / ${tile.maxWorkers} 人</span>
+    const canC = !state.contest.active && state.contest.cooldownTerms === 0 && workers.length > 0;
+    labor = `
+      <div style="border-top:1px dashed var(--glass-border);padding-top:9px;display:flex;flex-direction:column;gap:7px">
+        <div class="stat-top"><span>劳力派驻（工分池）</span><span class="stat-v tabular">${workers.length}/${tile.maxWorkers}人</span></div>
+        <div class="row-wrap">
+          ${workers.length ? workers.map((w) => `<span class="w-pill">${w.name}·体${Math.round(w.stamina)}<button data-action="unassign" data-villager="${w.id}">×</button></span>`).join('') : '<span style="font-size:11.5px;color:var(--ink-muted)">暂未派驻社员</span>'}
         </div>
-        <div class="assigned-list">${workerChips}</div>
-        <div class="action-row">
-          <button id="btn-quick-assign" class="btn-primary btn-sm" data-action="quick-assign" data-tile="${tile.id}" ${workers.length >= tile.maxWorkers ? 'disabled' : ''}>+ 速派闲置社员</button>
-          <button class="btn-sm" data-action="quick-unassign" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>- 调回最累一人</button>
-          <button class="btn-sm" data-action="contest" data-tile="${tile.id}" ${canContest ? '' : 'disabled'}>
-            ${state.contest.active && state.contest.targetTileId === tile.id ? '红旗竞赛进行中' : state.contest.cooldownTerms > 0 ? `竞赛冷却(${state.contest.cooldownTerms}节气)` : '插红旗 · 劳动竞赛'}
-          </button>
+        <div class="row-wrap">
+          <button id="btn-quick-assign" class="btn-primary btn-sm" data-action="quick-assign" data-tile="${tile.id}" ${workers.length >= tile.maxWorkers ? 'disabled' : ''}>+ 速派社员</button>
+          <button class="btn-sm" data-action="quick-unassign" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>- 调回一人</button>
+          <button class="btn-sm" data-action="contest" data-tile="${tile.id}" ${canC ? '' : 'disabled'}>${state.contest.active && state.contest.targetTileId === tile.id ? '竞赛中' : state.contest.cooldownTerms > 0 ? `冷却(${state.contest.cooldownTerms})` : '插红旗竞赛'}</button>
         </div>
       </div>`;
   }
 
   return `
-    <aside class="diary-panel" aria-label="地块农活日记与操作">
-      <div class="diary-header">
+    <aside class="inspector-card" aria-label="建筑与农活详情">
+      <div class="insp-head">
         <div>
-          <div class="diary-kicker">${kicker}</div>
-          <h2 class="diary-title">${tile.id} · ${tile.name}</h2>
+          <div class="insp-kicker">${kicker} · ${term.name}</div>
+          <h2 class="insp-title">${tile.id} · ${tile.name}</h2>
         </div>
-        <span class="diary-stamp">${term.name}</span>
+        <button class="insp-close" data-action="close-inspector" title="收起面板欣赏3D场景">×</button>
       </div>
-      <div class="diary-quote">“${tile.diaryNote}”</div>
-      ${bodyHtml}
-      ${laborHtml}
-    </aside>
-  `;
+      <div class="diary-note">“${tile.diaryNote}”</div>
+      ${body}
+      ${labor}
+    </aside>`;
 }
 
-function renderWorkbench() {
-  let content = '';
+function renderDrawer() {
+  if (!openDrawer) return '';
   const selectedTile = state.tiles.find((t) => t.id === state.selectedTileId);
+  let title = '';
+  let content = '';
 
-  if (activeTab === 'ledger') {
-    const cards = state.villagers.map((v) => {
-      const assigned = v.assignedTileId ? state.tiles.find((t) => t.id === v.assignedTileId) : null;
-      const canAssignSelected = selectedTile && selectedTile.fog !== 'shrouded' && selectedTile.maxWorkers > 0 && v.sickTerms <= 0 && v.assignedTileId !== selectedTile.id;
+  if (openDrawer === 'ledger') {
+    title = '生产大队账本 · 全队 10 名社员工分池';
+    content = `<div class="card-grid">${state.villagers.map((v) => {
+      const as = v.assignedTileId ? state.tiles.find((t) => t.id === v.assignedTileId) : null;
+      const canAs = selectedTile && selectedTile.fog !== 'shrouded' && selectedTile.maxWorkers > 0 && v.sickTerms <= 0 && v.assignedTileId !== selectedTile.id;
       return `
-        <div class="villager-card ${v.sickTerms > 0 ? 'sick' : ''}">
-          <div class="v-head">
-            <span class="v-name">${v.name}</span>
-            <span class="v-role">${v.role} · 效${Math.round(v.efficiency * 100)}%</span>
-          </div>
-          <div class="mini-bar-row">
-            <span>体力</span>
-            <div class="mini-track"><div class="mini-fill ${v.stamina < 30 ? 'project' : 'crop'}" style="width:${Math.round(v.stamina)}%"></div></div>
-            <span class="tabular">${Math.round(v.stamina)}</span>
-          </div>
-          <div class="v-meta">
-            <span>${v.sickTerms > 0 ? '生病休养中' : assigned ? `在岗：${assigned.id} ${assigned.name.replace(/（.*）/, '')}` : '村口闲置休整'}</span>
-            <span class="tabular">${Math.floor(v.workpoints)}分</span>
-          </div>
-          <div class="action-row">
-            ${canAssignSelected ? `<button class="btn-sm" data-action="assign" data-villager="${v.id}" data-tile="${selectedTile.id}">派往 ${selectedTile.id}</button>` : ''}
-            ${assigned ? `<button class="btn-sm" data-action="unassign" data-villager="${v.id}">调回休整</button>` : ''}
+        <div class="sub-card ${v.sickTerms > 0 ? 'sick' : ''}">
+          <div class="stat-top"><span class="stat-v">${v.name}</span><span>${v.role}</span></div>
+          <div class="mini-track"><div class="mini-fill ${v.stamina < 30 ? 'project' : 'crop'}" style="width:${Math.round(v.stamina)}%"></div></div>
+          <div class="stat-top"><span>${v.sickTerms > 0 ? '病休中' : as ? `在岗：${as.id} ${as.name.replace(/（.*）/, '')}` : '村口闲置'}</span><span class="tabular">${Math.floor(v.workpoints)}分</span></div>
+          <div class="row-wrap">
+            ${canAs ? `<button class="btn-sm" data-action="assign" data-villager="${v.id}" data-tile="${selectedTile.id}">派往 ${selectedTile.id}</button>` : ''}
+            ${as ? `<button class="btn-sm" data-action="unassign" data-villager="${v.id}">调回</button>` : ''}
           </div>
         </div>`;
-    }).join('');
-    content = `<div class="villager-grid">${cards}</div>`;
-  } else if (activeTab === 'contest') {
-    const eligibleTiles = state.tiles.filter((t) => t.fog !== 'shrouded' && t.maxWorkers > 0 && getTileWorkers(state, t.id).length > 0);
+    }).join('')}</div>`;
+  } else if (openDrawer === 'contest') {
+    title = '全队劳动竞赛 & 季度流动红旗（方案 C）';
+    const eligible = state.tiles.filter((t) => t.fog !== 'shrouded' && t.maxWorkers > 0 && getTileWorkers(state, t.id).length > 0);
     const canStart = !state.contest.active && state.contest.cooldownTerms === 0;
-    const targetButtons = eligibleTiles.length > 0
-      ? eligibleTiles.map((t) => `
-          <button class="btn-primary btn-sm" data-action="contest" data-tile="${t.id}" ${canStart ? '' : 'disabled'}>
-            向 ${t.id} ${t.name} 插红旗
-          </button>`).join('')
-      : `<span style="font-size:12px;color:var(--ink-muted)">请先向任意地块派驻社员，即可发起劳动竞赛。</span>`;
-
     content = `
-      <div class="contest-layout">
-        <div class="contest-box">
-          <div class="section-label"><span>主动动员：全队劳动竞赛（方案 C）</span><span>${state.contest.active ? `进行中（余 ${state.contest.remainingTerms} 节气）` : state.contest.cooldownTerms > 0 ? `冷却中（余 ${state.contest.cooldownTerms} 节气）` : '就绪可发动'}</span></div>
-          <div style="font-size:12.5px;color:var(--ink-secondary)">
-            开启后，目标地块获得 <strong>作业效率 +35%、工分 +20%</strong>（持续 2 个节气），但参与社员体力消耗 +40%、全队口粮消耗 +15%。适合在<strong>芒种双抢、修梯田或抢修古渠</strong>时冲刺使用！
+      <div class="stat-grid">
+        <div class="sub-card">
+          <div class="stat-top"><span class="stat-v">发起劳动竞赛</span><span>${state.contest.active ? `进行中(${state.contest.remainingTerms}节气)` : state.contest.cooldownTerms > 0 ? `冷却(${state.contest.cooldownTerms})` : '就绪'}</span></div>
+          <div style="font-size:12px;color:var(--ink-2)">目标建筑/农田 <strong>效率 +35%、工分 +20%</strong>（持续 2 节气），体力消耗 +40%、口粮消耗 +15%。</div>
+          <div class="row-wrap">
+            ${eligible.length ? eligible.map((t) => `<button class="btn-primary btn-sm" data-action="contest" data-tile="${t.id}" ${canStart ? '' : 'disabled'}>${t.id} ${t.name.replace(/（.*）/, '')} 插红旗</button>`).join('') : '<span style="color:var(--ink-muted)">请先派驻社员再发动竞赛</span>'}
           </div>
-          <div class="action-row">${targetButtons}</div>
         </div>
-        <div class="contest-box">
-          <div class="section-label"><span>赛季评比：流动红旗条件（秋分 / 大寒结算）</span><span>已获 ${state.redFlags} 面</span></div>
-          <div style="font-size:12.5px;color:var(--ink-secondary);line-height:1.7">
-            • 结算时集体存粮 ≥ 警戒线（${Math.floor(state.grain)} / ${state.grainWarningLine} 斤）<br/>
-            • 本季累计集体工分 ≥ 160 分（当前 ${Math.floor(state.seasonWorkpoints)} 分）<br/>
-            • 本季无社员因过度劳累病倒（${state.hadSickThisSeason ? '本季已有病倒记录' : '全员健康'}）<br/>
-            <strong>奖励</strong>：士气 +12、声望 +8、获赠农家肥 +2 份，队部升起流动红旗！
+        <div class="sub-card">
+          <div class="stat-top"><span class="stat-v">流动红旗评比（秋分/大寒）</span><span class="stat-v">已获 ${state.redFlags} 面</span></div>
+          <div style="font-size:12px;color:var(--ink-2);line-height:1.65">
+            • 结算存粮 ≥ ${state.grainWarningLine} 斤（当前 ${Math.floor(state.grain)}）<br/>
+            • 本季集体工分 ≥ 160 分（当前 ${Math.floor(state.seasonWorkpoints)}）<br/>
+            • 全员无病倒（${state.hadSickThisSeason ? '本季有病倒' : '全员健康'}）<br/>
+            奖励：士气 +12、声望 +8、农家肥 +2，大队部升起 3D 飘扬红旗！
           </div>
         </div>
       </div>`;
-  } else if (activeTab === 'tech') {
-    const cards = STAGE1_TECHS.map((tech) => {
+  } else if (openDrawer === 'tech') {
+    title = `土法农技与良种革命（${state.techs.length}/${STAGE1_TECHS.length}）`;
+    content = `<div class="card-grid">${STAGE1_TECHS.map((tech) => {
       const done = hasTech(state, tech.id);
-      const reqTile = tech.requiresTile ? state.tiles.find((t) => t.id === tech.requiresTile) : null;
-      const tileOk = !reqTile || reqTile.fog === 'unlocked';
-      const techOk = !tech.requiresTech || hasTech(state, tech.requiresTech);
-      const canBuy = !done && tileOk && techOk && state.grain >= tech.costGrain && state.workpoints >= tech.costWorkpoints;
-      const lockMsg = !tileOk
-        ? `需先修缮 ${reqTile.id} ${reqTile.name}`
-        : !techOk
-        ? '需先完成前置良种/农具'
-        : '';
-
+      const rt = tech.requiresTile ? state.tiles.find((t) => t.id === tech.requiresTile) : null;
+      const tok = !rt || rt.fog === 'unlocked';
+      const tk = !tech.requiresTech || hasTech(state, tech.requiresTech);
+      const buy = !done && tok && tk && state.grain >= tech.costGrain && state.workpoints >= tech.costWorkpoints;
+      const lm = !tok ? `需解锁 ${rt.id}` : !tk ? '需前置良种' : '';
       return `
-        <div class="tech-card ${done ? 'done' : ''}">
-          <div>
-            <div class="tech-era">${tech.branch} · ${tech.eraHint}</div>
-            <div class="tech-name">${tech.name}</div>
-            <div class="tech-desc">${tech.effectText}</div>
-          </div>
-          <div class="tech-foot">
-            <span class="tabular">${done ? '已掌握推广' : `耗粮 ${tech.costGrain}斤 · 工分 ${tech.costWorkpoints}`}</span>
-            ${done
-              ? `<span style="color:var(--crop-green);font-weight:700">✓ 已生效</span>`
-              : `<button class="btn-primary btn-sm" data-action="tech" data-tech="${tech.id}" ${canBuy ? '' : 'disabled'}>${lockMsg || '立项攻关'}</button>`}
+        <div class="sub-card ${done ? 'done' : ''}">
+          <div style="font-size:10.5px;color:var(--gold);font-weight:700">${tech.branch} · ${tech.eraHint}</div>
+          <div style="font-family:var(--font-serif);font-weight:700;font-size:13.5px">${tech.name}</div>
+          <div style="font-size:11.5px;color:var(--ink-2)">${tech.effectText}</div>
+          <div class="stat-top" style="margin-top:auto;padding-top:4px">
+            <span class="tabular">${done ? '已生效' : `粮${tech.costGrain} · 分${tech.costWorkpoints}`}</span>
+            ${done ? '<span style="color:var(--green);font-weight:700">✓</span>' : `<button class="btn-primary btn-sm" data-action="tech" data-tech="${tech.id}" ${buy ? '' : 'disabled'}>${lm || '研发'}</button>`}
           </div>
         </div>`;
-    }).join('');
-    content = `<div class="tech-grid">${cards}</div>`;
-  } else {
-    const milestones = getMilestones(state);
-    const mHtml = milestones.map((m) => `
-      <div class="milestone-card ${m.done ? 'done' : ''}">
-        <div style="font-weight:700;font-size:13px">${m.done ? '✓ ' : '○ '}${m.title}</div>
-        <div style="font-size:12px;color:var(--ink-secondary);margin-top:3px">${m.detail}</div>
-      </div>`).join('');
-
-    const logs = state.chronicle.map((c) => `
-      <div class="chronicle-item">
-        <div class="chronicle-stamp">${c.stamp} · ${c.title}</div>
-        <div>${c.text}</div>
-      </div>`).join('');
-
+    }).join('')}</div>`;
+  } else if (openDrawer === 'chronicle') {
+    title = '青禾村志 · 第一阶段跃迁里程碑（1978–1979 联产承包）';
+    const ms = getMilestones(state);
     content = `
-      <div class="section-label" style="margin-bottom:6px"><span>跃迁至第二阶段（1979 联产承包动员）四项里程碑</span></div>
-      <div class="milestone-grid">${mHtml}</div>
-      <div class="section-label" style="margin-bottom:6px"><span>青禾村志 · 生产队大事记</span></div>
-      <div class="chronicle-list">${logs}</div>`;
+      <div class="card-grid" style="margin-bottom:10px">
+        ${ms.map((m) => `<div class="sub-card ${m.done ? 'done' : ''}"><div class="stat-v">${m.done ? '✓ ' : '○ '}${m.title}</div><div style="font-size:11.5px;color:var(--ink-2)">${m.detail}</div></div>`).join('')}
+      </div>
+      <div>
+        ${state.chronicle.slice(0, 12).map((c) => `<div class="chronicle-item"><strong style="color:var(--red)">${c.stamp} · ${c.title}</strong><div>${c.text}</div></div>`).join('')}
+      </div>`;
   }
 
   return `
-    <section class="workbench" aria-label="时代核心工作台">
-      <nav class="workbench-tabs" role="tablist">
-        <button id="tab-ledger" class="tab-btn ${activeTab === 'ledger' ? 'active' : ''}" data-action="tab" data-tab="ledger">生产大队账本（10人）</button>
-        <button id="tab-contest" class="tab-btn ${activeTab === 'contest' ? 'active' : ''}" data-action="tab" data-tab="contest">劳动竞赛 & 流动红旗</button>
-        <button id="tab-tech" class="tab-btn ${activeTab === 'tech' ? 'active' : ''}" data-action="tab" data-tab="tech">土法农技（${state.techs.length}/${STAGE1_TECHS.length}）</button>
-        <button id="tab-chronicle" class="tab-btn ${activeTab === 'chronicle' ? 'active' : ''}" data-action="tab" data-tab="chronicle">青禾村志 & 跃迁里程碑</button>
-      </nav>
-      <div class="workbench-body">${content}</div>
-    </section>
-  `;
+    <section class="hud-drawer" aria-label="${title}">
+      <div class="drawer-head">
+        <span class="drawer-title">${title}</span>
+        <button class="insp-close" data-action="close-drawer">×</button>
+      </div>
+      ${content}
+    </section>`;
 }
 
 function renderModal() {
   if (!state.activeModal) return '';
-  const { kind, payload } = state.activeModal;
-
+  const { kind, payload: p } = state.activeModal;
   if (kind === 'event') {
-    const ev = STAGE1_EVENTS[payload.eventId];
-    const choices = ev.choices.map((c) => `
-      <button class="choice-btn" data-action="resolve" data-choice="${c.id}">
-        <span class="choice-label">${c.label}</span>
-        <span class="choice-hint">${c.hint}</span>
-      </button>`).join('');
+    const ev = STAGE1_EVENTS[p.eventId];
     return `
-      <div class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-backdrop">
         <div class="modal-sheet">
           <span class="modal-type">${ev.type}</span>
           <h2 class="modal-title">${ev.title}</h2>
-          <div class="modal-speaker">汇报人：${ev.speaker}</div>
+          <div style="font-size:12px;color:var(--ink-muted)">汇报人：${ev.speaker}</div>
           <div class="modal-body">${ev.desc}</div>
-          <div class="choice-list">${choices}</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${ev.choices.map((c) => `<button class="choice-btn" data-action="resolve" data-choice="${c.id}"><strong style="font-size:13px">${c.label}</strong><span style="font-size:11.5px;color:var(--ink-2)">${c.hint}</span></button>`).join('')}
+          </div>
         </div>
       </div>`;
   }
-
   if (kind === 'settlement') {
     return `
-      <div class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-backdrop">
         <div class="modal-sheet">
-          <span class="modal-type">${payload.year}年 · ${payload.termName}工分结算</span>
-          <h2 class="modal-title">${payload.wonRedFlag ? '喜获「流动红旗」· 按工分粮！' : '生产大队季度工分盘点'}</h2>
-          <div class="settlement-stats">
-            <div class="stat-box"><div class="stat-box-head"><span>本季总收获</span><span class="stat-box-val tabular">${payload.seasonHarvested} 斤</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>当前粮仓存粮</span><span class="stat-box-val tabular">${payload.currentGrain} 斤</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>本季集体工分</span><span class="stat-box-val tabular">${payload.seasonWorkpoints} 分</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>每10工分折余粮</span><span class="stat-box-val tabular">${payload.workpointValue} 斤</span></div></div>
+          <span class="modal-type">${p.year}年 · ${p.termName}工分结算</span>
+          <h2 class="modal-title">${p.wonRedFlag ? '喜获「流动红旗」· 按工分粮！' : '生产大队季度工分盘点'}</h2>
+          <div class="stat-grid">
+            <div class="stat-box"><div class="stat-top"><span>本季收获</span><span class="stat-v tabular">${p.seasonHarvested} 斤</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>当前存粮</span><span class="stat-v tabular">${p.currentGrain} 斤</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>本季工分</span><span class="stat-v tabular">${p.seasonWorkpoints} 分</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>每10分折粮</span><span class="stat-v tabular">${p.workpointValue} 斤</span></div></div>
           </div>
-          <div class="modal-body">
-            ${payload.wonRedFlag
-              ? '全队口粮稳固、出勤整齐且无一人病倒，公社授予「流动红旗」一面！全队士气 +12、声望 +8，并获赠 2 份优质农家肥。'
-              : '账本已核清，优先保障了社员基础口粮底线。下个周期保持存粮高于警戒线、多积工分并注意社员体力休整，力争流动红旗！'}
-          </div>
+          <div class="modal-body">${p.wonRedFlag ? '全队口粮稳固且全员健康，公社授予「流动红旗」一面！队部已升起 3D 飘扬红旗，士气 +12、声望 +8、农家肥 +2。' : '账本已核清，优先保障了基础口粮底线。下季稳住口粮与社员体力，力争流动红旗！'}</div>
           <button class="btn-primary" data-action="resolve" data-choice="ok">合上账本，继续生产</button>
         </div>
       </div>`;
   }
-
   if (kind === 'rescue') {
     return `
-      <div class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-backdrop">
         <div class="modal-sheet">
-          <span class="modal-type">软失败兜底机制</span>
+          <span class="modal-type">软失败兜底</span>
           <h2 class="modal-title">上级紧急调拨「返销粮」</h2>
-          <div class="modal-body">
-            粮仓告罄，社员濒临断粮！公社紧急调拨 <strong>+${payload.grainAdded} 斤救命返销粮</strong> 渡过难关。<br/><br/>
-            代价：集体声望 -${payload.reputationLost}，连续安全丰收记录归零，且接下来一年口粮指标上浮 15%。抓紧派人照看自留地、抢收小麦并疏通古渠，一定能翻盘！
-          </div>
+          <div class="modal-body">粮仓告罄！公社紧急调拨 <strong>+${p.grainAdded} 斤返销粮</strong> 渡过难关。声望 -${p.reputationLost}，次年口粮指标上浮 15%。抓紧照看自留地、抢收小麦并疏通古渠翻盘！</div>
           <button class="btn-primary" data-action="resolve" data-choice="ok">领粮救荒，重整旗鼓</button>
         </div>
       </div>`;
   }
-
   if (kind === 'victory') {
     return `
-      <div class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-backdrop">
         <div class="modal-sheet">
-          <span class="modal-type">阶段跃迁 · 1978–1979 时代转折</span>
+          <span class="modal-type">阶段跃迁 · 1978–1979</span>
           <h2 class="modal-title">按下红手印 · 迈向联产承包新时代！</h2>
-          <div class="settlement-stats">
-            <div class="stat-box"><div class="stat-box-head"><span>历时年份</span><span class="stat-box-val tabular">${payload.yearsSpent} 年</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>集体存粮</span><span class="stat-box-val tabular">${payload.grain} 斤</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>流动红旗</span><span class="stat-box-val tabular">${payload.redFlags} 面</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>杂交稻丰收</span><span class="stat-box-val tabular">${payload.hybridRiceHarvested} 季</span></div></div>
+          <div class="stat-grid">
+            <div class="stat-box"><div class="stat-top"><span>历时年份</span><span class="stat-v tabular">${p.yearsSpent} 年</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>集体存粮</span><span class="stat-v tabular">${p.grain} 斤</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>流动红旗</span><span class="stat-v tabular">${p.redFlags} 面</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>杂交稻丰收</span><span class="stat-v tabular">${p.hybridRiceHarvested} 季</span></div></div>
           </div>
-          <div class="modal-body">
-            老队长陈大柱合上泛黄的《生产大队账本》，看着新修通的古渠、梯田与金浪滚滚的杂交水稻，欣慰地把担子交给了儿子陈建国。<br/><br/>
-            第一阶段 MVP 全部里程碑已达成！第二阶段（1980s 单干农户 · 统购公粮、自由市择时交易与冬暖大棚）即将开启。
-          </div>
-          <div class="action-row">
-            <button class="btn-primary" data-action="resolve" data-choice="ok">继续留在第一阶段自由经营</button>
-            <button data-action="reset">重新开局（1965 惊蛰）</button>
+          <div class="modal-body">老队长陈大柱合上泛黄账本，将青禾村交给了儿子陈建国。第一阶段全部里程碑圆满达成！</div>
+          <div class="row-wrap">
+            <button class="btn-primary" data-action="resolve" data-choice="ok">继续留在 3D 青禾村经营</button>
+            <button data-action="reset">重新开局（1965）</button>
           </div>
         </div>
       </div>`;
   }
-
   return '';
 }
 
-function render() {
-  const root = document.getElementById('app');
-  if (!root) return;
-  root.innerHTML = `
-    ${renderTopBar()}
-    ${renderGuideRibbon()}
-    <main class="main-stage">
-      ${renderMapPanel()}
-      ${renderDiaryPanel()}
-    </main>
-    ${renderWorkbench()}
+function renderHud(force = false) {
+  const term = getSolarTerm(state.termIndex);
+  const key = `${state.year}|${state.termIndex}|${state.dayInTerm}|${state.speed}|${Math.floor(state.grain)}|${Math.floor(state.workpoints)}|${state.manure}|${state.selectedTileId}|${inspectorOpen}|${openDrawer}|${Boolean(state.activeModal)}|${state.lastToast}`;
+  if (!force && key === lastHudRenderKey) return;
+  lastHudRenderKey = key;
+
+  const tp = Math.round(((state.dayInTerm - 1) / DAYS_PER_TERM) * 100);
+  const gd = state.grain < state.grainWarningLine;
+  const msDone = getMilestones(state).filter((m) => m.done).length;
+  const idleCount = getIdleVillagers(state).length;
+  const wc = state.droughtActive ? 'drought' : state.weather === '喜雨' ? 'rain' : '';
+  const guide = getGuideStep(state);
+
+  document.getElementById('hud-root').innerHTML = `
+    <header class="hud-top">
+      <div class="hud-pill">
+        <div class="seal-mini">禾</div>
+        <div>
+          <h1 class="hud-title">青禾村 3D · 生产队长</h1>
+          <div class="hud-sub">1965–1978 · 红星三小队</div>
+        </div>
+        <div class="term-box">
+          <div class="term-line tabular"><span>${state.year}年 · ${term.name}</span><span class="w-chip ${wc}">${state.weather}</span></div>
+          <div class="thin-bar"><div class="thin-fill" style="width:${tp}%"></div></div>
+        </div>
+        <div class="speed-row">
+          <button id="btn-speed-0" class="speed-btn ${state.speed === 0 ? 'active' : ''}" data-action="speed" data-val="0">暂停</button>
+          <button id="btn-speed-1" class="speed-btn ${state.speed === 1 ? 'active' : ''}" data-action="speed" data-val="1">1x</button>
+          <button id="btn-speed-2" class="speed-btn ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2">2x</button>
+        </div>
+      </div>
+
+      <div class="hud-pill res-group">
+        <div class="res-item ${gd ? 'danger' : ''}" title="警戒线 ${state.grainWarningLine} 斤">
+          <span class="res-k">集体口粮 (底线${state.grainWarningLine})</span>
+          <span class="res-val tabular">${Math.floor(state.grain)} 斤</span>
+        </div>
+        <div class="res-item">
+          <span class="res-k">工分 (闲置${idleCount}人)</span>
+          <span class="res-val tabular">${Math.floor(state.workpoints)} 分</span>
+        </div>
+        <div class="res-item">
+          <span class="res-k">农家肥 · 士气${Math.round(state.morale)}</span>
+          <span class="res-val tabular">${state.manure} 份</span>
+        </div>
+        <div class="res-item">
+          <span class="res-k">流动红旗 · 跃迁</span>
+          <span class="res-val tabular">${state.redFlags}面 · ${msDone}/4</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="hud-left-stack">
+      <div class="guide-chip">
+        <div class="guide-head">
+          <span class="guide-tag">${guide.title}</span>
+          <button class="btn-sm" data-action="focus-tile" data-tile="${guide.focusTileId}">镜头定位</button>
+        </div>
+        <div class="guide-msg">${guide.text}</div>
+      </div>
+      <div class="cam-chip">
+        <button class="btn-sm" data-action="cam-rot-l" title="左转镜头">⟲</button>
+        <button class="btn-sm" data-action="cam-rot-r" title="右转镜头">⟳</button>
+        <button class="btn-sm" data-action="cam-zoom-in" title="拉近">＋</button>
+        <button class="btn-sm" data-action="cam-zoom-out" title="拉远">－</button>
+        <button class="btn-sm" data-action="cam-reset" title="重置俯瞰视角">全景</button>
+        <span>左键旋转 · 滚轮缩放</span>
+      </div>
+      ${state.lastToast ? `<div class="toast-float">${state.lastToast}</div>` : ''}
+    </div>
+
+    ${renderInspector()}
+    ${renderDrawer()}
+
+    <nav class="hud-dock" aria-label="核心工作台">
+      <button id="tab-ledger" class="dock-btn ${openDrawer === 'ledger' ? 'active' : ''}" data-action="drawer" data-drawer="ledger">账本派工 (10)</button>
+      <button id="tab-contest" class="dock-btn ${openDrawer === 'contest' ? 'active' : ''}" data-action="drawer" data-drawer="contest">劳动竞赛</button>
+      <button id="tab-tech" class="dock-btn ${openDrawer === 'tech' ? 'active' : ''}" data-action="drawer" data-drawer="tech">土法农技 (${state.techs.length}/6)</button>
+      <button id="tab-chronicle" class="dock-btn ${openDrawer === 'chronicle' ? 'active' : ''}" data-action="drawer" data-drawer="chronicle">村志跃迁 (${msDone}/4)</button>
+    </nav>
+
     ${renderModal()}
   `;
 }
 
-function handleAction(el) {
-  const action = el.dataset.action;
-  if (!action) return;
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el || el.disabled) return;
+  const a = el.dataset.action;
 
-  switch (action) {
+  switch (a) {
     case 'speed':
-      setSpeed(Number(el.dataset.val));
-      return;
+      state.speed = Number(el.dataset.val);
+      break;
     case 'select-tile':
       state.selectedTileId = el.dataset.tile;
+      inspectorOpen = true;
+      openDrawer = null;
+      markSceneDirty();
       break;
-    case 'tab':
-      activeTab = el.dataset.tab;
+    case 'focus-tile':
+      state.selectedTileId = el.dataset.tile;
+      inspectorOpen = true;
+      openDrawer = null;
+      focusCameraOnTile(el.dataset.tile);
+      markSceneDirty();
       break;
+    case 'close-inspector':
+      inspectorOpen = false;
+      markSceneDirty();
+      break;
+    case 'drawer':
+      openDrawer = openDrawer === el.dataset.drawer ? null : el.dataset.drawer;
+      if (openDrawer) {
+        inspectorOpen = false;
+        markSceneDirty();
+      }
+      break;
+    case 'close-drawer':
+      openDrawer = null;
+      break;
+    case 'cam-rot-l':
+      if (scene3d) scene3d.camera.targetYaw -= 0.45;
+      return;
+    case 'cam-rot-r':
+      if (scene3d) scene3d.camera.targetYaw += 0.45;
+      return;
+    case 'cam-zoom-in':
+      if (scene3d) scene3d.camera.targetDist = Math.max(13, scene3d.camera.targetDist - 3.5);
+      return;
+    case 'cam-zoom-out':
+      if (scene3d) scene3d.camera.targetDist = Math.min(36, scene3d.camera.targetDist + 3.5);
+      return;
+    case 'cam-reset':
+      resetCamera();
+      return;
     case 'quick-assign':
       quickAssignToTile(state, el.dataset.tile);
       break;
@@ -3656,57 +3859,75 @@ function handleAction(el) {
       break;
     case 'plant':
       plantCrop(state, el.dataset.tile, el.dataset.crop);
+      markSceneDirty();
       break;
     case 'manure':
       applyManure(state, el.dataset.tile);
+      markSceneDirty();
       break;
     case 'water':
       emergencyWater(state, el.dataset.tile);
+      markSceneDirty();
       break;
     case 'contest':
       startLaborContest(state, el.dataset.tile);
+      markSceneDirty();
       break;
     case 'tech':
       researchTech(state, el.dataset.tech);
+      markSceneDirty();
       break;
     case 'resolve':
       resolveEventChoice(state, el.dataset.choice);
+      markSceneDirty();
       break;
     case 'toggle-autopause':
       state.autoPause = !state.autoPause;
       break;
     case 'reset':
-      resetGame();
-      return;
+      state = createInitialState();
+      openDrawer = null;
+      inspectorOpen = true;
+      resetCamera();
+      markSceneDirty();
+      break;
     default:
       return;
   }
 
   saveState();
-  render();
-}
-
-document.addEventListener('click', (e) => {
-  const target = e.target.closest('[data-action]');
-  if (target && !target.disabled) {
-    handleAction(target);
-  }
+  renderHud(true);
 });
 
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   if (e.code === 'Space') {
     e.preventDefault();
-    setSpeed(state.speed === 0 ? 1 : 0);
+    state.speed = state.speed === 0 ? 1 : 0;
+    renderHud(true);
   } else if (e.key === '1') {
-    setSpeed(1);
+    state.speed = 1;
+    renderHud(true);
   } else if (e.key === '2') {
-    setSpeed(2);
+    state.speed = 2;
+    renderHud(true);
   }
 });
 
-render();
-startLoop();
+init3D();
+renderHud(true);
+
+setInterval(() => {
+  if (state.speed === 0 || state.activeModal) return;
+  const steps = state.speed === 2 ? 2 : 1;
+  for (let i = 0; i < steps; i++) {
+    if (state.activeModal) break;
+    tickDay(state);
+  }
+  markSceneDirty();
+  if (state.dayInTerm === 1) saveState();
+  renderHud(false);
+}, 600);
 
 })();
   </script>

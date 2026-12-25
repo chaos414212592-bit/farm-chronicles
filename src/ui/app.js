@@ -21,13 +21,27 @@ import {
   researchTech,
   resolveEventChoice
 } from '../engine/simulation.js';
-import { renderVillageMapSvg } from './villageMap.js';
+import { WebGL3DScene } from '../engine3d/renderer3d.js';
+import {
+  WORLD_POS,
+  buildTerrainMesh,
+  buildNodeMesh,
+  buildDynamicActorsMesh,
+  getEnvironmentConfig
+} from '../engine3d/villageModels.js';
 
-const SAVE_KEY = 'farm_chronicles_stage1_v1';
+const SAVE_KEY = 'farm_chronicles_3d_v1';
 
 let state = loadState();
-let activeTab = 'ledger'; // 'ledger' | 'contest' | 'tech' | 'chronicle'
-let tickTimer = null;
+let openDrawer = null; // null | 'ledger' | 'contest' | 'tech' | 'chronicle'
+let inspectorOpen = true;
+let hoveredTileId = null;
+let scene3d = null;
+let terrainMesh = null;
+let nodeMeshes = {};
+let dynamicMesh = null;
+let sceneDirty = true;
+let lastHudRenderKey = '';
 
 function loadState() {
   try {
@@ -37,7 +51,7 @@ function loadState() {
       if (parsed && parsed.tiles && parsed.villagers) return parsed;
     }
   } catch {
-    // ignore storage errors in restricted sandboxes
+    // ignore storage errors
   }
   return createInitialState();
 }
@@ -50,525 +64,590 @@ function saveState() {
   }
 }
 
-function resetGame() {
-  state = createInitialState();
-  saveState();
-  render();
+function markSceneDirty() {
+  sceneDirty = true;
 }
 
-function startLoop() {
-  if (tickTimer) clearInterval(tickTimer);
-  tickTimer = setInterval(() => {
-    if (state.speed === 0 || state.activeModal) return;
-    const steps = state.speed === 2 ? 2 : 1;
-    for (let i = 0; i < steps; i++) {
-      if (state.activeModal) break;
-      tickDay(state);
+function focusCameraOnTile(tileId) {
+  if (!scene3d || !WORLD_POS[tileId]) return;
+  const p = WORLD_POS[tileId];
+  scene3d.camera.targetTx = p.x * 0.45;
+  scene3d.camera.targetTz = p.z * 0.45;
+  scene3d.camera.targetDist = Math.min(scene3d.camera.targetDist, 21.5);
+}
+
+function resetCamera() {
+  if (!scene3d) return;
+  scene3d.camera.targetYaw = 0.54;
+  scene3d.camera.targetPitch = 0.64;
+  scene3d.camera.targetDist = 24.5;
+  scene3d.camera.targetTx = 0;
+  scene3d.camera.targetTz = 0.3;
+}
+
+function rebuildStatic3DMeshes() {
+  if (!scene3d) return;
+  if (terrainMesh) scene3d.deleteMesh(terrainMesh);
+  terrainMesh = scene3d.uploadMesh(buildTerrainMesh(state));
+
+  Object.values(nodeMeshes).forEach((m) => scene3d.deleteMesh(m));
+  nodeMeshes = {};
+  state.tiles.forEach((tile) => {
+    const selected = state.selectedTileId === tile.id && inspectorOpen;
+    nodeMeshes[tile.id] = scene3d.uploadMesh(buildNodeMesh(tile, state, selected));
+  });
+  sceneDirty = false;
+}
+
+function init3D() {
+  const canvas = document.getElementById('canvas3d');
+  scene3d = new WebGL3DScene(canvas);
+  rebuildStatic3DMeshes();
+
+  // 鼠标拖拽 360° 轨道旋转 + 右键平移 + 滚轮缩放 + 单击 3D 拾取
+  let dragging = false;
+  let dragMode = 'orbit';
+  let downX = 0, downY = 0, lastX = 0, lastY = 0;
+  let moved = 0;
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+    downX = lastX = e.clientX;
+    downY = lastY = e.clientY;
+    moved = 0;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (dragging) {
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      moved += Math.hypot(dx, dy);
+      lastX = e.clientX;
+      lastY = e.clientY;
+      const cam = scene3d.camera;
+      if (dragMode === 'orbit') {
+        cam.targetYaw -= dx * 0.007;
+        cam.targetPitch = Math.max(0.28, Math.min(1.25, cam.targetPitch + dy * 0.006));
+      } else {
+        const s = cam.dist * 0.0016;
+        const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+        cam.targetTx = Math.max(-7, Math.min(7, cam.targetTx - (dx * cy - dy * sy) * s));
+        cam.targetTz = Math.max(-5, Math.min(5, cam.targetTz - (dx * sy + dy * cy) * s));
+      }
+    } else {
+      const hit = pickTileAt(e.clientX, e.clientY);
+      hoveredTileId = hit;
+      canvas.style.cursor = hit ? 'pointer' : 'grab';
     }
-    if (state.dayInTerm === 1) saveState();
-    render();
-  }, 550);
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (!dragging) return;
+    dragging = false;
+    if (moved < 6) {
+      const hit = pickTileAt(e.clientX, e.clientY);
+      if (hit) {
+        state.selectedTileId = hit;
+        inspectorOpen = true;
+        markSceneDirty();
+        renderHud(true);
+      }
+    }
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    scene3d.camera.targetDist = Math.max(13, Math.min(36, scene3d.camera.targetDist + e.deltaY * 0.015));
+  }, { passive: false });
+
+  // 60fps 主渲染循环
+  function frame(ts) {
+    const timeSec = ts * 0.001;
+    if (sceneDirty) rebuildStatic3DMeshes();
+
+    if (dynamicMesh) scene3d.deleteMesh(dynamicMesh);
+    dynamicMesh = scene3d.uploadMesh(buildDynamicActorsMesh(state, timeSec));
+
+    const drawList = [{ mesh: terrainMesh, highlight: 0 }];
+    state.tiles.forEach((tile) => {
+      const hl = tile.id === state.selectedTileId && inspectorOpen
+        ? 0.22
+        : tile.id === hoveredTileId ? 0.14 : 0;
+      drawList.push({ mesh: nodeMeshes[tile.id], highlight: hl });
+    });
+    drawList.push({ mesh: dynamicMesh, highlight: 0 });
+
+    scene3d.render(drawList, getEnvironmentConfig(state));
+    updateWorldLabels();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 }
 
-function setSpeed(spd) {
-  state.speed = spd;
-  render();
+function pickTileAt(clientX, clientY) {
+  if (!scene3d) return null;
+  const pt = scene3d.pickWorldPoint(clientX, clientY, 0.7);
+  if (!pt) return null;
+  let bestId = null;
+  let bestDist = Infinity;
+  for (const tile of state.tiles) {
+    const p = WORLD_POS[tile.id];
+    const d = Math.hypot(pt[0] - p.x, pt[2] - p.z);
+    if (d < p.r && d < bestDist) {
+      bestDist = d;
+      bestId = tile.id;
+    }
+  }
+  return bestId;
 }
 
-function renderTopBar() {
-  const term = getSolarTerm(state.termIndex);
-  const termPct = Math.round(((state.dayInTerm - 1) / DAYS_PER_TERM) * 100);
-  const grainDanger = state.grain < state.grainWarningLine;
-  const grainPct = Math.min(100, Math.round((state.grain / state.grainCap) * 100));
-  const warnPos = Math.min(95, Math.round((state.grainWarningLine / state.grainCap) * 100));
-  const milestones = getMilestones(state);
-  const doneCount = milestones.filter((m) => m.done).length;
-  const idleCount = getIdleVillagers(state).length;
-  const weatherClass = state.droughtActive ? 'drought' : (state.weather === '喜雨' ? 'rain' : '');
-
-  return `
-    <header class="top-bar">
-      <div class="brand-block">
-        <div class="era-seal">青禾<br/>三队</div>
-        <div class="brand-titles">
-          <h1>青禾村编年史 · 生产队长</h1>
-          <div class="brand-sub">第一阶段（1965–1978）· 方案 A+C 集体工分池 & 劳动竞赛</div>
-        </div>
-      </div>
-
-      <div class="time-controls" aria-label="节气与时间控制">
-        <div class="term-display">
-          <div class="term-main tabular">
-            <span>${state.year}年 · ${term.name}</span>
-            <span class="weather-chip ${weatherClass}">${state.weather}</span>
-          </div>
-          <div class="term-progress-track" title="本节气进度：第 ${state.dayInTerm}/${DAYS_PER_TERM} 天">
-            <div class="term-progress-fill" style="width:${termPct}%"></div>
-          </div>
-        </div>
-        <div class="speed-group">
-          <button id="btn-speed-0" class="speed-btn ${state.speed === 0 ? 'active' : ''}" data-action="speed" data-val="0" title="暂停 (Space)">暂停</button>
-          <button id="btn-speed-1" class="speed-btn ${state.speed === 1 ? 'active' : ''}" data-action="speed" data-val="1" title="标准农时 (1)">1x</button>
-          <button id="btn-speed-2" class="speed-btn ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2" title="农忙加速 (2)">2x</button>
-        </div>
-      </div>
-
-      <div class="resource-strip">
-        <div class="res-pill ${grainDanger ? 'danger' : ''}" title="口粮警戒线：${state.grainWarningLine} 斤；仓库上限：${state.grainCap} 斤">
-          <div class="res-label"><span>集体口粮</span><span>底线 ${state.grainWarningLine}</span></div>
-          <div class="res-value tabular">${Math.floor(state.grain)} 斤</div>
-          <div class="grain-bar-wrap">
-            <div class="grain-bar-fill" style="width:${grainPct}%"></div>
-            <div class="grain-warn-mark" style="left:${warnPos}%"></div>
-          </div>
-        </div>
-
-        <div class="res-pill" title="累计集体工分（用于农技研发与赛季评先）">
-          <div class="res-label"><span>累计工分</span><span>闲置 ${idleCount}人</span></div>
-          <div class="res-value tabular">${Math.floor(state.workpoints)} 分</div>
-        </div>
-
-        <div class="res-pill" title="畜圈沤制农家肥，可直接给地块 +18 地力">
-          <div class="res-label"><span>农家肥</span><span>士气 ${Math.round(state.morale)}</span></div>
-          <div class="res-value tabular">${state.manure} 份</div>
-        </div>
-
-        <div class="res-pill" title="点击底栏「青禾村志」查看 4 项阶段跃迁条件">
-          <div class="res-label"><span>流动红旗</span><span>跃迁 ${doneCount}/4</span></div>
-          <div class="res-value tabular">${state.redFlags} 面</div>
-        </div>
-      </div>
-    </header>
-  `;
+function getShortStatus(tile) {
+  if (tile.fog === 'shrouded') return '未探';
+  if (tile.fog === 'preview') return `${Math.round((tile.projectProgress / tile.projectRequired) * 100)}%`;
+  if (tile.kind === 'field') {
+    if (tile.moisture < 32) return '缺水!';
+    const c = tile.cropId ? CROPS[tile.cropId] : null;
+    return c ? `${c.shortName} ${Math.round(tile.cropProgress)}%` : `地力${Math.round(tile.fertility)}`;
+  }
+  if (tile.kind === 'livestock') return `肥${Math.round(tile.manureProgress)}%`;
+  if (tile.kind === 'self_plot') return state.selfPlotPausedTerms > 0 ? '暂缓' : `${Math.round(tile.harvestProgress)}%`;
+  if (tile.kind === 'canal') return '通水';
+  if (tile.kind === 'research') return '良种';
+  if (tile.kind === 'outpost') return '驿口';
+  if (tile.kind === 'granary') return `${Math.floor(state.grain)}斤`;
+  return `红旗${state.redFlags}`;
 }
 
-function renderGuideRibbon() {
-  const guide = getGuideStep(state);
-  return `
-    <div class="guide-ribbon">
-      <div class="guide-main">
-        <span class="guide-badge">${guide.title}</span>
-        <span class="guide-text">${guide.text}</span>
-        <button class="btn-sm" data-action="select-tile" data-tile="${guide.focusTileId}">定位地块</button>
-      </div>
-      <div class="proverb-toast" title="${state.lastToast}">${state.lastToast}</div>
-    </div>
-  `;
+function ensureWorldLabelsDom() {
+  const wrap = document.getElementById('world-labels');
+  if (!wrap || wrap.children.length === state.tiles.length) return;
+  wrap.innerHTML = state.tiles.map((t) => `<div class="world-tag" id="wtag-${t.id}" data-action="select-tile" data-tile="${t.id}"></div>`).join('');
 }
 
-function renderMapPanel() {
-  const contestTile = state.contest.active
-    ? state.tiles.find((t) => t.id === state.contest.targetTileId)
-    : null;
+function updateWorldLabels() {
+  if (!scene3d) return;
+  ensureWorldLabelsDom();
+  for (const tile of state.tiles) {
+    const el = document.getElementById(`wtag-${tile.id}`);
+    if (!el) continue;
+    const p = WORLD_POS[tile.id];
+    const liftY = tile.fog === 'shrouded' ? 1.95 : tile.kind === 'hq' ? 2.85 : tile.kind === 'granary' ? 2.45 : tile.kind === 'research' ? 2.1 : 1.45;
+    const scr = scene3d.projectToScreen(p.x, p.y + liftY, p.z);
+    if (!scr) {
+      el.style.display = 'none';
+      continue;
+    }
+    el.style.display = 'inline-flex';
+    el.style.left = `${scr.x.toFixed(1)}px`;
+    el.style.top = `${scr.y.toFixed(1)}px`;
 
-  const quickUnits = state.tiles.map((t) => {
-    const selected = state.selectedTileId === t.id;
-    const shortName = t.name.replace(/（.*）/, '');
-    return `<button class="unit-jump-btn ${selected ? 'active' : ''} fog-${t.fog}" data-action="select-tile" data-tile="${t.id}">${t.id} ${shortName}</button>`;
-  }).join('');
-
-  return `
-    <section class="map-panel" aria-label="青禾村活态沙盘大地图">
-      <div class="map-header">
-        <div class="map-title">
-          <span>红星三小队 · 村落实景大地图（点击任意建筑 / 农田 / 迷雾操作）</span>
-          ${contestTile ? `<span class="contest-banner">红旗竞赛：${contestTile.name}（余 ${state.contest.remainingTerms} 节气）</span>` : ''}
-        </div>
-        <div class="map-legend">
-          <span>草帽小人=在岗社员</span>
-          <span>蓝渠=已灌溉</span>
-          <span>虚线云雾=待开荒/未探</span>
-        </div>
-      </div>
-      <div class="village-map-wrap">
-        ${renderVillageMapSvg(state)}
-      </div>
-      <div class="unit-jump-bar" aria-label="快速定位建筑与农田">${quickUnits}</div>
-    </section>
-  `;
+    const selected = state.selectedTileId === tile.id && inspectorOpen;
+    const workers = getTileWorkers(state, tile.id).length;
+    const stat = getShortStatus(tile);
+    const warn = tile.fog === 'unlocked' && tile.kind === 'field' && (tile.moisture < 32 || tile.fertility < 45);
+    const shortName = tile.name.replace(/（.*）/, '');
+    const sig = `${selected}|${tile.fog}|${shortName}|${stat}|${workers}`;
+    if (el.dataset.sig !== sig) {
+      el.dataset.sig = sig;
+      el.className = `world-tag fog-${tile.fog} ${selected ? 'selected' : ''}`;
+      el.innerHTML = `<span class="wt-code">${tile.id}</span><span class="wt-name">${shortName}</span><span class="wt-stat ${warn ? 'warn' : ''}">${stat}</span>${tile.maxWorkers > 0 && tile.fog !== 'shrouded' ? `<span class="wt-workers">${workers}/${tile.maxWorkers}</span>` : ''}`;
+    }
+  }
 }
 
-function renderDiaryPanel() {
+function renderInspector() {
+  if (!inspectorOpen) return '';
   const tile = state.tiles.find((t) => t.id === state.selectedTileId) || state.tiles[0];
   const workers = getTileWorkers(state, tile.id);
   const unlockedCrops = getUnlockedCrops(state.techs);
   const term = getSolarTerm(state.termIndex);
+  const kicker = tile.kind === 'livestock' ? '饲养日志 · 周老栓' : tile.fog === 'preview' ? '勘探工程簿' : '农活日记页';
 
-  const kicker = tile.kind === 'livestock'
-    ? '《饲养日志》 · 周老栓手记'
-    : tile.fog === 'preview'
-    ? '《勘探工程簿》 · 待建任务'
-    : '《农活日记页》 · 实时地块';
-
-  let bodyHtml = '';
-
+  let body = '';
   if (tile.fog === 'shrouded') {
     const cond = tile.requiresTile
-      ? `需先疏通/解锁地图节点「${tile.requiresTile}」`
+      ? `需先疏通地图节点「${tile.requiresTile}」`
       : tile.requiresEvent
-      ? '开垦至 3 块熟田或步入 1966 年惊蛰触发「修梯田运动」后显露轮廓'
-      : `需累计拥有至少 ${tile.requiresUnlockedFields} 块已开垦熟田`;
-    bodyHtml = `
-      <div class="diary-section">
-        <div class="section-label"><span>驱雾前置条件</span></div>
-        <div class="stat-box">${cond}</div>
-      </div>`;
+      ? '开垦至 3 块熟田或 1966 年惊蛰触发「修梯田运动」后显露'
+      : `需累计拥有至少 ${tile.requiresUnlockedFields} 块熟田`;
+    body = `<div class="stat-box"><div class="stat-top"><span>驱雾前置条件</span></div><div>${cond}</div></div>`;
   } else if (tile.fog === 'preview') {
     const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
-    bodyHtml = `
-      <div class="diary-section">
-        <div class="section-label"><span>${tile.projectName}</span><span class="tabular">${pct}%</span></div>
-        <div class="mini-track" style="height:9px"><div class="mini-fill project" style="width:${pct}%"></div></div>
-        <div class="stat-grid">
-          <div class="stat-box"><div class="stat-box-head"><span>预计耗粮</span><span class="stat-box-val tabular">${tile.projectGrainCost} 斤</span></div></div>
-          <div class="stat-box"><div class="stat-box-head"><span>落成变为</span><span class="stat-box-val">${tile.unlockTargetName.replace(/（.*）/, '')}</span></div></div>
-        </div>
+    body = `
+      <div class="stat-box">
+        <div class="stat-top"><span>${tile.projectName}</span><span class="stat-v tabular">${pct}%</span></div>
+        <div class="mini-track" style="height:7px"><div class="mini-fill project" style="width:${pct}%"></div></div>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-box"><div class="stat-top"><span>预计耗粮</span><span class="stat-v tabular">${tile.projectGrainCost} 斤</span></div></div>
+        <div class="stat-box"><div class="stat-top"><span>落成变为</span><span class="stat-v">${tile.unlockTargetName.replace(/（.*）/, '')}</span></div></div>
       </div>`;
   } else if (tile.kind === 'field') {
     const crop = tile.cropId ? CROPS[tile.cropId] : null;
-    const cropButtons = unlockedCrops.map((c) => {
-      const active = tile.cropId === c.id;
-      return `
-        <button class="crop-btn ${active ? 'active' : ''}" data-action="plant" data-tile="${tile.id}" data-crop="${c.id}">
-          <span class="crop-btn-name">${c.shortName} ${active ? '· 生长中' : ''}</span>
-          <span class="crop-btn-meta">产${c.baseYield}斤 | 地力${c.fertilityDelta > 0 ? '+' + c.fertilityDelta : c.fertilityDelta}</span>
-        </button>`;
-    }).join('');
-
-    bodyHtml = `
+    body = `
       <div class="stat-grid">
         <div class="stat-box">
-          <div class="stat-box-head"><span>土壤地力</span><span class="stat-box-val tabular">${Math.round(tile.fertility)}/100</span></div>
+          <div class="stat-top"><span>土壤地力</span><span class="stat-v tabular">${Math.round(tile.fertility)}</span></div>
           <div class="mini-track"><div class="mini-fill fert" style="width:${Math.round(tile.fertility)}%"></div></div>
         </div>
         <div class="stat-box">
-          <div class="stat-box-head"><span>土壤墒情 ${tile.irrigated ? '· 有水渠' : ''}</span><span class="stat-box-val tabular">${Math.round(tile.moisture)}/100</span></div>
+          <div class="stat-top"><span>墒情 ${tile.irrigated ? '· 渠灌' : ''}</span><span class="stat-v tabular">${Math.round(tile.moisture)}</span></div>
           <div class="mini-track"><div class="mini-fill water" style="width:${Math.round(tile.moisture)}%"></div></div>
         </div>
       </div>
-
-      <div class="diary-section">
-        <div class="section-label">
-          <span>当前作物：${crop ? crop.name : '休耕空地'}</span>
-          <span class="tabular">${crop ? Math.round(tile.cropProgress) + '%' : '点击下方播种'}</span>
+      <div>
+        <div class="stat-top" style="margin-bottom:5px"><span>${crop ? crop.name : '休耕待播'}</span><span class="stat-v tabular">${crop ? Math.round(tile.cropProgress) + '%' : ''}</span></div>
+        ${crop ? `<div class="mini-track" style="height:6px;margin-bottom:7px"><div class="mini-fill crop" style="width:${Math.round(tile.cropProgress)}%"></div></div>` : ''}
+        <div class="crop-grid">
+          ${unlockedCrops.map((c) => `
+            <button class="crop-btn ${tile.cropId === c.id ? 'active' : ''}" data-action="plant" data-tile="${tile.id}" data-crop="${c.id}">
+              <span class="crop-n">${c.shortName}</span>
+              <span class="crop-m">产${c.baseYield} | 地力${c.fertilityDelta > 0 ? '+' + c.fertilityDelta : c.fertilityDelta}</span>
+            </button>`).join('')}
         </div>
-        ${crop ? `<div class="mini-track" style="height:8px"><div class="mini-fill crop" style="width:${Math.round(tile.cropProgress)}%"></div></div>` : ''}
-        <div class="crop-picker">${cropButtons}</div>
       </div>
-
-      <div class="action-row">
-        <button class="btn-green btn-sm" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''}>施农家肥 (+18地力 / 剩${state.manure})</button>
-        <button class="btn-water btn-sm" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>挑水灌溉 (+24墒情)</button>
+      <div class="row-wrap">
+        <button class="btn-green btn-sm" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''}>施农家肥 (+18 / 剩${state.manure})</button>
+        <button class="btn-water btn-sm" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>挑水灌溉 (+24)</button>
       </div>`;
   } else if (tile.kind === 'livestock') {
-    bodyHtml = `
-      <div class="stat-grid">
-        <div class="stat-box"><div class="stat-box-head"><span>老黄牛健康</span><span class="stat-box-val tabular">${tile.oxHealth}%</span></div></div>
-        <div class="stat-box"><div class="stat-box-head"><span>沤肥进度</span><span class="stat-box-val tabular">${Math.round(tile.manureProgress)}%</span></div></div>
-      </div>`;
+    body = `<div class="stat-grid"><div class="stat-box"><div class="stat-top"><span>黄牛健康</span><span class="stat-v tabular">${tile.oxHealth}%</span></div></div><div class="stat-box"><div class="stat-top"><span>沤肥进度</span><span class="stat-v tabular">${Math.round(tile.manureProgress)}%</span></div></div></div>`;
   } else if (tile.kind === 'self_plot') {
-    bodyHtml = `
-      <div class="stat-box">
-        <div class="stat-box-head"><span>自留地收成进度</span><span class="stat-box-val tabular">${Math.round(tile.harvestProgress)}%</span></div>
-        <div class="mini-track"><div class="mini-fill crop" style="width:${Math.round(tile.harvestProgress)}%"></div></div>
-      </div>`;
+    body = `<div class="stat-box"><div class="stat-top"><span>自留地收成</span><span class="stat-v tabular">${Math.round(tile.harvestProgress)}%</span></div><div class="mini-track"><div class="mini-fill crop" style="width:${Math.round(tile.harvestProgress)}%"></div></div></div>`;
   } else if (tile.kind === 'research') {
-    bodyHtml = `
-      <div class="stat-box">育种棚已就绪！点击底栏「<strong>土法农技</strong>」标签，消耗口粮与工分研发矮秆小麦与三系杂交水稻。</div>`;
+    body = `<div class="stat-box">育苗棚已就绪！点击底部「<strong>土法农技</strong>」研发矮秆小麦与三系杂交水稻。</div>`;
   } else if (tile.kind === 'hq') {
-    bodyHtml = `
-      <div class="stat-box">
-        <strong>节气农谚（${term.name}）：</strong>${term.proverb}
-      </div>
-      <div class="action-row">
-        <button class="btn-sm" data-action="toggle-autopause">事件自动暂停：${state.autoPause ? '开' : '关'}</button>
-        <button class="btn-sm" data-action="reset">重新开局（1965）</button>
-      </div>`;
+    body = `<div class="stat-box"><strong>${term.name}农谚：</strong>${term.proverb}</div><div class="row-wrap"><button class="btn-sm" data-action="toggle-autopause">事件自动暂停：${state.autoPause ? '开' : '关'}</button><button class="btn-sm" data-action="reset">重新开局</button></div>`;
   }
 
-  // 劳力槽位分配模块（对所有可派工节点显示）
-  let laborHtml = '';
+  let labor = '';
   if (tile.fog !== 'shrouded' && tile.maxWorkers > 0) {
-    const canContest = !state.contest.active && state.contest.cooldownTerms === 0 && workers.length > 0;
-    const workerChips = workers.length > 0
-      ? workers.map((w) => `
-          <span class="worker-chip">
-            <span>${w.name}（体${Math.round(w.stamina)}）</span>
-            <button title="调回休整" data-action="unassign" data-villager="${w.id}">×</button>
-          </span>`).join('')
-      : `<span style="font-size:12px;color:var(--ink-muted)">暂未派驻社员</span>`;
-
-    laborHtml = `
-      <div class="diary-section" style="border-top:1px dashed var(--border-hairline);padding-top:10px;">
-        <div class="section-label">
-          <span>劳力派驻（工分池）</span>
-          <span class="tabular">${workers.length} / ${tile.maxWorkers} 人</span>
+    const canC = !state.contest.active && state.contest.cooldownTerms === 0 && workers.length > 0;
+    labor = `
+      <div style="border-top:1px dashed var(--glass-border);padding-top:9px;display:flex;flex-direction:column;gap:7px">
+        <div class="stat-top"><span>劳力派驻（工分池）</span><span class="stat-v tabular">${workers.length}/${tile.maxWorkers}人</span></div>
+        <div class="row-wrap">
+          ${workers.length ? workers.map((w) => `<span class="w-pill">${w.name}·体${Math.round(w.stamina)}<button data-action="unassign" data-villager="${w.id}">×</button></span>`).join('') : '<span style="font-size:11.5px;color:var(--ink-muted)">暂未派驻社员</span>'}
         </div>
-        <div class="assigned-list">${workerChips}</div>
-        <div class="action-row">
-          <button id="btn-quick-assign" class="btn-primary btn-sm" data-action="quick-assign" data-tile="${tile.id}" ${workers.length >= tile.maxWorkers ? 'disabled' : ''}>+ 速派闲置社员</button>
-          <button class="btn-sm" data-action="quick-unassign" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>- 调回最累一人</button>
-          <button class="btn-sm" data-action="contest" data-tile="${tile.id}" ${canContest ? '' : 'disabled'}>
-            ${state.contest.active && state.contest.targetTileId === tile.id ? '红旗竞赛进行中' : state.contest.cooldownTerms > 0 ? `竞赛冷却(${state.contest.cooldownTerms}节气)` : '插红旗 · 劳动竞赛'}
-          </button>
+        <div class="row-wrap">
+          <button id="btn-quick-assign" class="btn-primary btn-sm" data-action="quick-assign" data-tile="${tile.id}" ${workers.length >= tile.maxWorkers ? 'disabled' : ''}>+ 速派社员</button>
+          <button class="btn-sm" data-action="quick-unassign" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>- 调回一人</button>
+          <button class="btn-sm" data-action="contest" data-tile="${tile.id}" ${canC ? '' : 'disabled'}>${state.contest.active && state.contest.targetTileId === tile.id ? '竞赛中' : state.contest.cooldownTerms > 0 ? `冷却(${state.contest.cooldownTerms})` : '插红旗竞赛'}</button>
         </div>
       </div>`;
   }
 
   return `
-    <aside class="diary-panel" aria-label="地块农活日记与操作">
-      <div class="diary-header">
+    <aside class="inspector-card" aria-label="建筑与农活详情">
+      <div class="insp-head">
         <div>
-          <div class="diary-kicker">${kicker}</div>
-          <h2 class="diary-title">${tile.id} · ${tile.name}</h2>
+          <div class="insp-kicker">${kicker} · ${term.name}</div>
+          <h2 class="insp-title">${tile.id} · ${tile.name}</h2>
         </div>
-        <span class="diary-stamp">${term.name}</span>
+        <button class="insp-close" data-action="close-inspector" title="收起面板欣赏3D场景">×</button>
       </div>
-      <div class="diary-quote">“${tile.diaryNote}”</div>
-      ${bodyHtml}
-      ${laborHtml}
-    </aside>
-  `;
+      <div class="diary-note">“${tile.diaryNote}”</div>
+      ${body}
+      ${labor}
+    </aside>`;
 }
 
-function renderWorkbench() {
-  let content = '';
+function renderDrawer() {
+  if (!openDrawer) return '';
   const selectedTile = state.tiles.find((t) => t.id === state.selectedTileId);
+  let title = '';
+  let content = '';
 
-  if (activeTab === 'ledger') {
-    const cards = state.villagers.map((v) => {
-      const assigned = v.assignedTileId ? state.tiles.find((t) => t.id === v.assignedTileId) : null;
-      const canAssignSelected = selectedTile && selectedTile.fog !== 'shrouded' && selectedTile.maxWorkers > 0 && v.sickTerms <= 0 && v.assignedTileId !== selectedTile.id;
+  if (openDrawer === 'ledger') {
+    title = '生产大队账本 · 全队 10 名社员工分池';
+    content = `<div class="card-grid">${state.villagers.map((v) => {
+      const as = v.assignedTileId ? state.tiles.find((t) => t.id === v.assignedTileId) : null;
+      const canAs = selectedTile && selectedTile.fog !== 'shrouded' && selectedTile.maxWorkers > 0 && v.sickTerms <= 0 && v.assignedTileId !== selectedTile.id;
       return `
-        <div class="villager-card ${v.sickTerms > 0 ? 'sick' : ''}">
-          <div class="v-head">
-            <span class="v-name">${v.name}</span>
-            <span class="v-role">${v.role} · 效${Math.round(v.efficiency * 100)}%</span>
-          </div>
-          <div class="mini-bar-row">
-            <span>体力</span>
-            <div class="mini-track"><div class="mini-fill ${v.stamina < 30 ? 'project' : 'crop'}" style="width:${Math.round(v.stamina)}%"></div></div>
-            <span class="tabular">${Math.round(v.stamina)}</span>
-          </div>
-          <div class="v-meta">
-            <span>${v.sickTerms > 0 ? '生病休养中' : assigned ? `在岗：${assigned.id} ${assigned.name.replace(/（.*）/, '')}` : '村口闲置休整'}</span>
-            <span class="tabular">${Math.floor(v.workpoints)}分</span>
-          </div>
-          <div class="action-row">
-            ${canAssignSelected ? `<button class="btn-sm" data-action="assign" data-villager="${v.id}" data-tile="${selectedTile.id}">派往 ${selectedTile.id}</button>` : ''}
-            ${assigned ? `<button class="btn-sm" data-action="unassign" data-villager="${v.id}">调回休整</button>` : ''}
+        <div class="sub-card ${v.sickTerms > 0 ? 'sick' : ''}">
+          <div class="stat-top"><span class="stat-v">${v.name}</span><span>${v.role}</span></div>
+          <div class="mini-track"><div class="mini-fill ${v.stamina < 30 ? 'project' : 'crop'}" style="width:${Math.round(v.stamina)}%"></div></div>
+          <div class="stat-top"><span>${v.sickTerms > 0 ? '病休中' : as ? `在岗：${as.id} ${as.name.replace(/（.*）/, '')}` : '村口闲置'}</span><span class="tabular">${Math.floor(v.workpoints)}分</span></div>
+          <div class="row-wrap">
+            ${canAs ? `<button class="btn-sm" data-action="assign" data-villager="${v.id}" data-tile="${selectedTile.id}">派往 ${selectedTile.id}</button>` : ''}
+            ${as ? `<button class="btn-sm" data-action="unassign" data-villager="${v.id}">调回</button>` : ''}
           </div>
         </div>`;
-    }).join('');
-    content = `<div class="villager-grid">${cards}</div>`;
-  } else if (activeTab === 'contest') {
-    const eligibleTiles = state.tiles.filter((t) => t.fog !== 'shrouded' && t.maxWorkers > 0 && getTileWorkers(state, t.id).length > 0);
+    }).join('')}</div>`;
+  } else if (openDrawer === 'contest') {
+    title = '全队劳动竞赛 & 季度流动红旗（方案 C）';
+    const eligible = state.tiles.filter((t) => t.fog !== 'shrouded' && t.maxWorkers > 0 && getTileWorkers(state, t.id).length > 0);
     const canStart = !state.contest.active && state.contest.cooldownTerms === 0;
-    const targetButtons = eligibleTiles.length > 0
-      ? eligibleTiles.map((t) => `
-          <button class="btn-primary btn-sm" data-action="contest" data-tile="${t.id}" ${canStart ? '' : 'disabled'}>
-            向 ${t.id} ${t.name} 插红旗
-          </button>`).join('')
-      : `<span style="font-size:12px;color:var(--ink-muted)">请先向任意地块派驻社员，即可发起劳动竞赛。</span>`;
-
     content = `
-      <div class="contest-layout">
-        <div class="contest-box">
-          <div class="section-label"><span>主动动员：全队劳动竞赛（方案 C）</span><span>${state.contest.active ? `进行中（余 ${state.contest.remainingTerms} 节气）` : state.contest.cooldownTerms > 0 ? `冷却中（余 ${state.contest.cooldownTerms} 节气）` : '就绪可发动'}</span></div>
-          <div style="font-size:12.5px;color:var(--ink-secondary)">
-            开启后，目标地块获得 <strong>作业效率 +35%、工分 +20%</strong>（持续 2 个节气），但参与社员体力消耗 +40%、全队口粮消耗 +15%。适合在<strong>芒种双抢、修梯田或抢修古渠</strong>时冲刺使用！
+      <div class="stat-grid">
+        <div class="sub-card">
+          <div class="stat-top"><span class="stat-v">发起劳动竞赛</span><span>${state.contest.active ? `进行中(${state.contest.remainingTerms}节气)` : state.contest.cooldownTerms > 0 ? `冷却(${state.contest.cooldownTerms})` : '就绪'}</span></div>
+          <div style="font-size:12px;color:var(--ink-2)">目标建筑/农田 <strong>效率 +35%、工分 +20%</strong>（持续 2 节气），体力消耗 +40%、口粮消耗 +15%。</div>
+          <div class="row-wrap">
+            ${eligible.length ? eligible.map((t) => `<button class="btn-primary btn-sm" data-action="contest" data-tile="${t.id}" ${canStart ? '' : 'disabled'}>${t.id} ${t.name.replace(/（.*）/, '')} 插红旗</button>`).join('') : '<span style="color:var(--ink-muted)">请先派驻社员再发动竞赛</span>'}
           </div>
-          <div class="action-row">${targetButtons}</div>
         </div>
-        <div class="contest-box">
-          <div class="section-label"><span>赛季评比：流动红旗条件（秋分 / 大寒结算）</span><span>已获 ${state.redFlags} 面</span></div>
-          <div style="font-size:12.5px;color:var(--ink-secondary);line-height:1.7">
-            • 结算时集体存粮 ≥ 警戒线（${Math.floor(state.grain)} / ${state.grainWarningLine} 斤）<br/>
-            • 本季累计集体工分 ≥ 160 分（当前 ${Math.floor(state.seasonWorkpoints)} 分）<br/>
-            • 本季无社员因过度劳累病倒（${state.hadSickThisSeason ? '本季已有病倒记录' : '全员健康'}）<br/>
-            <strong>奖励</strong>：士气 +12、声望 +8、获赠农家肥 +2 份，队部升起流动红旗！
+        <div class="sub-card">
+          <div class="stat-top"><span class="stat-v">流动红旗评比（秋分/大寒）</span><span class="stat-v">已获 ${state.redFlags} 面</span></div>
+          <div style="font-size:12px;color:var(--ink-2);line-height:1.65">
+            • 结算存粮 ≥ ${state.grainWarningLine} 斤（当前 ${Math.floor(state.grain)}）<br/>
+            • 本季集体工分 ≥ 160 分（当前 ${Math.floor(state.seasonWorkpoints)}）<br/>
+            • 全员无病倒（${state.hadSickThisSeason ? '本季有病倒' : '全员健康'}）<br/>
+            奖励：士气 +12、声望 +8、农家肥 +2，大队部升起 3D 飘扬红旗！
           </div>
         </div>
       </div>`;
-  } else if (activeTab === 'tech') {
-    const cards = STAGE1_TECHS.map((tech) => {
+  } else if (openDrawer === 'tech') {
+    title = `土法农技与良种革命（${state.techs.length}/${STAGE1_TECHS.length}）`;
+    content = `<div class="card-grid">${STAGE1_TECHS.map((tech) => {
       const done = hasTech(state, tech.id);
-      const reqTile = tech.requiresTile ? state.tiles.find((t) => t.id === tech.requiresTile) : null;
-      const tileOk = !reqTile || reqTile.fog === 'unlocked';
-      const techOk = !tech.requiresTech || hasTech(state, tech.requiresTech);
-      const canBuy = !done && tileOk && techOk && state.grain >= tech.costGrain && state.workpoints >= tech.costWorkpoints;
-      const lockMsg = !tileOk
-        ? `需先修缮 ${reqTile.id} ${reqTile.name}`
-        : !techOk
-        ? '需先完成前置良种/农具'
-        : '';
-
+      const rt = tech.requiresTile ? state.tiles.find((t) => t.id === tech.requiresTile) : null;
+      const tok = !rt || rt.fog === 'unlocked';
+      const tk = !tech.requiresTech || hasTech(state, tech.requiresTech);
+      const buy = !done && tok && tk && state.grain >= tech.costGrain && state.workpoints >= tech.costWorkpoints;
+      const lm = !tok ? `需解锁 ${rt.id}` : !tk ? '需前置良种' : '';
       return `
-        <div class="tech-card ${done ? 'done' : ''}">
-          <div>
-            <div class="tech-era">${tech.branch} · ${tech.eraHint}</div>
-            <div class="tech-name">${tech.name}</div>
-            <div class="tech-desc">${tech.effectText}</div>
-          </div>
-          <div class="tech-foot">
-            <span class="tabular">${done ? '已掌握推广' : `耗粮 ${tech.costGrain}斤 · 工分 ${tech.costWorkpoints}`}</span>
-            ${done
-              ? `<span style="color:var(--crop-green);font-weight:700">✓ 已生效</span>`
-              : `<button class="btn-primary btn-sm" data-action="tech" data-tech="${tech.id}" ${canBuy ? '' : 'disabled'}>${lockMsg || '立项攻关'}</button>`}
+        <div class="sub-card ${done ? 'done' : ''}">
+          <div style="font-size:10.5px;color:var(--gold);font-weight:700">${tech.branch} · ${tech.eraHint}</div>
+          <div style="font-family:var(--font-serif);font-weight:700;font-size:13.5px">${tech.name}</div>
+          <div style="font-size:11.5px;color:var(--ink-2)">${tech.effectText}</div>
+          <div class="stat-top" style="margin-top:auto;padding-top:4px">
+            <span class="tabular">${done ? '已生效' : `粮${tech.costGrain} · 分${tech.costWorkpoints}`}</span>
+            ${done ? '<span style="color:var(--green);font-weight:700">✓</span>' : `<button class="btn-primary btn-sm" data-action="tech" data-tech="${tech.id}" ${buy ? '' : 'disabled'}>${lm || '研发'}</button>`}
           </div>
         </div>`;
-    }).join('');
-    content = `<div class="tech-grid">${cards}</div>`;
-  } else {
-    const milestones = getMilestones(state);
-    const mHtml = milestones.map((m) => `
-      <div class="milestone-card ${m.done ? 'done' : ''}">
-        <div style="font-weight:700;font-size:13px">${m.done ? '✓ ' : '○ '}${m.title}</div>
-        <div style="font-size:12px;color:var(--ink-secondary);margin-top:3px">${m.detail}</div>
-      </div>`).join('');
-
-    const logs = state.chronicle.map((c) => `
-      <div class="chronicle-item">
-        <div class="chronicle-stamp">${c.stamp} · ${c.title}</div>
-        <div>${c.text}</div>
-      </div>`).join('');
-
+    }).join('')}</div>`;
+  } else if (openDrawer === 'chronicle') {
+    title = '青禾村志 · 第一阶段跃迁里程碑（1978–1979 联产承包）';
+    const ms = getMilestones(state);
     content = `
-      <div class="section-label" style="margin-bottom:6px"><span>跃迁至第二阶段（1979 联产承包动员）四项里程碑</span></div>
-      <div class="milestone-grid">${mHtml}</div>
-      <div class="section-label" style="margin-bottom:6px"><span>青禾村志 · 生产队大事记</span></div>
-      <div class="chronicle-list">${logs}</div>`;
+      <div class="card-grid" style="margin-bottom:10px">
+        ${ms.map((m) => `<div class="sub-card ${m.done ? 'done' : ''}"><div class="stat-v">${m.done ? '✓ ' : '○ '}${m.title}</div><div style="font-size:11.5px;color:var(--ink-2)">${m.detail}</div></div>`).join('')}
+      </div>
+      <div>
+        ${state.chronicle.slice(0, 12).map((c) => `<div class="chronicle-item"><strong style="color:var(--red)">${c.stamp} · ${c.title}</strong><div>${c.text}</div></div>`).join('')}
+      </div>`;
   }
 
   return `
-    <section class="workbench" aria-label="时代核心工作台">
-      <nav class="workbench-tabs" role="tablist">
-        <button id="tab-ledger" class="tab-btn ${activeTab === 'ledger' ? 'active' : ''}" data-action="tab" data-tab="ledger">生产大队账本（10人）</button>
-        <button id="tab-contest" class="tab-btn ${activeTab === 'contest' ? 'active' : ''}" data-action="tab" data-tab="contest">劳动竞赛 & 流动红旗</button>
-        <button id="tab-tech" class="tab-btn ${activeTab === 'tech' ? 'active' : ''}" data-action="tab" data-tab="tech">土法农技（${state.techs.length}/${STAGE1_TECHS.length}）</button>
-        <button id="tab-chronicle" class="tab-btn ${activeTab === 'chronicle' ? 'active' : ''}" data-action="tab" data-tab="chronicle">青禾村志 & 跃迁里程碑</button>
-      </nav>
-      <div class="workbench-body">${content}</div>
-    </section>
-  `;
+    <section class="hud-drawer" aria-label="${title}">
+      <div class="drawer-head">
+        <span class="drawer-title">${title}</span>
+        <button class="insp-close" data-action="close-drawer">×</button>
+      </div>
+      ${content}
+    </section>`;
 }
 
 function renderModal() {
   if (!state.activeModal) return '';
-  const { kind, payload } = state.activeModal;
-
+  const { kind, payload: p } = state.activeModal;
   if (kind === 'event') {
-    const ev = STAGE1_EVENTS[payload.eventId];
-    const choices = ev.choices.map((c) => `
-      <button class="choice-btn" data-action="resolve" data-choice="${c.id}">
-        <span class="choice-label">${c.label}</span>
-        <span class="choice-hint">${c.hint}</span>
-      </button>`).join('');
+    const ev = STAGE1_EVENTS[p.eventId];
     return `
-      <div class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-backdrop">
         <div class="modal-sheet">
           <span class="modal-type">${ev.type}</span>
           <h2 class="modal-title">${ev.title}</h2>
-          <div class="modal-speaker">汇报人：${ev.speaker}</div>
+          <div style="font-size:12px;color:var(--ink-muted)">汇报人：${ev.speaker}</div>
           <div class="modal-body">${ev.desc}</div>
-          <div class="choice-list">${choices}</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${ev.choices.map((c) => `<button class="choice-btn" data-action="resolve" data-choice="${c.id}"><strong style="font-size:13px">${c.label}</strong><span style="font-size:11.5px;color:var(--ink-2)">${c.hint}</span></button>`).join('')}
+          </div>
         </div>
       </div>`;
   }
-
   if (kind === 'settlement') {
     return `
-      <div class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-backdrop">
         <div class="modal-sheet">
-          <span class="modal-type">${payload.year}年 · ${payload.termName}工分结算</span>
-          <h2 class="modal-title">${payload.wonRedFlag ? '喜获「流动红旗」· 按工分粮！' : '生产大队季度工分盘点'}</h2>
-          <div class="settlement-stats">
-            <div class="stat-box"><div class="stat-box-head"><span>本季总收获</span><span class="stat-box-val tabular">${payload.seasonHarvested} 斤</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>当前粮仓存粮</span><span class="stat-box-val tabular">${payload.currentGrain} 斤</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>本季集体工分</span><span class="stat-box-val tabular">${payload.seasonWorkpoints} 分</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>每10工分折余粮</span><span class="stat-box-val tabular">${payload.workpointValue} 斤</span></div></div>
+          <span class="modal-type">${p.year}年 · ${p.termName}工分结算</span>
+          <h2 class="modal-title">${p.wonRedFlag ? '喜获「流动红旗」· 按工分粮！' : '生产大队季度工分盘点'}</h2>
+          <div class="stat-grid">
+            <div class="stat-box"><div class="stat-top"><span>本季收获</span><span class="stat-v tabular">${p.seasonHarvested} 斤</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>当前存粮</span><span class="stat-v tabular">${p.currentGrain} 斤</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>本季工分</span><span class="stat-v tabular">${p.seasonWorkpoints} 分</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>每10分折粮</span><span class="stat-v tabular">${p.workpointValue} 斤</span></div></div>
           </div>
-          <div class="modal-body">
-            ${payload.wonRedFlag
-              ? '全队口粮稳固、出勤整齐且无一人病倒，公社授予「流动红旗」一面！全队士气 +12、声望 +8，并获赠 2 份优质农家肥。'
-              : '账本已核清，优先保障了社员基础口粮底线。下个周期保持存粮高于警戒线、多积工分并注意社员体力休整，力争流动红旗！'}
-          </div>
+          <div class="modal-body">${p.wonRedFlag ? '全队口粮稳固且全员健康，公社授予「流动红旗」一面！队部已升起 3D 飘扬红旗，士气 +12、声望 +8、农家肥 +2。' : '账本已核清，优先保障了基础口粮底线。下季稳住口粮与社员体力，力争流动红旗！'}</div>
           <button class="btn-primary" data-action="resolve" data-choice="ok">合上账本，继续生产</button>
         </div>
       </div>`;
   }
-
   if (kind === 'rescue') {
     return `
-      <div class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-backdrop">
         <div class="modal-sheet">
-          <span class="modal-type">软失败兜底机制</span>
+          <span class="modal-type">软失败兜底</span>
           <h2 class="modal-title">上级紧急调拨「返销粮」</h2>
-          <div class="modal-body">
-            粮仓告罄，社员濒临断粮！公社紧急调拨 <strong>+${payload.grainAdded} 斤救命返销粮</strong> 渡过难关。<br/><br/>
-            代价：集体声望 -${payload.reputationLost}，连续安全丰收记录归零，且接下来一年口粮指标上浮 15%。抓紧派人照看自留地、抢收小麦并疏通古渠，一定能翻盘！
-          </div>
+          <div class="modal-body">粮仓告罄！公社紧急调拨 <strong>+${p.grainAdded} 斤返销粮</strong> 渡过难关。声望 -${p.reputationLost}，次年口粮指标上浮 15%。抓紧照看自留地、抢收小麦并疏通古渠翻盘！</div>
           <button class="btn-primary" data-action="resolve" data-choice="ok">领粮救荒，重整旗鼓</button>
         </div>
       </div>`;
   }
-
   if (kind === 'victory') {
     return `
-      <div class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-backdrop">
         <div class="modal-sheet">
-          <span class="modal-type">阶段跃迁 · 1978–1979 时代转折</span>
+          <span class="modal-type">阶段跃迁 · 1978–1979</span>
           <h2 class="modal-title">按下红手印 · 迈向联产承包新时代！</h2>
-          <div class="settlement-stats">
-            <div class="stat-box"><div class="stat-box-head"><span>历时年份</span><span class="stat-box-val tabular">${payload.yearsSpent} 年</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>集体存粮</span><span class="stat-box-val tabular">${payload.grain} 斤</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>流动红旗</span><span class="stat-box-val tabular">${payload.redFlags} 面</span></div></div>
-            <div class="stat-box"><div class="stat-box-head"><span>杂交稻丰收</span><span class="stat-box-val tabular">${payload.hybridRiceHarvested} 季</span></div></div>
+          <div class="stat-grid">
+            <div class="stat-box"><div class="stat-top"><span>历时年份</span><span class="stat-v tabular">${p.yearsSpent} 年</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>集体存粮</span><span class="stat-v tabular">${p.grain} 斤</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>流动红旗</span><span class="stat-v tabular">${p.redFlags} 面</span></div></div>
+            <div class="stat-box"><div class="stat-top"><span>杂交稻丰收</span><span class="stat-v tabular">${p.hybridRiceHarvested} 季</span></div></div>
           </div>
-          <div class="modal-body">
-            老队长陈大柱合上泛黄的《生产大队账本》，看着新修通的古渠、梯田与金浪滚滚的杂交水稻，欣慰地把担子交给了儿子陈建国。<br/><br/>
-            第一阶段 MVP 全部里程碑已达成！第二阶段（1980s 单干农户 · 统购公粮、自由市择时交易与冬暖大棚）即将开启。
-          </div>
-          <div class="action-row">
-            <button class="btn-primary" data-action="resolve" data-choice="ok">继续留在第一阶段自由经营</button>
-            <button data-action="reset">重新开局（1965 惊蛰）</button>
+          <div class="modal-body">老队长陈大柱合上泛黄账本，将青禾村交给了儿子陈建国。第一阶段全部里程碑圆满达成！</div>
+          <div class="row-wrap">
+            <button class="btn-primary" data-action="resolve" data-choice="ok">继续留在 3D 青禾村经营</button>
+            <button data-action="reset">重新开局（1965）</button>
           </div>
         </div>
       </div>`;
   }
-
   return '';
 }
 
-function render() {
-  const root = document.getElementById('app');
-  if (!root) return;
-  root.innerHTML = `
-    ${renderTopBar()}
-    ${renderGuideRibbon()}
-    <main class="main-stage">
-      ${renderMapPanel()}
-      ${renderDiaryPanel()}
-    </main>
-    ${renderWorkbench()}
+function renderHud(force = false) {
+  const term = getSolarTerm(state.termIndex);
+  const key = `${state.year}|${state.termIndex}|${state.dayInTerm}|${state.speed}|${Math.floor(state.grain)}|${Math.floor(state.workpoints)}|${state.manure}|${state.selectedTileId}|${inspectorOpen}|${openDrawer}|${Boolean(state.activeModal)}|${state.lastToast}`;
+  if (!force && key === lastHudRenderKey) return;
+  lastHudRenderKey = key;
+
+  const tp = Math.round(((state.dayInTerm - 1) / DAYS_PER_TERM) * 100);
+  const gd = state.grain < state.grainWarningLine;
+  const msDone = getMilestones(state).filter((m) => m.done).length;
+  const idleCount = getIdleVillagers(state).length;
+  const wc = state.droughtActive ? 'drought' : state.weather === '喜雨' ? 'rain' : '';
+  const guide = getGuideStep(state);
+
+  document.getElementById('hud-root').innerHTML = `
+    <header class="hud-top">
+      <div class="hud-pill">
+        <div class="seal-mini">禾</div>
+        <div>
+          <h1 class="hud-title">青禾村 3D · 生产队长</h1>
+          <div class="hud-sub">1965–1978 · 红星三小队</div>
+        </div>
+        <div class="term-box">
+          <div class="term-line tabular"><span>${state.year}年 · ${term.name}</span><span class="w-chip ${wc}">${state.weather}</span></div>
+          <div class="thin-bar"><div class="thin-fill" style="width:${tp}%"></div></div>
+        </div>
+        <div class="speed-row">
+          <button id="btn-speed-0" class="speed-btn ${state.speed === 0 ? 'active' : ''}" data-action="speed" data-val="0">暂停</button>
+          <button id="btn-speed-1" class="speed-btn ${state.speed === 1 ? 'active' : ''}" data-action="speed" data-val="1">1x</button>
+          <button id="btn-speed-2" class="speed-btn ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2">2x</button>
+        </div>
+      </div>
+
+      <div class="hud-pill res-group">
+        <div class="res-item ${gd ? 'danger' : ''}" title="警戒线 ${state.grainWarningLine} 斤">
+          <span class="res-k">集体口粮 (底线${state.grainWarningLine})</span>
+          <span class="res-val tabular">${Math.floor(state.grain)} 斤</span>
+        </div>
+        <div class="res-item">
+          <span class="res-k">工分 (闲置${idleCount}人)</span>
+          <span class="res-val tabular">${Math.floor(state.workpoints)} 分</span>
+        </div>
+        <div class="res-item">
+          <span class="res-k">农家肥 · 士气${Math.round(state.morale)}</span>
+          <span class="res-val tabular">${state.manure} 份</span>
+        </div>
+        <div class="res-item">
+          <span class="res-k">流动红旗 · 跃迁</span>
+          <span class="res-val tabular">${state.redFlags}面 · ${msDone}/4</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="hud-left-stack">
+      <div class="guide-chip">
+        <div class="guide-head">
+          <span class="guide-tag">${guide.title}</span>
+          <button class="btn-sm" data-action="focus-tile" data-tile="${guide.focusTileId}">镜头定位</button>
+        </div>
+        <div class="guide-msg">${guide.text}</div>
+      </div>
+      <div class="cam-chip">
+        <button class="btn-sm" data-action="cam-rot-l" title="左转镜头">⟲</button>
+        <button class="btn-sm" data-action="cam-rot-r" title="右转镜头">⟳</button>
+        <button class="btn-sm" data-action="cam-zoom-in" title="拉近">＋</button>
+        <button class="btn-sm" data-action="cam-zoom-out" title="拉远">－</button>
+        <button class="btn-sm" data-action="cam-reset" title="重置俯瞰视角">全景</button>
+        <span>左键旋转 · 滚轮缩放</span>
+      </div>
+      ${state.lastToast ? `<div class="toast-float">${state.lastToast}</div>` : ''}
+    </div>
+
+    ${renderInspector()}
+    ${renderDrawer()}
+
+    <nav class="hud-dock" aria-label="核心工作台">
+      <button id="tab-ledger" class="dock-btn ${openDrawer === 'ledger' ? 'active' : ''}" data-action="drawer" data-drawer="ledger">账本派工 (10)</button>
+      <button id="tab-contest" class="dock-btn ${openDrawer === 'contest' ? 'active' : ''}" data-action="drawer" data-drawer="contest">劳动竞赛</button>
+      <button id="tab-tech" class="dock-btn ${openDrawer === 'tech' ? 'active' : ''}" data-action="drawer" data-drawer="tech">土法农技 (${state.techs.length}/6)</button>
+      <button id="tab-chronicle" class="dock-btn ${openDrawer === 'chronicle' ? 'active' : ''}" data-action="drawer" data-drawer="chronicle">村志跃迁 (${msDone}/4)</button>
+    </nav>
+
     ${renderModal()}
   `;
 }
 
-function handleAction(el) {
-  const action = el.dataset.action;
-  if (!action) return;
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el || el.disabled) return;
+  const a = el.dataset.action;
 
-  switch (action) {
+  switch (a) {
     case 'speed':
-      setSpeed(Number(el.dataset.val));
-      return;
+      state.speed = Number(el.dataset.val);
+      break;
     case 'select-tile':
       state.selectedTileId = el.dataset.tile;
+      inspectorOpen = true;
+      openDrawer = null;
+      markSceneDirty();
       break;
-    case 'tab':
-      activeTab = el.dataset.tab;
+    case 'focus-tile':
+      state.selectedTileId = el.dataset.tile;
+      inspectorOpen = true;
+      openDrawer = null;
+      focusCameraOnTile(el.dataset.tile);
+      markSceneDirty();
       break;
+    case 'close-inspector':
+      inspectorOpen = false;
+      markSceneDirty();
+      break;
+    case 'drawer':
+      openDrawer = openDrawer === el.dataset.drawer ? null : el.dataset.drawer;
+      if (openDrawer) {
+        inspectorOpen = false;
+        markSceneDirty();
+      }
+      break;
+    case 'close-drawer':
+      openDrawer = null;
+      break;
+    case 'cam-rot-l':
+      if (scene3d) scene3d.camera.targetYaw -= 0.45;
+      return;
+    case 'cam-rot-r':
+      if (scene3d) scene3d.camera.targetYaw += 0.45;
+      return;
+    case 'cam-zoom-in':
+      if (scene3d) scene3d.camera.targetDist = Math.max(13, scene3d.camera.targetDist - 3.5);
+      return;
+    case 'cam-zoom-out':
+      if (scene3d) scene3d.camera.targetDist = Math.min(36, scene3d.camera.targetDist + 3.5);
+      return;
+    case 'cam-reset':
+      resetCamera();
+      return;
     case 'quick-assign':
       quickAssignToTile(state, el.dataset.tile);
       break;
@@ -583,54 +662,72 @@ function handleAction(el) {
       break;
     case 'plant':
       plantCrop(state, el.dataset.tile, el.dataset.crop);
+      markSceneDirty();
       break;
     case 'manure':
       applyManure(state, el.dataset.tile);
+      markSceneDirty();
       break;
     case 'water':
       emergencyWater(state, el.dataset.tile);
+      markSceneDirty();
       break;
     case 'contest':
       startLaborContest(state, el.dataset.tile);
+      markSceneDirty();
       break;
     case 'tech':
       researchTech(state, el.dataset.tech);
+      markSceneDirty();
       break;
     case 'resolve':
       resolveEventChoice(state, el.dataset.choice);
+      markSceneDirty();
       break;
     case 'toggle-autopause':
       state.autoPause = !state.autoPause;
       break;
     case 'reset':
-      resetGame();
-      return;
+      state = createInitialState();
+      openDrawer = null;
+      inspectorOpen = true;
+      resetCamera();
+      markSceneDirty();
+      break;
     default:
       return;
   }
 
   saveState();
-  render();
-}
-
-document.addEventListener('click', (e) => {
-  const target = e.target.closest('[data-action]');
-  if (target && !target.disabled) {
-    handleAction(target);
-  }
+  renderHud(true);
 });
 
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   if (e.code === 'Space') {
     e.preventDefault();
-    setSpeed(state.speed === 0 ? 1 : 0);
+    state.speed = state.speed === 0 ? 1 : 0;
+    renderHud(true);
   } else if (e.key === '1') {
-    setSpeed(1);
+    state.speed = 1;
+    renderHud(true);
   } else if (e.key === '2') {
-    setSpeed(2);
+    state.speed = 2;
+    renderHud(true);
   }
 });
 
-render();
-startLoop();
+init3D();
+renderHud(true);
+
+setInterval(() => {
+  if (state.speed === 0 || state.activeModal) return;
+  const steps = state.speed === 2 ? 2 : 1;
+  for (let i = 0; i < steps; i++) {
+    if (state.activeModal) break;
+    tickDay(state);
+  }
+  markSceneDirty();
+  if (state.dayInTerm === 1) saveState();
+  renderHud(false);
+}, 600);
