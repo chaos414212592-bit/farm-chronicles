@@ -21,7 +21,7 @@ import {
   researchTech,
   resolveEventChoice
 } from '../engine/simulation.js';
-import { renderTileSvg } from './mapSvg.js';
+import { renderVillageMapSvg } from './villageMap.js';
 
 const SAVE_KEY = 'farm_chronicles_stage1_v1';
 
@@ -161,93 +161,29 @@ function renderMapPanel() {
     ? state.tiles.find((t) => t.id === state.contest.targetTileId)
     : null;
 
-  const cards = state.tiles.map((tile) => {
-    const selected = state.selectedTileId === tile.id;
-    const workers = getTileWorkers(state, tile.id);
-    const isContestTarget = state.contest.active && state.contest.targetTileId === tile.id;
-
-    let statusText = '';
-    let statusClass = '';
-    let barsHtml = '';
-
-    if (tile.fog === 'shrouded') {
-      statusText = tile.requiresTile ? `需先通 ${tile.requiresTile}` : tile.requiresEvent ? '待修梯田事件' : `需熟田≥${tile.requiresUnlockedFields}`;
-    } else if (tile.fog === 'preview') {
-      const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
-      statusText = `工程 ${pct}%`;
-      barsHtml = `
-        <div class="tile-mini-bars">
-          <div class="mini-bar-row"><span>进度</span><div class="mini-track"><div class="mini-fill project" style="width:${pct}%"></div></div></div>
-        </div>`;
-    } else if (tile.kind === 'field') {
-      const crop = tile.cropId ? CROPS[tile.cropId] : null;
-      statusText = crop ? `${crop.shortName} ${Math.round(tile.cropProgress)}%` : '休耕待播';
-      if (tile.moisture < 32) {
-        statusText = '急缺水！';
-        statusClass = 'warn';
-      } else if (tile.fertility < 45) {
-        statusClass = 'warn';
-      } else if (crop) {
-        statusClass = 'good';
-      }
-      barsHtml = `
-        <div class="tile-mini-bars">
-          <div class="mini-bar-row"><span>地力</span><div class="mini-track"><div class="mini-fill fert" style="width:${Math.round(tile.fertility)}%"></div></div><span class="tabular">${Math.round(tile.fertility)}</span></div>
-          <div class="mini-bar-row"><span>墒情</span><div class="mini-track"><div class="mini-fill water" style="width:${Math.round(tile.moisture)}%"></div></div><span class="tabular">${Math.round(tile.moisture)}</span></div>
-        </div>`;
-    } else if (tile.kind === 'livestock') {
-      statusText = `积肥 ${Math.round(tile.manureProgress)}%`;
-      statusClass = 'good';
-    } else if (tile.kind === 'self_plot') {
-      statusText = state.selfPlotPausedTerms > 0 ? '抗旱暂停' : `收菜 ${Math.round(tile.harvestProgress)}%`;
-    } else if (tile.kind === 'canal') {
-      statusText = '灌溉生效中';
-      statusClass = 'good';
-    } else if (tile.kind === 'research') {
-      statusText = '可研良种';
-      statusClass = 'good';
-    } else if (tile.kind === 'outpost') {
-      statusText = '连通公社';
-      statusClass = 'good';
-    } else if (tile.kind === 'granary') {
-      statusText = `容量 ${state.grainCap}`;
-    } else {
-      statusText = `声望 ${state.reputation}`;
-    }
-
-    return `
-      <div class="tile-card fog-${tile.fog} ${selected ? 'selected' : ''} ${isContestTarget ? 'contest-active' : ''}"
-           id="tile-${tile.id}" data-action="select-tile" data-tile="${tile.id}" role="button" tabindex="0">
-        <div class="tile-svg-wrap">
-          ${renderTileSvg(tile, state)}
-          <span class="tile-code-tag">${tile.id}</span>
-          ${tile.maxWorkers > 0 && tile.fog !== 'shrouded'
-            ? `<span class="tile-worker-tag tabular">${workers.length}/${tile.maxWorkers}人</span>`
-            : ''}
-          ${isContestTarget ? `<span class="tile-flag-tag">竞赛中</span>` : ''}
-        </div>
-        <div class="tile-head">
-          <span class="tile-name">${tile.name}</span>
-          <span class="tile-status-chip ${statusClass} tabular">${statusText}</span>
-        </div>
-        ${barsHtml}
-      </div>
-    `;
+  const quickUnits = state.tiles.map((t) => {
+    const selected = state.selectedTileId === t.id;
+    const shortName = t.name.replace(/（.*）/, '');
+    return `<button class="unit-jump-btn ${selected ? 'active' : ''} fog-${t.fog}" data-action="select-tile" data-tile="${t.id}">${t.id} ${shortName}</button>`;
   }).join('');
 
   return `
     <section class="map-panel" aria-label="青禾村活态沙盘大地图">
       <div class="map-header">
         <div class="map-title">
-          <span>红星三小队 · 活态地形沙盘（12节点）</span>
+          <span>红星三小队 · 村落实景大地图（点击任意建筑 / 农田 / 迷雾操作）</span>
           ${contestTile ? `<span class="contest-banner">红旗竞赛：${contestTile.name}（余 ${state.contest.remainingTerms} 节气）</span>` : ''}
         </div>
         <div class="map-legend">
-          <span>蓝边水带=已灌溉</span>
-          <span>虚线=待开荒/未勘探</span>
+          <span>草帽小人=在岗社员</span>
+          <span>蓝渠=已灌溉</span>
+          <span>虚线云雾=待开荒/未探</span>
         </div>
       </div>
-      <div class="map-grid">${cards}</div>
+      <div class="village-map-wrap">
+        ${renderVillageMapSvg(state)}
+      </div>
+      <div class="unit-jump-bar" aria-label="快速定位建筑与农田">${quickUnits}</div>
     </section>
   `;
 }

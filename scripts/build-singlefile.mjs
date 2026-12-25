@@ -14,7 +14,7 @@ const moduleOrder = [
   'src/data/events.js',
   'src/data/initialState.js',
   'src/engine/simulation.js',
-  'src/ui/mapSvg.js',
+  'src/ui/villageMap.js',
   'src/ui/app.js'
 ];
 
