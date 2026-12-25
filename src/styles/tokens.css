@@ -1,0 +1,469 @@
+/* 青禾村编年史 3D · 宣纸国风微缩沙盘设计令牌、四季色板、基础排版与共用动效 */
+
+:root {
+  /* ===== 宣纸与材质表层（Parchment Surfaces）===== */
+  --paper-base: #fbf6ec;
+  --paper-card: #f6efe0;
+  --paper-recess: #efe4ce;
+  --paper-glass: rgba(251, 246, 236, 0.88);
+  --paper-glass-strong: rgba(252, 248, 240, 0.96);
+  --paper-fiber-uri: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.42 0 0 0 0 0.32 0 0 0 0 0.20 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* ===== 分层边框与内高光倒角（Layered Borders & Inner Light Bevels）===== */
+  --border-hairline: rgba(128, 106, 74, 0.24);
+  --border-warm: rgba(138, 114, 79, 0.42);
+  --border-strong: rgba(112, 88, 56, 0.62);
+  --border-dashed: rgba(138, 114, 79, 0.38);
+
+  --bevel-top: inset 0 1px 0 rgba(255, 253, 247, 0.85);
+  --bevel-bottom: inset 0 -1px 0 rgba(92, 68, 38, 0.14);
+  --bevel-recess: inset 0 1px 2px rgba(68, 48, 24, 0.10);
+  --bevel-btn: inset 0 1px 0 rgba(255, 253, 247, 0.72), inset 0 -1.5px 0 rgba(78, 58, 32, 0.16);
+
+  /* ===== WCAG AA 墨色阶梯（Verified Ink Ramp）===== */
+  --ink-1: #231b12;
+  --ink-2: #4f4030;
+  --ink-3: #6e5c48;
+  --ink-inverse: #fffaf2;
+
+  /* ===== 国风语义主色（Brand & Semantic Accents）===== */
+  --seal-red: #b53126;
+  --seal-red-deep: #8e2118;
+  --seal-red-soft: rgba(181, 49, 38, 0.11);
+
+  --jade-green: #2f6a37;
+  --jade-green-deep: #225129;
+  --jade-green-soft: rgba(47, 106, 55, 0.12);
+
+  --canal-blue: #1f617a;
+  --canal-blue-deep: #174b5f;
+  --canal-blue-soft: rgba(31, 97, 122, 0.12);
+
+  --harvest-gold: #c88c22;
+  --harvest-gold-ink: #8a5708;
+  --harvest-gold-soft: rgba(200, 140, 34, 0.15);
+
+  --warn-terracotta: #b84316;
+  --warn-soft: rgba(184, 67, 22, 0.13);
+
+  --soil-umber: #8a5830;
+
+  /* ===== 默认四季色板回退（春季新柳嫩绿）===== */
+  --season-accent: #4c8c4a;
+  --season-ink: #357342;
+  --season-tint: rgba(76, 140, 74, 0.12);
+  --season-border: rgba(76, 140, 74, 0.36);
+
+  /* ===== 层级投影（Elevation Shadows）===== */
+  --shadow-tag: 0 2px 8px rgba(35, 24, 12, 0.15), var(--bevel-top);
+  --shadow-bar: 0 4px 14px rgba(35, 24, 12, 0.13), var(--bevel-top);
+  --shadow-sheet: 0 12px 32px rgba(30, 20, 10, 0.20), var(--bevel-top);
+  --shadow-modal: 0 24px 56px rgba(24, 16, 10, 0.36), var(--bevel-top);
+
+  /* ===== 圆角体系（Radii）===== */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 11px;
+  --r-lg: 14px;
+  --r-xl: 18px;
+  --r-pill: 999px;
+
+  /* ===== 动效曲线与时长（Motion）===== */
+  --ease-tactile: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur-med: 220ms;
+
+  /* ===== 字体栈（Strict Serif / Sans Division）===== */
+  --font-serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+
+  /* ===== 移动端刘海与底栏安全区 ===== */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* ===== 旧版令牌无缝兼容别名（Legacy Compat Aliases）===== */
+  --glass-bg: var(--paper-glass);
+  --glass-strong: var(--paper-glass-strong);
+  --glass-border: var(--border-warm);
+  --ink: var(--ink-1);
+  --ink-muted: var(--ink-3);
+  --red: var(--seal-red);
+  --red-soft: var(--seal-red-soft);
+  --green: var(--jade-green);
+  --green-soft: var(--jade-green-soft);
+  --blue: var(--canal-blue);
+  --blue-soft: var(--canal-blue-soft);
+  --gold: var(--harvest-gold);
+  --warn: var(--warn-terracotta);
+  --shadow-sm: var(--shadow-bar);
+  --shadow-float: var(--shadow-sheet);
+}
+
+/* ===== 四季级联色板（绑定于 #hud-root[data-season="..."]）===== */
+[data-season="spring"] {
+  --season-accent: #4c8c4a;
+  --season-ink: #357342;
+  --season-tint: rgba(76, 140, 74, 0.12);
+  --season-border: rgba(76, 140, 74, 0.36);
+}
+
+[data-season="summer"] {
+  --season-accent: #277a72;
+  --season-ink: #1f6a64;
+  --season-tint: rgba(39, 122, 114, 0.12);
+  --season-border: rgba(39, 122, 114, 0.36);
+}
+
+[data-season="autumn"] {
+  --season-accent: #c8851d;
+  --season-ink: #9e5c10;
+  --season-tint: rgba(200, 133, 29, 0.14);
+  --season-border: rgba(200, 133, 29, 0.40);
+}
+
+[data-season="winter"] {
+  --season-accent: #4c728f;
+  --season-ink: #385d7a;
+  --season-tint: rgba(76, 114, 143, 0.13);
+  --season-border: rgba(76, 114, 143, 0.38);
+}
+
+/* ===== 基础复位与全屏 3D 视口 ===== */
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #dce8ee;
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#app,
+.stage-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+#canvas3d,
+.canvas3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+#canvas3d:active,
+.canvas3d:active {
+  cursor: grabbing;
+}
+
+.hud-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.hud-mount {
+  pointer-events: none;
+}
+
+/* ===== 内联 SVG 图标基线对齐 ===== */
+.ui-ico {
+  display: inline-block;
+  vertical-align: -0.15em;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+/* ===== 等宽数字排版 ===== */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== 全局触感按钮体系（宣纸卡片按压物理 + 清晰三层级）===== */
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid var(--border-warm);
+  border-bottom-width: 2px;
+  background: var(--paper-base);
+  color: var(--ink-1);
+  border-radius: var(--r-sm);
+  padding: 6px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  box-shadow: var(--bevel-btn);
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur-fast) var(--ease-tactile),
+    border-color var(--dur-fast) var(--ease-tactile),
+    color var(--dur-fast) var(--ease-tactile),
+    transform var(--dur-fast) var(--ease-tactile),
+    box-shadow var(--dur-fast) var(--ease-tactile);
+}
+
+button:hover:not(:disabled) {
+  background: #fffdf8;
+  border-color: var(--border-strong);
+  box-shadow: 0 2px 6px rgba(35, 24, 12, 0.11), var(--bevel-btn);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+  box-shadow: none;
+  border-bottom-color: var(--border-warm);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--seal-red);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.44;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* 主色调实心印章按钮 */
+.btn-primary {
+  background: linear-gradient(180deg, #c2392d 0%, var(--seal-red) 100%);
+  border-color: var(--seal-red-deep);
+  color: var(--ink-inverse);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 235, 0.28),
+    inset 0 -1.5px 0 rgba(76, 14, 10, 0.28);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ad2f24 0%, var(--seal-red-deep) 100%);
+  border-color: #701911;
+  color: var(--ink-inverse);
+  box-shadow:
+    0 3px 10px rgba(181, 49, 38, 0.26),
+    inset 0 1px 0 rgba(255, 245, 235, 0.24);
+}
+
+.btn-primary:active:not(:disabled) {
+  border-bottom-color: var(--seal-red-deep);
+}
+
+.btn-green {
+  background: linear-gradient(180deg, #377a40 0%, var(--jade-green) 100%);
+  border-color: var(--jade-green-deep);
+  color: var(--ink-inverse);
+  box-shadow:
+    inset 0 1px 0 rgba(242, 255, 244, 0.24),
+    inset 0 -1.5px 0 rgba(18, 48, 22, 0.28);
+}
+
+.btn-green:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2a6332 0%, var(--jade-green-deep) 100%);
+  border-color: #193e1e;
+  color: var(--ink-inverse);
+  box-shadow:
+    0 3px 10px rgba(47, 106, 55, 0.24),
+    inset 0 1px 0 rgba(242, 255, 244, 0.20);
+}
+
+.btn-green:active:not(:disabled) {
+  border-bottom-color: var(--jade-green-deep);
+}
+
+.btn-water {
+  background: linear-gradient(180deg, #26708c 0%, var(--canal-blue) 100%);
+  border-color: var(--canal-blue-deep);
+  color: var(--ink-inverse);
+  box-shadow:
+    inset 0 1px 0 rgba(235, 250, 255, 0.24),
+    inset 0 -1.5px 0 rgba(12, 42, 54, 0.28);
+}
+
+.btn-water:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1b5970 0%, var(--canal-blue-deep) 100%);
+  border-color: #113949;
+  color: var(--ink-inverse);
+  box-shadow:
+    0 3px 10px rgba(31, 97, 122, 0.24),
+    inset 0 1px 0 rgba(235, 250, 255, 0.20);
+}
+
+.btn-water:active:not(:disabled) {
+  border-bottom-color: var(--canal-blue-deep);
+}
+
+.btn-sm {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
+/* ===== 共用 GPU 安全动效（仅驱动 transform 与 opacity）===== */
+@keyframes qb-slide-up {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes sheet-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fx-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -20%) scale(0.76);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -58%) scale(1.08);
+  }
+  34% {
+    opacity: 1;
+    transform: translate(-50%, -84%) scale(1);
+  }
+  74% {
+    opacity: 1;
+    transform: translate(-50%, -152%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -212%) scale(0.95);
+  }
+}
+
+@keyframes res-bump-up {
+  0% {
+    transform: scale(1);
+    color: var(--jade-green);
+  }
+  35% {
+    transform: scale(1.14);
+    color: var(--jade-green);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes res-bump-down {
+  0% {
+    transform: scale(1);
+    color: var(--seal-red);
+  }
+  35% {
+    transform: scale(0.92);
+    color: var(--seal-red);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes pulse-dot {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.26);
+    opacity: 0.68;
+  }
+}
+
+@keyframes dot-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.26);
+    opacity: 0.68;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+/* ===== 减弱动态效果回退（Respect prefers-reduced-motion）===== */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

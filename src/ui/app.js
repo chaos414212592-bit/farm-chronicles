@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { createInitialState } from '../data/initialState.js';
-import { getSolarTerm, DAYS_PER_TERM, isWinterTerm } from '../data/solarTerms.js';
+import { getSolarTerm, isWinterTerm } from '../data/solarTerms.js';
 import { CROPS, getUnlockedCrops } from '../data/crops.js';
 import { STAGE1_TECHS } from '../data/tech.js';
-import { STAGE1_EVENTS } from '../data/events.js';
 import {
   tickDay,
   getTileWorkers,
@@ -35,26 +34,44 @@ import {
 import { FarmWorld3D } from '../world3d/Engine3D.js';
 import { NODE_WORLD_POS, getTerrainHeight } from '../world3d/TerrainAndFoliage.js';
 import { sfx } from './sound.js';
+import { seasonKey } from './icons.js';
+import {
+  renderTopHudHtml,
+  renderSubHudHtml,
+  renderToastHtml,
+  renderDesktopCamChipHtml,
+  renderThumbPadHtml,
+  renderQuickBarHtml,
+  renderWorldTagInnerHtml,
+  renderIndoorHotspotInnerHtml
+} from './hudViews.js';
+import {
+  renderDockHtml,
+  renderInspectorHtml,
+  renderDrawerHtml,
+  renderModalHtml
+} from './sheetViews.js';
 
 const SAVE_KEY = 'farm_chronicles_three_v1';
 const isMobileViewport = () => window.innerWidth <= 768;
+const _projVec = new THREE.Vector3();
 
 let state = loadState();
 let openDrawer = null;
-// 两级渐进式面板：'none'（全屏欣赏村庄） -> 'quick'（轻量底部快捷栏，1键派工/换种/进室内） -> 'detail'（按需展开完整卡片）
+// 两级渐进式面板：'none'（全屏欣赏村庄） -> 'quick'（轻量底部快捷栏） -> 'detail'（按需展开完整卡片）
 let panelMode = 'none';
 let cropPickerOpen = false;
 let guideCollapsed = isMobileViewport();
-let touchMode = 'pan'; // 'pan' | 'orbit'（手机单指模式切换）
+let touchMode = 'pan'; // 'pan' | 'orbit'
 let world3d = null;
 let worldDirty = true;
 
 // 解耦 HUD 持久挂载节点与独立签名缓存（600ms 跳动不再重置滚动条或打断过渡动画）
 let mounts = null;
-const mountKeys = { vignette: '', top: '', sub: '', thumb: '', panel: '', dock: '', modal: '' };
+const mountKeys = { vignette: '', top: '', sub: '', toast: '', cam: '', thumb: '', panel: '', dock: '', modal: '' };
 let lastPanelKind = 'none';
 
-// 资源脉冲反馈与自动消失 Toast
+// 资源脉冲反馈与自动消失独立 Toast
 let prevRes = {
   grain: Math.floor(state.grain),
   workpoints: Math.floor(state.workpoints),
@@ -66,10 +83,13 @@ const resBumpTimers = {};
 
 let lastFeedbackId = getMaxFeedbackId(state);
 let toastVisible = Boolean(state.lastToast);
+let toastTone = '';
+let toastShake = false;
+let toastSeq = 0;
 let lastSeenToast = state.lastToast || '';
 let toastTimer = null;
 
-// 缓存上下安全区边界，避免在 60fps 标签投影循环中触发布局重排
+// 缓存上下安全区边界，避免 60fps 标签投影循环中触发布局重排
 let cachedTopSafeY = isMobileViewport() ? 156 : 76;
 let cachedBottomSafeY = window.innerHeight - (isMobileViewport() ? 88 : 64);
 let boundsRaf = 0;
@@ -122,14 +142,18 @@ function markDirty() {
   worldDirty = true;
 }
 
-function showToast(msg) {
+function showToast(msg, { tone = '', shake = false } = {}) {
   if (!msg) return;
   state.lastToast = msg;
   lastSeenToast = msg;
+  toastTone = tone;
+  toastShake = shake;
+  toastSeq += 1;
   toastVisible = true;
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastVisible = false;
+    toastShake = false;
     renderHud();
   }, 3400);
 }
@@ -193,13 +217,19 @@ function spawnWorldPopup(tileId, text, tone = 'gold', staggerIdx = 0) {
   const layer = document.getElementById('fx-layer');
   if (!layer || !text) return;
 
+  // 限制同时存在的飘字数量，保持视野清爽
+  while (layer.children.length >= 6) {
+    layer.removeChild(layer.firstElementChild);
+  }
+
   let x = window.innerWidth * 0.5;
   let y = window.innerHeight * 0.42;
 
   if (world3d && world3d.mode === 'outdoor' && tileId && NODE_WORLD_POS[tileId]) {
     const pos = NODE_WORLD_POS[tileId];
     const baseY = getTerrainHeight(pos.x, pos.z);
-    const scr = world3d.projectToScreen(new THREE.Vector3(pos.x, baseY + (pos.labelY || 2.2) + 0.55, pos.z));
+    _projVec.set(pos.x, baseY + (pos.labelY || 2.2) + 0.55, pos.z);
+    const scr = world3d.projectToScreen(_projVec);
     if (scr && scr.x >= 20 && scr.x <= window.innerWidth - 20 && scr.y >= 60 && scr.y <= window.innerHeight - 60) {
       x = scr.x;
       y = scr.y;
@@ -207,8 +237,10 @@ function spawnWorldPopup(tileId, text, tone = 'gold', staggerIdx = 0) {
   }
 
   const jitterX = (Math.random() - 0.5) * 24;
+  const minY = cachedTopSafeY + 12;
+  const maxY = Math.max(minY + 32, cachedBottomSafeY - 12);
   const clampedX = Math.max(56, Math.min(window.innerWidth - 56, x + jitterX));
-  const clampedY = Math.max(96, Math.min(window.innerHeight - 96, y - staggerIdx * 24));
+  const clampedY = Math.max(minY, Math.min(maxY, y - staggerIdx * 24));
 
   const el = document.createElement('div');
   el.className = `fx-float tone-${tone || 'gold'}`;
@@ -269,9 +301,9 @@ function drainFeedback() {
   return { burstKeys, playedHarvest, playedUpgrade };
 }
 
-function handleSimAction(res, { onOk, burstTileId, burstKind } = {}) {
+function handleSimAction(res, { onOk, burstTileId, burstKind, popupTileId, popupText, popupTone } = {}) {
   if (res && res.ok === false) {
-    showToast(res.msg || '当前无法执行此操作');
+    showToast(res.msg || '当前无法执行此操作', { tone: 'error', shake: true });
     sfx.error();
     haptic(18);
     return false;
@@ -281,6 +313,9 @@ function handleSimAction(res, { onOk, burstTileId, burstKind } = {}) {
     showToast(res.msg);
   }
   const drained = drainFeedback();
+  if (popupText && popupTileId && drained.burstKeys.size === 0) {
+    spawnWorldPopup(popupTileId, popupText, popupTone || 'gold', 0);
+  }
   if (burstTileId && burstKind && !drained.burstKeys.has(`${burstTileId}:${burstKind}`)) {
     world3d?.spawnBurst?.(burstTileId, burstKind);
   }
@@ -296,7 +331,9 @@ function scheduleMeasureBounds() {
     const topArea = document.querySelector('.hud-top-area');
     if (topArea) {
       const r = topArea.getBoundingClientRect();
-      cachedTopSafeY = Math.max(mobile ? 112 : 70, Math.ceil(r.bottom) + 8);
+      const bottomPx = Math.ceil(r.bottom);
+      document.documentElement.style.setProperty('--top-chrome-h', `${bottomPx}px`);
+      cachedTopSafeY = Math.max(mobile ? 112 : 68, bottomPx + 8);
     } else {
       cachedTopSafeY = mobile ? 156 : 76;
     }
@@ -376,15 +413,20 @@ function initHudMounts() {
       <div id="hud-top-mount" class="hud-mount"></div>
       <div id="hud-sub-mount" class="hud-mount"></div>
     </div>
+    <div id="hud-toast-mount" class="hud-mount"></div>
+    <div id="hud-cam-mount" class="hud-mount"></div>
     <div id="hud-thumb-mount" class="hud-mount"></div>
     <div id="hud-panel-mount" class="hud-mount"></div>
     <div id="hud-dock-mount" class="hud-mount"></div>
     <div id="hud-modal-mount" class="hud-mount"></div>
   `;
   mounts = {
+    root,
     vignette: document.getElementById('hud-vignette'),
     top: document.getElementById('hud-top-mount'),
     sub: document.getElementById('hud-sub-mount'),
+    toast: document.getElementById('hud-toast-mount'),
+    cam: document.getElementById('hud-cam-mount'),
     thumb: document.getElementById('hud-thumb-mount'),
     panel: document.getElementById('hud-panel-mount'),
     dock: document.getElementById('hud-dock-mount'),
@@ -500,6 +542,7 @@ function updateFloatingLabels() {
   const mobile = isMobileViewport();
 
   if (world3d.mode === 'interior') {
+    wrap.classList.remove('compact');
     const spots = world3d.interiorHotspots || [];
     const spotStates = spots.map((sp) => {
       if (!isActionableIndoorKind(sp.kind)) return '';
@@ -509,18 +552,16 @@ function updateFloatingLabels() {
     if (wrap.dataset.modeSig !== sigAll) {
       wrap.dataset.modeSig = sigAll;
       wrap.innerHTML = spots.map((sp, i) => {
-        const badge = spotStates[i] === 'ready'
-          ? '<span class="wt-badge ready">可照料</span>'
-          : spotStates[i] === 'done'
-          ? '<span class="wt-badge done">已照料</span>'
-          : '';
+        const isAction = isActionableIndoorKind(sp.kind);
+        const ready = spotStates[i] === 'ready';
+        const stateCls = isAction ? (ready ? ' spot-ready' : ' spot-done') : '';
         return `
-          <button class="world-tag interior-tag" id="ihot-${i}" data-action="interior-hot" data-idx="${i}">
-            <span class="wt-name">${sp.label}</span>${badge}
+          <button class="world-tag interior-tag${stateCls}" id="ihot-${i}" data-action="interior-hot" data-idx="${i}">
+            ${renderIndoorHotspotInnerHtml({ spot: sp, ready, isAction })}
           </button>`;
       }).join('');
     }
-    const padX = mobile ? 92 : 76;
+    const padX = mobile ? 84 : 76;
     const minY = Math.max(mobile ? 148 : 96, cachedTopSafeY);
     const maxY = Math.min(window.innerHeight - (mobile ? 88 : 74), cachedBottomSafeY);
     spots.forEach((sp, i) => {
@@ -533,11 +574,15 @@ function updateFloatingLabels() {
         el.style.display = 'inline-flex';
         const x = Math.max(padX, Math.min(window.innerWidth - padX, scr.x));
         const y = Math.max(minY, Math.min(maxY, scr.y));
-        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 6px))`;
       }
     });
     return;
   }
+
+  // 远景拉远时精简非紧急名牌信息
+  const farZoom = world3d.outdoorCam && world3d.outdoorCam.dist > 46;
+  wrap.classList.toggle('compact', Boolean(farZoom));
 
   if (wrap.dataset.modeSig !== 'outdoor') {
     wrap.dataset.modeSig = 'outdoor';
@@ -551,13 +596,14 @@ function updateFloatingLabels() {
     if (!el) continue;
     const pos = NODE_WORLD_POS[tile.id];
     const baseY = getTerrainHeight(pos.x, pos.z);
-    const scr = world3d.projectToScreen(new THREE.Vector3(pos.x, baseY + pos.labelY, pos.z));
+    _projVec.set(pos.x, baseY + pos.labelY, pos.z);
+    const scr = world3d.projectToScreen(_projVec);
     if (!scr || scr.x < -50 || scr.x > window.innerWidth + 50 || scr.y < minOutY || scr.y > maxOutY) {
       el.style.display = 'none';
       continue;
     }
     el.style.display = 'inline-flex';
-    el.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    el.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, calc(-100% - 6px))`;
 
     const sel = state.selectedTileId === tile.id && hasSelection();
     const workers = getTileWorkers(state, tile.id).length;
@@ -573,7 +619,7 @@ function updateFloatingLabels() {
     if (el.dataset.sig !== sig) {
       el.dataset.sig = sig;
       el.className = `world-tag fog-${tile.fog}${sel ? ' selected' : ''}${urgentWater ? ' urgent-water' : ''}${urgentFert ? ' urgent-fert' : ''}${contestActive ? ' contest-active' : ''}`;
-      el.innerHTML = `<span class="wt-code">${tile.id}</span><span class="wt-name">${shortName}</span><span class="wt-stat ${warn ? 'warn' : ''}">${stat}</span>${canEnter ? `<span class="wt-enter" data-action="enter-interior" data-tile="${tile.id}" title="一键进入室内">${mobile ? '进' : '可进入'}</span>` : ''}${tile.maxWorkers > 0 && tile.fog !== 'shrouded' ? `<span class="wt-workers">${workers}/${tile.maxWorkers}</span>` : ''}`;
+      el.innerHTML = renderWorldTagInnerHtml({ tile, shortName, stat, warn, canEnter, workers, mobile });
     }
   }
 }
@@ -590,563 +636,130 @@ function hasAffordableTech() {
   });
 }
 
-function formatRunway(runwayTerms) {
-  if (!Number.isFinite(runwayTerms)) return '充裕';
-  const v = runwayTerms >= 10 ? Math.floor(runwayTerms) : Math.max(0, Number(runwayTerms.toFixed(1)));
-  return `约${v}节`;
-}
-
-function renderQuickBar(enterAnim) {
-  if (panelMode !== 'quick' || (world3d && world3d.mode === 'interior')) return '';
-  const tile = state.tiles.find((t) => t.id === state.selectedTileId);
-  if (!tile) return '';
-
-  const pos = NODE_WORLD_POS[tile.id];
-  const workers = getTileWorkers(state, tile.id);
-  const idleCount = getIdleVillagers(state).length;
-  const shortName = tile.name.replace(/（.*）/, '');
-  const canEnter = pos && pos.enterable && tile.fog === 'unlocked';
-  const nextUp = tile.fog === 'unlocked' ? getNextBuildingUpgrade(state, tile.id) : null;
-  const curLv = (state.buildingLevels && state.buildingLevels[tile.id]) || 1;
-  const unlockedCrops = getUnlockedCrops(state.techs);
-  const winterNow = isWinterTerm(state.termIndex);
-
-  // 顶行紧凑状态胶囊（一眼看懂核心数值，不弹大卡）
-  let metaHtml = '';
-  let progHtml = '';
-  if (tile.fog === 'shrouded') {
-    metaHtml = `<span class="qb-pill">未探索</span>`;
-  } else if (tile.fog === 'preview') {
-    const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
-    metaHtml = `<span class="qb-pill accent">${tile.projectName} ${pct}%</span><span class="qb-pill">耗粮${tile.projectGrainCost}</span>`;
-    progHtml = `<div class="qb-prog"><div class="qb-prog-fill project" style="width:${Math.min(100, pct)}%"></div></div>`;
-  } else if (tile.kind === 'field') {
-    const fertWarn = tile.fertility < 48 ? 'warn' : '';
-    const waterWarn = tile.moisture < 36 ? 'warn' : '';
-    metaHtml = `<span class="qb-pill ${fertWarn}">地力 ${Math.round(tile.fertility)}</span><span class="qb-pill ${waterWarn}">墒情 ${Math.round(tile.moisture)}${tile.irrigated ? '·渠' : ''}</span>`;
-    if (tile.cropId) {
-      const pct = Math.min(100, Math.round(tile.cropProgress || 0));
-      progHtml = `<div class="qb-prog"><div class="qb-prog-fill crop" style="width:${pct}%"></div></div>`;
-    }
-  } else if (tile.kind === 'livestock') {
-    metaHtml = `<span class="qb-pill">Lv.${curLv}</span><span class="qb-pill">牛${tile.oxHealth}% · 肥${Math.round(tile.manureProgress)}%</span>`;
-  } else if (tile.kind === 'self_plot') {
-    const pct = Math.min(100, Math.round(tile.harvestProgress || 0));
-    metaHtml = `<span class="qb-pill">自留收成 ${pct}%</span>`;
-    progHtml = `<div class="qb-prog"><div class="qb-prog-fill crop" style="width:${pct}%"></div></div>`;
-  } else if (tile.kind === 'granary') {
-    metaHtml = `<span class="qb-pill">Lv.${curLv}</span><span class="qb-pill">存粮 ${Math.floor(state.grain)}斤</span>`;
-  } else if (tile.kind === 'research' || tile.kind === 'hq') {
-    metaHtml = `<span class="qb-pill">Lv.${curLv}</span>`;
-  }
-
-  const mobile = isMobileViewport();
-  // 主操作行：左「劳力 - / 人数+体力点 / + / 满」，右「该地块最高频 1-2 个直达按钮」
-  let laborCtrl = '';
-  if (tile.fog !== 'shrouded' && tile.maxWorkers > 0) {
-    const full = workers.length >= tile.maxWorkers;
-    const canFill = !full && idleCount > 0;
-    const pipsHtml = workers.length > 0
-      ? `<span class="qb-pips" aria-label="在岗体力">${workers.map((w) => `<i class="qb-pip ${w.stamina < 28 ? 'low' : w.stamina < 55 ? 'mid' : 'high'}" title="${w.name} 体力${Math.round(w.stamina)}"></i>`).join('')}</span>`
-      : '';
-    laborCtrl = `
-      <div class="qb-stepper" aria-label="快捷派工">
-        <button id="qb-minus" class="qb-step-btn" data-action="quick-unassign" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''} title="调回一人">－</button>
-        <div class="qb-step-center">
-          <span class="qb-step-val tabular">${workers.length}/${tile.maxWorkers}${mobile ? '' : '人'}</span>
-          ${pipsHtml}
-        </div>
-        <button id="qb-plus" class="qb-step-btn ${canFill ? 'primary' : ''}" data-action="quick-assign" data-tile="${tile.id}" ${full || idleCount === 0 ? 'disabled' : ''} title="派驻一人">＋</button>
-        ${canFill && tile.maxWorkers - workers.length > 1 ? `<button id="qb-fill" class="qb-chip-btn" data-action="fill-tile" data-tile="${tile.id}" title="一键派满">${mobile ? '满' : '满员'}</button>` : ''}
-      </div>`;
-  }
-
-  let extraOps = '';
-  let cropPop = '';
-  if (tile.fog === 'shrouded') {
-    const cond = tile.requiresTile
-      ? `需先完成节点「${tile.requiresTile}」解锁`
-      : tile.requiresEvent
-      ? '开垦至 3 块熟田或 1966 年惊蛰后显露'
-      : `需累计拥有至少 ${tile.requiresUnlockedFields} 块熟田`;
-    extraOps = `<span class="qb-hint">${cond}</span>`;
-  } else if (tile.fog === 'unlocked' && tile.kind === 'field') {
-    const crop = tile.cropId ? CROPS[tile.cropId] : null;
-    const cropShort = crop ? (mobile ? crop.shortName.slice(0, 2) : crop.shortName) : '';
-    const cropLabel = crop ? `${cropShort} ${Math.round(tile.cropProgress)}%` : '选种';
-    const fertHot = tile.fertility < 55 && state.manure > 0;
-    const waterHot = tile.moisture < 42 && workers.length > 0;
-    extraOps = `
-      <button id="qb-crop-toggle" class="qb-act-btn ${cropPickerOpen ? 'active' : ''}" data-action="toggle-crop-picker" title="快捷换种">${cropLabel} ▾</button>
-      <button id="qb-manure" class="qb-act-btn ${fertHot ? 'btn-green' : ''}" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''}>肥(${state.manure})</button>
-      <button id="qb-water" class="qb-act-btn ${waterHot ? 'btn-water' : ''}" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>浇水</button>`;
-
-    if (cropPickerOpen) {
-      cropPop = `
-        <div class="quick-crop-pop" aria-label="快捷换种">
-          ${unlockedCrops.map((c) => {
-            const bd = computeCropYieldBreakdown(state, tile, c);
-            const ideal = Array.isArray(c.idealSowTerms) && c.idealSowTerms.includes(state.termIndex);
-            const winterLocked = winterNow && !c.isWinterHardy;
-            const cls = [
-              'qcrop-btn',
-              tile.cropId === c.id ? 'active' : '',
-              ideal && !winterLocked ? 'ideal' : '',
-              winterLocked ? 'winter-locked' : ''
-            ].filter(Boolean).join(' ');
-            const badge = winterLocked
-              ? '<em class="qcrop-badge winter">冬闲</em>'
-              : ideal
-              ? '<em class="qcrop-badge ideal">适期+15%</em>'
-              : '';
-            return `
-              <button class="${cls}" data-action="plant" data-tile="${tile.id}" data-crop="${c.id}" ${winterLocked ? 'disabled' : ''}>
-                <span class="qcrop-top"><span>${c.shortName}</span>${badge}</span>
-                <small>预产${bd.total} · 力${c.fertilityDelta > 0 ? '+' + c.fertilityDelta : c.fertilityDelta}</small>
-              </button>`;
-          }).join('')}
-        </div>`;
-    }
-  } else {
-    const ops = [];
-    if (canEnter) {
-      ops.push(`<button id="btn-enter-interior" class="qb-act-btn btn-water" data-action="enter-interior" data-tile="${tile.id}">进室内</button>`);
-    }
-    if (nextUp) {
-      const canAfford = state.grain >= nextUp.costGrain && state.workpoints >= nextUp.costWorkpoints;
-      ops.push(`<button id="btn-upgrade-building" class="qb-act-btn btn-primary" data-action="upgrade-building" data-tile="${tile.id}" ${canAfford ? '' : 'disabled'} title="需粮${nextUp.costGrain}·分${nextUp.costWorkpoints}">升Lv.${nextUp.nextLevel}</button>`);
-    }
-    if (tile.kind === 'hq' && idleCount > 0) {
-      ops.push(`<button class="qb-act-btn btn-primary" data-action="auto-assign">全队派工(${idleCount})</button>`);
-    }
-    extraOps = ops.join('');
-  }
-
-  return `
-    <div id="quick-bar" class="quick-bar ${enterAnim ? 'enter-anim' : ''}" aria-label="地块快捷操控">
-      ${cropPop}
-      <div class="qb-head">
-        <div class="qb-title-group">
-          <span class="qb-name">${shortName}</span>
-          ${metaHtml}
-        </div>
-        <div class="qb-head-btns">
-          <button id="qb-detail-btn" class="qb-link-btn" data-action="open-detail">详情</button>
-          <button class="qb-close-btn" data-action="close-panel" title="关闭">×</button>
-        </div>
-      </div>
-      ${progHtml}
-      <div class="qb-actions">
-        ${laborCtrl}
-        <div class="qb-extra">${extraOps}</div>
-      </div>
-    </div>`;
-}
-
-function renderInspector(enterAnim) {
-  if (panelMode !== 'detail' || (world3d && world3d.mode === 'interior')) return '';
-  const tile = state.tiles.find((t) => t.id === state.selectedTileId) || state.tiles[0];
-  const pos = NODE_WORLD_POS[tile.id];
-  const workers = getTileWorkers(state, tile.id);
-  const unlockedCrops = getUnlockedCrops(state.techs);
-  const term = getSolarTerm(state.termIndex);
-  const winterNow = isWinterTerm(state.termIndex);
-  const canEnter = pos && pos.enterable && tile.fog === 'unlocked';
-  const nextUp = tile.fog === 'unlocked' ? getNextBuildingUpgrade(state, tile.id) : null;
-  const curLv = (state.buildingLevels && state.buildingLevels[tile.id]) || 1;
-  const kicker = tile.kind === 'livestock' ? '牧场饲养日志' : tile.kind === 'research' ? '科技屋试验簿' : tile.fog === 'preview' ? '勘探工程簿' : '农活日记页';
-
-  let body = '';
-  if (tile.fog === 'shrouded') {
-    const cond = tile.requiresTile
-      ? `需先疏通地图节点「${tile.requiresTile}」`
-      : tile.requiresEvent
-      ? '开垦至 3 块熟田或 1966 年惊蛰触发「修梯田运动」后显露'
-      : `需累计拥有至少 ${tile.requiresUnlockedFields} 块熟田`;
-    body = `<div class="stat-box"><div class="stat-top"><span>驱雾前置条件</span></div><div>${cond}</div></div>`;
-  } else if (tile.fog === 'preview') {
-    const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
-    body = `
-      <div class="stat-box">
-        <div class="stat-top"><span>${tile.projectName}</span><span class="stat-v tabular">${pct}%</span></div>
-        <div class="mini-track" style="height:7px"><div class="mini-fill project" style="width:${pct}%"></div></div>
-      </div>
-      <div class="stat-grid">
-        <div class="stat-box"><div class="stat-top"><span>预计耗粮</span><span class="stat-v tabular">${tile.projectGrainCost} 斤</span></div></div>
-        <div class="stat-box"><div class="stat-top"><span>落成变为</span><span class="stat-v">${tile.unlockTargetName.replace(/（.*）/, '')}</span></div></div>
-      </div>`;
-  } else if (tile.kind === 'field') {
-    const crop = tile.cropId ? CROPS[tile.cropId] : null;
-    body = `
-      <div class="stat-grid">
-        <div class="stat-box">
-          <div class="stat-top"><span>土壤地力</span><span class="stat-v tabular">${Math.round(tile.fertility)}</span></div>
-          <div class="mini-track"><div class="mini-fill fert" style="width:${Math.round(tile.fertility)}%"></div></div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-top"><span>墒情 ${tile.irrigated ? '· 渠灌' : ''}</span><span class="stat-v tabular">${Math.round(tile.moisture)}</span></div>
-          <div class="mini-track"><div class="mini-fill water" style="width:${Math.round(tile.moisture)}%"></div></div>
-        </div>
-      </div>
-      <div>
-        <div class="stat-top" style="margin-bottom:5px"><span>${crop ? crop.name : '休耕待播'}</span><span class="stat-v tabular">${crop ? Math.round(tile.cropProgress) + '%' : ''}</span></div>
-        ${crop ? `<div class="mini-track" style="height:6px;margin-bottom:7px"><div class="mini-fill crop" style="width:${Math.round(tile.cropProgress)}%"></div></div>` : ''}
-        <div class="crop-grid">
-          ${unlockedCrops.map((c) => {
-            const bd = computeCropYieldBreakdown(state, tile, c);
-            const ideal = Array.isArray(c.idealSowTerms) && c.idealSowTerms.includes(state.termIndex);
-            const winterLocked = winterNow && !c.isWinterHardy;
-            return `
-              <button class="crop-btn ${tile.cropId === c.id ? 'active' : ''} ${ideal && !winterLocked ? 'ideal' : ''} ${winterLocked ? 'winter-locked' : ''}" data-action="plant" data-tile="${tile.id}" data-crop="${c.id}" ${winterLocked ? 'disabled' : ''}>
-                <span class="crop-n">${c.shortName}${winterLocked ? ' · 冬闲' : ideal ? ' · 适期+15%' : ''}</span>
-                <span class="crop-m">预产${bd.total} | 地力${c.fertilityDelta > 0 ? '+' + c.fertilityDelta : c.fertilityDelta}</span>
-              </button>`;
-          }).join('')}
-        </div>
-      </div>
-      <div class="row-wrap">
-        <button class="btn-green btn-sm" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''}>施农家肥 (+18 / 剩${state.manure})</button>
-        <button class="btn-water btn-sm" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>挑水灌溉 (+24)</button>
-      </div>`;
-  } else if (tile.kind === 'livestock') {
-    body = `<div class="stat-grid"><div class="stat-box"><div class="stat-top"><span>黄牛健康</span><span class="stat-v tabular">${tile.oxHealth}%</span></div></div><div class="stat-box"><div class="stat-top"><span>沤肥进度</span><span class="stat-v tabular">${Math.round(tile.manureProgress)}%</span></div></div></div>`;
-  } else if (tile.kind === 'self_plot') {
-    body = `<div class="stat-box"><div class="stat-top"><span>自留地收成</span><span class="stat-v tabular">${Math.round(tile.harvestProgress)}%</span></div><div class="mini-track"><div class="mini-fill crop" style="width:${Math.round(tile.harvestProgress)}%"></div></div></div>`;
-  } else if (tile.kind === 'research') {
-    body = `<div class="stat-box">点击上方进入 <strong>科技屋 3D 室内场景</strong>，或在底栏「农技」研发矮秆小麦与三系杂交水稻。</div>`;
-  } else if (tile.kind === 'hq') {
-    body = `<div class="stat-box"><strong>${term.name}农谚：</strong>${term.proverb}</div><div class="row-wrap"><button class="btn-sm" data-action="toggle-autopause">事件自动暂停：${state.autoPause ? '开' : '关'}</button><button class="btn-sm" data-action="reset">重新开局</button></div>`;
-  }
-
-  let buildingOps = '';
-  if (canEnter || nextUp) {
-    const canAffordUp = nextUp && state.grain >= nextUp.costGrain && state.workpoints >= nextUp.costWorkpoints;
-    buildingOps = `
-      <div class="building-ops-box">
-        ${canEnter ? `<button id="btn-enter-interior" class="btn-water" style="width:100%" data-action="enter-interior" data-tile="${tile.id}">进入「${tile.name.replace(/（.*）/, '')}」独立 3D 室内</button>` : ''}
-        ${nextUp ? `
-          <div class="upgrade-card">
-            <div class="stat-top"><span class="stat-v">升级 3D 形态：Lv.${curLv} → Lv.${nextUp.nextLevel}</span><span class="tabular">粮${nextUp.costGrain} · 分${nextUp.costWorkpoints}</span></div>
-            <div style="font-size:11.5px;color:var(--ink-2)">${nextUp.name}：${nextUp.desc}</div>
-            <button id="btn-upgrade-building" class="btn-primary btn-sm" data-action="upgrade-building" data-tile="${tile.id}" ${canAffordUp ? '' : 'disabled'}>扩建蜕变至 Lv.${nextUp.nextLevel}</button>
-          </div>` : canEnter ? `<div style="font-size:11.5px;color:var(--green);font-weight:700">✓ 已蜕变为最高级 Lv.3 现代 3D 建筑形态</div>` : ''}
-      </div>`;
-  }
-
-  let labor = '';
-  if (tile.fog !== 'shrouded' && tile.maxWorkers > 0) {
-    const canC = !state.contest.active && state.contest.cooldownTerms === 0 && workers.length > 0;
-    labor = `
-      <div style="border-top:1px dashed var(--glass-border);padding-top:9px;display:flex;flex-direction:column;gap:7px">
-        <div class="stat-top"><span>劳力派驻（工分池）</span><span class="stat-v tabular">${workers.length}/${tile.maxWorkers}人</span></div>
-        <div class="row-wrap">
-          ${workers.length ? workers.map((w) => `<span class="w-pill">${w.name}·体${Math.round(w.stamina)}<button data-action="unassign" data-villager="${w.id}">×</button></span>`).join('') : '<span style="font-size:11.5px;color:var(--ink-muted)">暂未派驻社员</span>'}
-        </div>
-        <div class="row-wrap">
-          <button id="btn-quick-assign" class="btn-primary btn-sm" data-action="quick-assign" data-tile="${tile.id}" ${workers.length >= tile.maxWorkers ? 'disabled' : ''}>+ 速派社员</button>
-          <button class="btn-sm" data-action="quick-unassign" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>- 调回一人</button>
-          <button class="btn-sm" data-action="contest" data-tile="${tile.id}" ${canC ? '' : 'disabled'}>${state.contest.active && state.contest.targetTileId === tile.id ? '竞赛中' : state.contest.cooldownTerms > 0 ? `冷却(${state.contest.cooldownTerms})` : '插红旗竞赛'}</button>
-        </div>
-      </div>`;
-  }
-
-  return `
-    <aside class="inspector-card ${enterAnim ? 'enter-anim' : ''}" aria-label="建筑与农活详情">
-      <div class="sheet-handle"></div>
-      <div class="insp-head">
-        <div>
-          <div class="insp-kicker">${kicker} · ${term.name}</div>
-          <h2 class="insp-title">${tile.id} · ${tile.name}</h2>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px">
-          <button class="qb-link-btn" data-action="back-quick" title="切回快捷条">精简</button>
-          <button class="insp-close" data-action="close-panel" title="收起面板">×</button>
-        </div>
-      </div>
-      <div class="diary-note">“${tile.diaryNote}”</div>
-      ${buildingOps}
-      ${body}
-      ${labor}
-    </aside>`;
-}
-
-function renderDrawer(enterAnim) {
-  if (!openDrawer) return '';
-  const selectedTile = state.tiles.find((t) => t.id === state.selectedTileId);
-  let title = '';
-  let content = '';
-
-  if (openDrawer === 'ledger') {
-    title = '生产大队账本 · 10 名社员工分池';
-    content = `<div class="card-grid">${state.villagers.map((v) => {
-      const as = v.assignedTileId ? state.tiles.find((t) => t.id === v.assignedTileId) : null;
-      const canAs = selectedTile && selectedTile.fog !== 'shrouded' && selectedTile.maxWorkers > 0 && v.sickTerms <= 0 && v.assignedTileId !== selectedTile.id;
-      return `
-        <div class="sub-card ${v.sickTerms > 0 ? 'sick' : ''}">
-          <div class="stat-top"><span class="stat-v">${v.name}</span><span>${v.role}</span></div>
-          <div class="mini-track"><div class="mini-fill ${v.stamina < 30 ? 'project' : 'crop'}" style="width:${Math.round(v.stamina)}%"></div></div>
-          <div class="stat-top"><span>${v.sickTerms > 0 ? '病休中' : as ? `在岗：${as.id} ${as.name.replace(/（.*）/, '')}` : '村口闲置'}</span><span class="tabular">${Math.floor(v.workpoints)}分</span></div>
-          <div class="row-wrap">
-            ${canAs ? `<button class="btn-sm" data-action="assign" data-villager="${v.id}" data-tile="${selectedTile.id}">派往 ${selectedTile.id}</button>` : ''}
-            ${as ? `<button class="btn-sm" data-action="unassign" data-villager="${v.id}">调回</button>` : ''}
-          </div>
-        </div>`;
-    }).join('')}</div>`;
-  } else if (openDrawer === 'contest') {
-    title = '全队劳动竞赛 & 流动红旗（方案 C）';
-    const eligible = state.tiles.filter((t) => t.fog !== 'shrouded' && t.maxWorkers > 0 && getTileWorkers(state, t.id).length > 0);
-    const canStart = !state.contest.active && state.contest.cooldownTerms === 0;
-    content = `
-      <div class="stat-grid">
-        <div class="sub-card">
-          <div class="stat-top"><span class="stat-v">发起劳动竞赛</span><span>${state.contest.active ? `进行中(${state.contest.remainingTerms}节气)` : state.contest.cooldownTerms > 0 ? `冷却(${state.contest.cooldownTerms})` : '就绪'}</span></div>
-          <div style="font-size:12px;color:var(--ink-2)">目标地块 <strong>效率 +35%、工分 +20%</strong>（持续 2 节气），体力消耗 +40%、口粮消耗 +15%。</div>
-          <div class="row-wrap">
-            ${eligible.length ? eligible.map((t) => `<button class="btn-primary btn-sm" data-action="contest" data-tile="${t.id}" ${canStart ? '' : 'disabled'}>${t.id} ${t.name.replace(/（.*）/, '')} 插红旗</button>`).join('') : '<span style="color:var(--ink-muted)">请先派驻社员</span>'}
-          </div>
-        </div>
-        <div class="sub-card">
-          <div class="stat-top"><span class="stat-v">流动红旗（秋分/大寒）</span><span class="stat-v">已获 ${state.redFlags} 面</span></div>
-          <div style="font-size:12px;color:var(--ink-2);line-height:1.65">
-            • 存粮 ≥ ${state.grainWarningLine} 斤（当前 ${Math.floor(state.grain)}）<br/>
-            • 本季工分 ≥ 160（当前 ${Math.floor(state.seasonWorkpoints)}）<br/>
-            • 全员无病倒（${state.hadSickThisSeason ? '有病倒' : '全员健康'}）
-          </div>
-        </div>
-      </div>`;
-  } else if (openDrawer === 'tech') {
-    title = `土法农技与良种革命（${state.techs.length}/${STAGE1_TECHS.length}）`;
-    content = `<div class="card-grid">${STAGE1_TECHS.map((tech) => {
-      const done = hasTech(state, tech.id);
-      const rt = tech.requiresTile ? state.tiles.find((t) => t.id === tech.requiresTile) : null;
-      const tok = !rt || rt.fog === 'unlocked';
-      const tk = !tech.requiresTech || hasTech(state, tech.requiresTech);
-      const buy = !done && tok && tk && state.grain >= tech.costGrain && state.workpoints >= tech.costWorkpoints;
-      const lm = !tok ? `需解锁 ${rt.id}` : !tk ? '需前置良种' : '';
-      return `
-        <div class="sub-card ${done ? 'done' : ''}">
-          <div style="font-size:10.5px;color:var(--gold);font-weight:700">${tech.branch} · ${tech.eraHint}</div>
-          <div style="font-family:var(--font-serif);font-weight:700;font-size:13.5px">${tech.name}</div>
-          <div style="font-size:11.5px;color:var(--ink-2)">${tech.effectText}</div>
-          <div class="stat-top" style="margin-top:auto;padding-top:4px">
-            <span class="tabular">${done ? '已生效' : `粮${tech.costGrain} · 分${tech.costWorkpoints}`}</span>
-            ${done ? '<span style="color:var(--green);font-weight:700">✓</span>' : `<button class="btn-primary btn-sm" data-action="tech" data-tech="${tech.id}" ${buy ? '' : 'disabled'}>${lm || '研发'}</button>`}
-          </div>
-        </div>`;
-    }).join('')}</div>`;
-  } else {
-    title = '青禾村志 · 第一阶段跃迁里程碑';
-    const ms = getMilestones(state);
-    content = `
-      <div class="card-grid" style="margin-bottom:10px">
-        ${ms.map((m) => `<div class="sub-card ${m.done ? 'done' : ''}"><div class="stat-v">${m.done ? '✓ ' : '○ '}${m.title}</div><div style="font-size:11.5px;color:var(--ink-2)">${m.detail}</div></div>`).join('')}
-      </div>
-      <div>
-        ${state.chronicle.slice(0, 12).map((c) => `<div class="chronicle-item"><strong style="color:var(--red)">${c.stamp} · ${c.title}</strong><div>${c.text}</div></div>`).join('')}
-      </div>`;
-  }
-
-  return `
-    <section class="hud-drawer ${enterAnim ? 'enter-anim' : ''}" aria-label="${title}">
-      <div class="sheet-handle"></div>
-      <div class="drawer-head">
-        <span class="drawer-title">${title}</span>
-        <button class="insp-close" data-action="close-drawer">×</button>
-      </div>
-      ${content}
-    </section>`;
-}
-
-function renderModal() {
-  if (!state.activeModal) return '';
-  const { kind, payload: p } = state.activeModal;
-  if (kind === 'event') {
-    const ev = STAGE1_EVENTS[p.eventId];
-    return `<div class="modal-backdrop"><div class="modal-sheet"><span class="modal-type">${ev.type}</span><h2 class="modal-title">${ev.title}</h2><div style="font-size:12px;color:var(--ink-muted)">汇报人：${ev.speaker}</div><div class="modal-body">${ev.desc}</div><div style="display:flex;flex-direction:column;gap:8px">${ev.choices.map((c) => `<button class="choice-btn" data-action="resolve" data-choice="${c.id}"><strong style="font-size:13px">${c.label}</strong><span style="font-size:11.5px;color:var(--ink-2)">${c.hint}</span></button>`).join('')}</div></div></div>`;
-  }
-  if (kind === 'settlement') {
-    return `<div class="modal-backdrop"><div class="modal-sheet"><span class="modal-type">${p.year}年 · ${p.termName}工分结算</span><h2 class="modal-title">${p.wonRedFlag ? '喜获「流动红旗」· 按工分粮！' : '生产大队季度工分盘点'}</h2><div class="stat-grid"><div class="stat-box"><div class="stat-top"><span>本季收获</span><span class="stat-v tabular">${p.seasonHarvested} 斤</span></div></div><div class="stat-box"><div class="stat-top"><span>当前存粮</span><span class="stat-v tabular">${p.currentGrain} 斤</span></div></div><div class="stat-box"><div class="stat-top"><span>本季工分</span><span class="stat-v tabular">${p.seasonWorkpoints} 分</span></div></div><div class="stat-box"><div class="stat-top"><span>每10分折粮</span><span class="stat-v tabular">${p.workpointValue} 斤</span></div></div></div><div class="modal-body">${p.wonRedFlag ? '全队口粮稳固且全员健康，公社授予「流动红旗」一面！' : '账本已核清，下季稳住口粮与社员体力，力争流动红旗！'}</div><button class="btn-primary" data-action="resolve" data-choice="ok">合上账本，继续生产</button></div></div>`;
-  }
-  if (kind === 'rescue') {
-    return `<div class="modal-backdrop"><div class="modal-sheet"><span class="modal-type">软失败兜底</span><h2 class="modal-title">上级紧急调拨「返销粮」</h2><div class="modal-body">粮仓告罄！公社紧急调拨 <strong>+${p.grainAdded} 斤返销粮</strong> 渡过难关。声望 -${p.reputationLost}，次年口粮指标上浮 15%。</div><button class="btn-primary" data-action="resolve" data-choice="ok">领粮救荒，重整旗鼓</button></div></div>`;
-  }
-  if (kind === 'victory') {
-    return `<div class="modal-backdrop"><div class="modal-sheet"><span class="modal-type">阶段跃迁 · 1978–1979</span><h2 class="modal-title">按下红手印 · 迈向联产承包新时代！</h2><div class="stat-grid"><div class="stat-box"><div class="stat-top"><span>历时年份</span><span class="stat-v tabular">${p.yearsSpent} 年</span></div></div><div class="stat-box"><div class="stat-top"><span>集体存粮</span><span class="stat-v tabular">${p.grain} 斤</span></div></div><div class="stat-box"><div class="stat-top"><span>流动红旗</span><span class="stat-v tabular">${p.redFlags} 面</span></div></div><div class="stat-box"><div class="stat-top"><span>杂交稻丰收</span><span class="stat-v tabular">${p.hybridRiceHarvested} 季</span></div></div></div><div class="modal-body">第一阶段全部里程碑圆满达成！你可以继续在 3D 青禾村体验建筑升级与室内互动。</div><div class="row-wrap"><button class="btn-primary" data-action="resolve" data-choice="ok">继续留在 3D 青禾村</button><button data-action="reset">重新开局（1965）</button></div></div></div>`;
-  }
-  return '';
-}
-
 function renderHud() {
-  if (!mounts) initHudMounts();
+  if (!mounts) return;
+
   trackResourceChanges();
 
   const term = getSolarTerm(state.termIndex);
+  const sKey = seasonKey(term.season);
+  if (mounts.root.dataset.season !== sKey) {
+    mounts.root.dataset.season = sKey;
+  }
+
   const inMode = world3d ? world3d.mode : 'outdoor';
   const inTileId = world3d ? world3d.interiorTileId : '';
   const mobile = isMobileViewport();
   const idleCount = getIdleVillagers(state).length;
   const tired = getTiredVillagers(state);
   const sickCount = state.villagers.filter((v) => v.sickTerms > 0).length;
-  const fc = getGrainForecast(state);
-  const runwayText = formatRunway(fc.runwayTerms);
-  const lowRunway = Number.isFinite(fc.runwayTerms) && fc.runwayTerms <= 4;
-  const tp = Math.round(((state.dayInTerm - 1) / DAYS_PER_TERM) * 100);
-  const gd = state.grain < state.grainWarningLine;
   const ms = getMilestones(state);
   const msDone = ms.filter((m) => m.done).length;
+  const gd = state.grain < state.grainWarningLine;
   const wc = state.droughtActive ? 'drought' : state.weather === '喜雨' ? 'rain' : '';
   const guide = getGuideStep(state);
   const inTile = inTileId ? state.tiles.find((t) => t.id === inTileId) : null;
+  const fc = getGrainForecast(state);
   const muted = sfx.isMuted();
-  let boundsChanged = false;
-
-  // 1. 气候/饥荒屏幕边缘氛围滤镜（原地改 className，平滑过渡）
-  const vignetteState = inMode === 'outdoor'
-    ? (gd ? 'starve' : state.droughtActive ? 'drought' : '')
-    : '';
-  if (vignetteState !== mountKeys.vignette) {
-    mountKeys.vignette = vignetteState;
-    mounts.vignette.className = `climate-vignette${vignetteState ? ` ${vignetteState}` : ''}`;
-  }
-
-  // 2. 顶部主控条（品牌 + 节气 + 变速/静音 + 四项核心资源）
   const grainFloor = Math.floor(state.grain);
   const wpFloor = Math.floor(state.workpoints);
   const moraleRound = Math.round(state.morale);
-  const topKey = `${mobile}|${inMode}|${inTileId}|${inTile ? inTile.name : ''}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.speed}|${muted}|${grainFloor}|${state.grainWarningLine}|${wpFloor}|${state.manure}|${moraleRound}|${idleCount}|${state.redFlags}|${msDone}|${state.weather}|${state.droughtActive}|${runwayText}|${lowRunway}`;
+
+  let boundsChanged = false;
+
+  // 1. 气候/缺粮边缘氛围暗角
+  const vigCls = `climate-vignette${state.droughtActive ? ' drought' : ''}${gd ? ' starve' : ''}`;
+  if (vigCls !== mountKeys.vignette) {
+    mountKeys.vignette = vigCls;
+    mounts.vignette.className = vigCls;
+  }
+
+  // 2. 顶部主控条与四列资源条
+  const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${grainFloor}|${fc.runwayTerms}|${gd}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}`;
   if (topKey !== mountKeys.top) {
     mountKeys.top = topKey;
-    const grainLabel = mobile
-      ? (gd || lowRunway ? `口粮·${runwayText}` : '口粮')
-      : `集体口粮 · ${runwayText}`;
-    mounts.top.innerHTML = `
-      <header class="hud-top">
-        <div class="hud-pill">
-          <div class="seal-mini">禾</div>
-          <div class="brand-txt">
-            <h1 class="hud-title">青禾村编年史</h1>
-            <div class="hud-sub">${inMode === 'interior' && inTile ? `室内场景 · ${inTile.name}` : '1965–1978 · 红星三小队'}</div>
-          </div>
-          <div class="term-box">
-            <div class="term-line tabular"><span>${state.year}·${term.name}</span><span class="w-chip ${wc}">${state.weather}</span></div>
-            <div class="thin-bar"><div class="thin-fill" style="width:${tp}%"></div></div>
-          </div>
-          <div class="speed-row">
-            <button id="btn-speed-0" class="speed-btn ${state.speed === 0 ? 'active' : ''}" data-action="speed" data-val="0">暂停</button>
-            <button id="btn-speed-1" class="speed-btn ${state.speed === 1 ? 'active' : ''}" data-action="speed" data-val="1">1x</button>
-            <button id="btn-speed-2" class="speed-btn ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2">2x</button>
-            <button id="btn-speed-4" class="speed-btn ${state.speed === 4 ? 'active' : ''}" data-action="speed" data-val="4">4x</button>
-          </div>
-          <button id="btn-mute" class="mute-btn ${muted ? 'muted' : ''}" data-action="toggle-mute" title="${muted ? '开启音效' : '静音'}" aria-label="${muted ? '开启音效' : '静音'}">${muted ? '🔇' : '🔊'}</button>
-        </div>
-
-        <div class="hud-pill res-group">
-          <div class="res-item ${gd ? 'danger' : ''}" title="每节气约耗粮 ${Math.round(fc.burnPerTerm)} 斤，底线 ${state.grainWarningLine} 斤">
-            <span class="res-k">${grainLabel}</span>
-            <span id="res-val-grain" class="res-val tabular ${resBump.grain}">${grainFloor}斤</span>
-          </div>
-          <div class="res-item ${idleCount > 0 ? 'clickable' : ''}" ${idleCount > 0 ? 'id="btn-auto-assign" data-action="auto-assign" title="点击一键智能派工"' : ''}>
-            <span class="res-k">${mobile ? `工分·闲${idleCount}` : `工分 (闲置${idleCount}人)`}${idleCount > 0 ? '<em class="idle-cta">派</em>' : ''}</span>
-            <span id="res-val-workpoints" class="res-val tabular ${resBump.workpoints}">${wpFloor}分</span>
-          </div>
-          <div class="res-item">
-            <span class="res-k">${mobile ? `肥·气${moraleRound}` : `农家肥 · 士气${moraleRound}`}</span>
-            <span id="res-val-manure" class="res-val tabular ${resBump.manure}">${state.manure}份</span>
-          </div>
-          <div class="res-item">
-            <span class="res-k">${mobile ? '红旗/跃迁' : '红旗 · 跃迁'}</span>
-            <span id="res-val-redFlags" class="res-val tabular ${resBump.redFlags}">${state.redFlags}·${msDone}/4</span>
-          </div>
-        </div>
-      </header>`;
+    mounts.top.innerHTML = renderTopHudHtml({
+      state,
+      term,
+      inMode,
+      inTile,
+      mobile,
+      idleCount,
+      msDone,
+      forecast: fc,
+      muted,
+      grainDanger: gd,
+      weatherClass: wc,
+      resBump
+    });
     boundsChanged = true;
   }
 
-  // 3. 次级悬浮条（任务引导 + 一键疲劳轮休 + 桌面镜头条 + 自动消失 Toast）
-  const showToastNow = toastVisible && Boolean(state.lastToast) && (!mobile || (panelMode !== 'detail' && !openDrawer));
-  const toastStr = showToastNow ? state.lastToast : '';
-  const subKey = `${mobile}|${guideCollapsed}|${inMode}|${inTileId}|${guide.step}|${guide.focusTileId}|${tired.length}|${toastStr}`;
+  // 3. 次级悬浮条（任务引导 / 室内横幅 + 疲劳一键休整；不含 Toast 与桌面镜头条）
+  const subKey = `${mobile}|${guideCollapsed}|${inMode}|${inTileId}|${state.buildingLevels?.[inTileId] || 1}|${guide.step}|${guide.focusTileId}|${tired.length}`;
   if (subKey !== mountKeys.sub) {
     mountKeys.sub = subKey;
-    mounts.sub.innerHTML = `
-      <div class="hud-sub-stack">
-        ${inMode === 'interior' ? `
-          <div class="interior-banner">
-            <button id="btn-exit-interior" class="btn-primary btn-sm" data-action="exit-interior">← 返回室外大地图</button>
-            <span>单指旋转室内 · 双指缩放</span>
-          </div>
-        ` : `
-          <div class="guide-chip ${guideCollapsed ? 'collapsed' : ''}">
-            <div class="guide-head">
-              <span class="guide-tag" data-action="toggle-guide" style="cursor:pointer">${guide.title} ${guideCollapsed ? '▾' : '▴'}</span>
-              <button class="btn-sm" data-action="focus-tile" data-tile="${guide.focusTileId}">定位</button>
-            </div>
-            <div class="guide-msg">${guide.text}</div>
-          </div>
-        `}
-        ${tired.length > 0 ? `
-          <button id="btn-rest-tired" class="tired-chip" data-action="rest-tired" title="一键调回体力过低社员休整，防止劳累病倒">
-            <span class="tired-dot"></span>
-            <span>劳累(${tired.length}) · 一键休整</span>
-          </button>
-        ` : ''}
-        <div class="cam-chip">
-          <button class="btn-sm" data-action="cam-rot-l" title="绕当前屏幕中心左转 (Q)">⟲</button>
-          <button class="btn-sm" data-action="cam-rot-r" title="绕当前屏幕中心右转 (E)">⟳</button>
-          <button class="btn-sm" data-action="cam-zoom-in" title="拉近 (+)">＋</button>
-          <button class="btn-sm" data-action="cam-zoom-out" title="拉远 (-)">－</button>
-          <button class="btn-sm" data-action="cam-reset" title="重置视角 (R)">全景</button>
-          <span>${inMode === 'interior' ? '拖拽旋转室内 · 滚轮缩放' : '左键拖动地图 · 右键旋转 · WASD / R重置'}</span>
-        </div>
-        ${showToastNow ? `<div class="toast-float">${toastStr}</div>` : ''}
-      </div>`;
+    mounts.sub.innerHTML = renderSubHudHtml({
+      state,
+      inMode,
+      inTile,
+      guide,
+      guideCollapsed,
+      tiredCount: tired.length
+    });
     boundsChanged = true;
   }
 
-  // 4. 手机单手大拇指镜头垫（展开快捷选种弹出层时自动隐藏，绝不遮挡）
-  const showThumb = panelMode !== 'detail' && !openDrawer;
-  const thumbKey = `${mobile}|${showThumb}|${touchMode}|${inMode}|${panelMode}|${cropPickerOpen}`;
-  if (thumbKey !== mountKeys.thumb) {
-    mountKeys.thumb = thumbKey;
-    mounts.thumb.innerHTML = showThumb ? `
-      <div class="mobile-thumb-pad ${panelMode === 'quick' ? 'with-quick-bar' : ''} ${cropPickerOpen ? 'hidden-by-pop' : ''}" aria-label="手机单手镜头操控">
-        ${inMode === 'outdoor' ? `
-          <button id="btn-touch-mode" class="thumb-btn ${touchMode === 'orbit' ? 'mode-orbit' : ''}" data-action="toggle-touch-mode" title="切换单指平移或绕屏心旋转">
-            <span class="thumb-btn-icon">${touchMode === 'orbit' ? '⟳' : '✥'}</span>
-            <span>${touchMode === 'orbit' ? '旋转' : '拖动'}</span>
-          </button>
-        ` : ''}
-        <button class="thumb-btn" data-action="cam-rot-r" title="绕屏心顺时针转45°">
-          <span class="thumb-btn-icon">↻</span>
-          <span>转角</span>
-        </button>
-        <button class="thumb-btn" data-action="cam-reset" title="重置全景">
-          <span class="thumb-btn-icon">⌖</span>
-          <span>全景</span>
-        </button>
-      </div>` : '';
+  // 3b. 独立脱离文档流的 Toast 浮条（永不触发布局重排抖动）
+  const showToastNow = toastVisible && Boolean(state.lastToast) && (!mobile || (panelMode !== 'detail' && !openDrawer));
+  const toastText = showToastNow ? state.lastToast : '';
+  const toastKey = `${toastText}|${toastTone}|${toastShake}|${toastSeq}`;
+  if (toastKey !== mountKeys.toast) {
+    mountKeys.toast = toastKey;
+    mounts.toast.innerHTML = renderToastHtml({ toastText, toastTone, toastShake });
   }
 
-  // 5. 面板挂载层（快捷条 / 详情卡 / 抽屉；保持 scrollTop 且仅在切换面板时播放入场动效）
+  // 3c. 桌面端左下角独立镜头操控条（>768px 显示）
+  const camKey = `${mobile}|${inMode}`;
+  if (camKey !== mountKeys.cam) {
+    mountKeys.cam = camKey;
+    mounts.cam.innerHTML = mobile ? '' : renderDesktopCamChipHtml({ inMode });
+  }
+
+  // 4. 手机端单手大拇指镜头垫
+  const thumbKey = `${mobile}|${panelMode}|${Boolean(openDrawer)}|${touchMode}|${inMode}|${cropPickerOpen}`;
+  if (thumbKey !== mountKeys.thumb) {
+    mountKeys.thumb = thumbKey;
+    mounts.thumb.innerHTML = renderThumbPadHtml({
+      panelMode,
+      openDrawer,
+      cropPickerOpen,
+      inMode,
+      touchMode
+    });
+  }
+
+  // 5. 面板挂载层（快捷条 / 详情卡 / 4大抽屉；严格保活 .sheet-body 滚动位置）
   const selTile = state.tiles.find((t) => t.id === state.selectedTileId);
   let curPanelKind = 'none';
   let panelKey = 'none';
   if (openDrawer) {
     curPanelKind = `drawer:${openDrawer}`;
     if (openDrawer === 'ledger') {
-      panelKey = `drawer|ledger|${state.selectedTileId}|${selTile ? selTile.fog : ''}|${state.villagers.map((v) => `${v.id}:${v.assignedTileId || ''}:${Math.round(v.stamina)}:${Math.floor(v.workpoints)}:${v.sickTerms}`).join(',')}`;
+      panelKey = `drawer|ledger|${mobile}|${state.selectedTileId}|${selTile ? selTile.fog : ''}|${idleCount}|${tired.length}|${state.villagers.map((v) => `${v.id}:${v.assignedTileId || ''}:${Math.round(v.stamina)}:${Math.floor(v.workpoints)}:${v.sickTerms}`).join(',')}`;
     } else if (openDrawer === 'contest') {
       panelKey = `drawer|contest|${state.contest.active}|${state.contest.targetTileId}|${state.contest.remainingTerms}|${state.contest.cooldownTerms}|${state.redFlags}|${grainFloor}|${Math.floor(state.seasonWorkpoints)}|${state.hadSickThisSeason}|${state.tiles.map((t) => `${t.id}:${t.fog}:${getTileWorkers(state, t.id).length}`).join(',')}`;
     } else if (openDrawer === 'tech') {
       panelKey = `drawer|tech|${state.techs.join(',')}|${grainFloor}|${wpFloor}|${state.tiles.map((t) => `${t.id}:${t.fog}`).join(',')}`;
     } else {
-      panelKey = `drawer|chronicle|${ms.map((m) => `${m.done}:${m.detail}`).join('|')}|${state.chronicle.length}|${state.chronicle[0]?.stamp || ''}|${state.chronicle[0]?.title || ''}`;
+      panelKey = `drawer|chronicle|${state.year}|${grainFloor}|${state.redFlags}|${ms.map((m) => `${m.done}:${m.detail}`).join('|')}|${state.chronicle.length}|${state.chronicle[0]?.stamp || ''}|${state.chronicle[0]?.title || ''}`;
     }
   } else if (inMode !== 'interior' && panelMode !== 'none' && selTile) {
     curPanelKind = panelMode;
     const workers = getTileWorkers(state, selTile.id);
     const curLv = (state.buildingLevels && state.buildingLevels[selTile.id]) || 1;
     panelKey = [
+      mobile,
       panelMode,
       cropPickerOpen,
       selTile.id,
@@ -1178,55 +791,98 @@ function renderHud() {
 
   if (panelKey !== mountKeys.panel) {
     const enterAnim = curPanelKind !== lastPanelKind && curPanelKind !== 'none';
-    const prevScroller = mounts.panel.querySelector('.hud-drawer, .inspector-card');
+    const prevScroller = mounts.panel.querySelector('.sheet-body, .hud-drawer, .inspector-card');
     const prevScrollTop = (!enterAnim && prevScroller) ? prevScroller.scrollTop : 0;
 
     mountKeys.panel = panelKey;
     lastPanelKind = curPanelKind;
 
     let html = '';
-    if (openDrawer) html = renderDrawer(enterAnim);
-    else if (panelMode === 'quick') html = renderQuickBar(enterAnim);
-    else if (panelMode === 'detail') html = renderInspector(enterAnim);
+    if (openDrawer) {
+      html = renderDrawerHtml({
+        state,
+        openDrawer,
+        selectedTile: selTile,
+        enterAnim,
+        getTileWorkers,
+        getIdleVillagers,
+        getTiredVillagers,
+        hasTech,
+        getMilestones
+      });
+    } else if (inMode !== 'interior' && selTile) {
+      const pos = NODE_WORLD_POS[selTile.id];
+      const workers = getTileWorkers(state, selTile.id);
+      const unlockedCrops = getUnlockedCrops(state.techs);
+      const canEnter = Boolean(pos && pos.enterable && selTile.fog === 'unlocked');
+      const nextUp = selTile.fog === 'unlocked' ? getNextBuildingUpgrade(state, selTile.id) : null;
+      const curLv = (state.buildingLevels && state.buildingLevels[selTile.id]) || 1;
+      if (panelMode === 'quick') {
+        html = renderQuickBarHtml({
+          state,
+          tile: selTile,
+          pos,
+          workers,
+          idleCount,
+          unlockedCrops,
+          winterNow: isWinterTerm(state.termIndex),
+          cropPickerOpen,
+          mobile,
+          enterAnim,
+          nextUp,
+          curLv,
+          computeCropYieldBreakdown
+        });
+      } else if (panelMode === 'detail') {
+        html = renderInspectorHtml({
+          state,
+          tile: selTile,
+          pos,
+          workers,
+          unlockedCrops,
+          term,
+          canEnter,
+          nextUp,
+          curLv,
+          enterAnim,
+          computeCropYieldBreakdown
+        });
+      }
+    }
 
     mounts.panel.innerHTML = html;
     if (prevScrollTop > 0) {
-      const nextScroller = mounts.panel.querySelector('.hud-drawer, .inspector-card');
+      const nextScroller = mounts.panel.querySelector('.sheet-body, .hud-drawer, .inspector-card');
       if (nextScroller) nextScroller.scrollTop = prevScrollTop;
     }
     boundsChanged = true;
   }
 
-  // 6. 底部 Dock（带动态角标红点）
+  // 6. 底部 4-Tab 图标工作台
   const ledgerAlert = tired.length > 0 || sickCount > 0;
-  const techAlert = hasAffordableTech();
-  const contestAlert = Boolean(state.contest.active);
-  const dockKey = `${mobile}|${openDrawer || ''}|${state.techs.length}|${msDone}|${ledgerAlert}|${techAlert}|${contestAlert}`;
+  const techReady = hasAffordableTech();
+  const contestActive = Boolean(state.contest.active);
+  const dockKey = `${mobile}|${openDrawer || ''}|${state.techs.length}|${msDone}|${ledgerAlert}|${techReady}|${contestActive}`;
   if (dockKey !== mountKeys.dock) {
     mountKeys.dock = dockKey;
-    mounts.dock.innerHTML = `
-      <nav class="hud-dock" aria-label="核心工作台">
-        <button id="tab-ledger" class="dock-btn ${openDrawer === 'ledger' ? 'active' : ''}" data-action="drawer" data-drawer="ledger">
-          ${mobile ? '账本' : '账本派工 (10)'}${ledgerAlert ? '<span class="dock-dot warn" aria-hidden="true"></span>' : ''}
-        </button>
-        <button id="tab-contest" class="dock-btn ${openDrawer === 'contest' ? 'active' : ''}" data-action="drawer" data-drawer="contest">
-          ${mobile ? '竞赛' : '劳动竞赛'}${contestAlert ? '<span class="dock-dot active" aria-hidden="true"></span>' : ''}
-        </button>
-        <button id="tab-tech" class="dock-btn ${openDrawer === 'tech' ? 'active' : ''}" data-action="drawer" data-drawer="tech">
-          ${mobile ? `农技${state.techs.length}/6` : `土法农技 (${state.techs.length}/6)`}${techAlert ? '<span class="dock-dot" aria-hidden="true"></span>' : ''}
-        </button>
-        <button id="tab-chronicle" class="dock-btn ${openDrawer === 'chronicle' ? 'active' : ''}" data-action="drawer" data-drawer="chronicle">
-          ${mobile ? `村志${msDone}/4` : `村志跃迁 (${msDone}/4)`}
-        </button>
-      </nav>`;
+    mounts.dock.innerHTML = renderDockHtml({
+      openDrawer,
+      mobile,
+      techCount: state.techs.length,
+      techTotal: STAGE1_TECHS.length,
+      msDone,
+      ledgerAlert,
+      contestActive,
+      techReady
+    });
     boundsChanged = true;
   }
 
-  // 7. 弹框层（独立挂载，不随背景跳动闪烁）
+  // 7. 复古红头文件弹框层
   const modalKey = state.activeModal ? JSON.stringify(state.activeModal) : 'none';
   if (modalKey !== mountKeys.modal) {
     mountKeys.modal = modalKey;
-    mounts.modal.innerHTML = renderModal();
+    mounts.modal.innerHTML = renderModalHtml({ state });
   }
 
   if (boundsChanged) scheduleMeasureBounds();
@@ -1382,7 +1038,10 @@ document.addEventListener('click', (e) => {
       if (handleSimAction(res, {
         onOk: () => sfx.assign(1),
         burstTileId: el.dataset.tile,
-        burstKind: 'work'
+        burstKind: 'work',
+        popupTileId: el.dataset.tile,
+        popupText: '+1 社员',
+        popupTone: 'gold'
       })) {
         markDirty();
       }
@@ -1402,7 +1061,10 @@ document.addEventListener('click', (e) => {
       if (handleSimAction(res, {
         onOk: (r) => sfx.assign(r?.assigned || 2),
         burstTileId: el.dataset.tile,
-        burstKind: 'work'
+        burstKind: 'work',
+        popupTileId: el.dataset.tile,
+        popupText: `+${res?.assigned || 1} 满员`,
+        popupTone: 'gold'
       })) {
         markDirty();
       }
@@ -1462,7 +1124,10 @@ document.addEventListener('click', (e) => {
       if (handleSimAction(res, {
         onOk: () => sfx.manure(),
         burstTileId: el.dataset.tile,
-        burstKind: 'manure'
+        burstKind: 'manure',
+        popupTileId: el.dataset.tile,
+        popupText: '+18 地力',
+        popupTone: 'fert'
       })) {
         markDirty();
       }
@@ -1474,7 +1139,10 @@ document.addEventListener('click', (e) => {
       if (handleSimAction(res, {
         onOk: () => sfx.water(),
         burstTileId: el.dataset.tile,
-        burstKind: 'water'
+        burstKind: 'water',
+        popupTileId: el.dataset.tile,
+        popupText: '+24 墒情',
+        popupTone: 'water'
       })) {
         markDirty();
       }

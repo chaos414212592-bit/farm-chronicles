@@ -1,0 +1,453 @@
+// 青禾村编年史 3D · 实时游戏 HUD 视图模板（顶部栏 / 次级条 / Toast / 镜头控制 / 快捷操控条 / 3D 世界名牌与室内热点）
+
+import { icon, seasonKey } from './icons.js';
+import { CROPS } from '../data/crops.js';
+import { DAYS_PER_TERM } from '../data/solarTerms.js';
+
+function formatRunway(runwayTerms) {
+  if (!Number.isFinite(runwayTerms)) return '充裕';
+  const v = runwayTerms >= 10
+    ? Math.floor(runwayTerms)
+    : Math.max(0, Number(runwayTerms.toFixed(1)));
+  return `约${v}节`;
+}
+
+function getWeatherIconName(weather, weatherClass, droughtActive) {
+  if (weatherClass === 'drought' || droughtActive || /旱/.test(weather || '')) return 'weather-drought';
+  if (weatherClass === 'rain' || /雨/.test(weather || '')) return 'weather-rain';
+  if (weatherClass === 'snow' || /雪/.test(weather || '')) return 'weather-snow';
+  return 'weather-sun';
+}
+
+function getWeatherChipClass(weather, weatherClass, droughtActive) {
+  if (weatherClass) return weatherClass;
+  if (droughtActive || /旱/.test(weather || '')) return 'drought';
+  if (/雨/.test(weather || '')) return 'rain';
+  if (/雪/.test(weather || '')) return 'snow';
+  return '';
+}
+
+function getIndoorSpotIconName(spot) {
+  if (!spot) return 'locate';
+  if (spot.kind === 'indoor_feed_ox') return 'ox';
+  if (spot.kind === 'indoor_manure') return 'manure-apply';
+  if (spot.kind === 'indoor_bonus') {
+    return spot.tileId === 'A2' ? 'grain' : 'crop-hybrid_rice';
+  }
+  if (spot.kind === 'upgrade_building') return 'upgrade';
+  if (spot.kind === 'open_drawer') {
+    if (spot.drawer === 'tech') return 'tab-tech';
+    if (spot.drawer === 'ledger') return 'tab-ledger';
+    if (spot.drawer === 'contest') return 'tab-contest';
+    return 'detail';
+  }
+  return 'locate';
+}
+
+/**
+ * 1. 顶部主控条（印章品牌 + 节气进度与天气 + 凹槽变速轨道 + 静音 + 4 列资源条）
+ */
+export function renderTopHudHtml({
+  state,
+  term,
+  inMode,
+  inTile,
+  mobile,
+  idleCount,
+  msDone,
+  forecast,
+  muted,
+  grainDanger,
+  weatherClass,
+  resBump = {}
+}) {
+  const fc = forecast || { runwayTerms: Infinity, burnPerTerm: 0 };
+  const runwayText = formatRunway(fc.runwayTerms);
+  const lowRunway = Number.isFinite(fc.runwayTerms) && fc.runwayTerms <= 4;
+  const tp = Math.max(0, Math.min(100, Math.round(((state.dayInTerm - 1) / DAYS_PER_TERM) * 100)));
+  const grainFloor = Math.floor(state.grain);
+  const wpFloor = Math.floor(state.workpoints);
+  const moraleRound = Math.round(state.morale);
+  const sKey = seasonKey(term?.season);
+  const wIcon = getWeatherIconName(state.weather, weatherClass, state.droughtActive);
+  const wChipCls = getWeatherChipClass(state.weather, weatherClass, state.droughtActive);
+
+  const grainLabel = mobile
+    ? (grainDanger || lowRunway ? `口粮·${runwayText}` : '口粮')
+    : `集体口粮 · ${runwayText}`;
+
+  const wpLabel = mobile
+    ? `工分·闲${idleCount}`
+    : `工分 (闲${idleCount})`;
+
+  const manureLabel = mobile
+    ? `肥·气${moraleRound}`
+    : `农家肥 · 士气${moraleRound}`;
+
+  const flagLabel = mobile ? '红旗/跃迁' : '红旗 · 跃迁';
+  const brandSub = inMode === 'interior' && inTile
+    ? `室内场景 · ${inTile.name}`
+    : '1965–1978 · 红星三小队';
+
+  return `
+    <header class="hud-top">
+      <div class="hud-pill hud-brand-pill">
+        <div class="seal-mini" aria-hidden="true">禾</div>
+        <div class="brand-txt">
+          <h1 class="hud-title">青禾村编年史</h1>
+          <div class="hud-sub">${brandSub}</div>
+        </div>
+        <div class="term-box">
+          <div class="term-line tabular">
+            <span class="season-ico" aria-hidden="true">${icon(`season-${sKey}`, { size: mobile ? 13 : 14 })}</span>
+            <span class="term-date">${state.year}·${term.name}</span>
+            <span class="w-chip ${wChipCls}">${icon(wIcon, { size: 11 })}<span>${state.weather}</span></span>
+          </div>
+          <div class="thin-bar" aria-hidden="true"><div class="thin-fill" style="width:${tp}%"></div></div>
+        </div>
+        <div class="speed-row" role="group" aria-label="时间流速">
+          <button id="btn-speed-0" class="speed-btn ${state.speed === 0 ? 'active' : ''}" data-action="speed" data-val="0" title="暂停 (Space)" aria-label="暂停">${mobile ? icon('pause', { size: 14 }) : `${icon('pause', { size: 12 })}<span>暂停</span>`}</button>
+          <button id="btn-speed-1" class="speed-btn tabular ${state.speed === 1 ? 'active' : ''}" data-action="speed" data-val="1" title="1倍速 (1)">1×</button>
+          <button id="btn-speed-2" class="speed-btn tabular ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2" title="2倍速 (2)">2×</button>
+          <button id="btn-speed-4" class="speed-btn tabular ${state.speed === 4 ? 'active' : ''}" data-action="speed" data-val="4" title="4倍速 (4)">4×</button>
+        </div>
+        <button id="btn-mute" class="mute-btn ${muted ? 'muted' : ''}" data-action="toggle-mute" title="${muted ? '开启音效' : '静音'}" aria-label="${muted ? '开启音效' : '静音'}">${icon(muted ? 'sound-off' : 'sound-on', { size: 16 })}</button>
+      </div>
+
+      <div class="hud-pill res-group">
+        <div class="res-item ${grainDanger ? 'danger' : ''}" title="每节气约耗粮 ${Math.round(fc.burnPerTerm || 0)} 斤，底线 ${state.grainWarningLine} 斤">
+          <span class="res-k">${icon('grain', { size: 13, className: 'res-ico grain' })}<span>${grainLabel}</span></span>
+          <span id="res-val-grain" class="res-val tabular ${resBump.grain || ''}">${grainFloor}斤</span>
+        </div>
+        <div class="res-item ${idleCount > 0 ? 'clickable' : ''}" ${idleCount > 0 ? 'id="btn-auto-assign" role="button" tabindex="0" data-action="auto-assign" title="点击一键智能派工"' : ''}>
+          <span class="res-k">${icon('workpoints', { size: 13, className: 'res-ico wp' })}<span>${wpLabel}</span>${idleCount > 0 ? '<em class="idle-cta">派</em>' : ''}</span>
+          <span id="res-val-workpoints" class="res-val tabular ${resBump.workpoints || ''}">${wpFloor}分</span>
+        </div>
+        <div class="res-item">
+          <span class="res-k">${icon('manure', { size: 13, className: 'res-ico manure' })}<span>${manureLabel}</span></span>
+          <span id="res-val-manure" class="res-val tabular ${resBump.manure || ''}">${state.manure}份</span>
+        </div>
+        <div class="res-item">
+          <span class="res-k">${icon('red-flag', { size: 13, className: 'res-ico flag' })}<span>${flagLabel}</span></span>
+          <span id="res-val-redFlags" class="res-val tabular ${resBump.redFlags || ''}">${state.redFlags}·${msDone}/4</span>
+        </div>
+      </div>
+    </header>`;
+}
+
+/**
+ * 2. 次级信息堆叠（仅含 室内返回条 OR 任务引导条 + 劳累一键休整；不含 Toast 与桌面镜头条）
+ */
+export function renderSubHudHtml({ state, inMode, inTile, guide, guideCollapsed, tiredCount }) {
+  let primaryBanner = '';
+
+  if (inMode === 'interior') {
+    const shortRoom = inTile ? inTile.name.replace(/（.*）/, '') : '室内场景';
+    const roomLv = inTile && state?.buildingLevels ? (state.buildingLevels[inTile.id] || 1) : 1;
+    primaryBanner = `
+      <div class="interior-banner">
+        <button id="btn-exit-interior" class="btn-primary btn-sm interior-exit-btn" data-action="exit-interior">${icon('arrow-left', { size: 14 })}<span>返回村庄</span></button>
+        <div class="interior-meta">
+          <span class="interior-room-chip"><strong>${shortRoom}</strong><em class="tabular">Lv.${roomLv}</em></span>
+          <span class="interior-hint">单指旋转 · 双指缩放</span>
+        </div>
+      </div>`;
+  } else if (guide) {
+    primaryBanner = `
+      <div class="guide-chip ${guideCollapsed ? 'collapsed' : ''}">
+        <div class="guide-head">
+          <button type="button" class="guide-toggle" data-action="toggle-guide" aria-expanded="${!guideCollapsed}">
+            <span class="guide-tag">${guide.title}</span>
+            <span class="guide-chev" aria-hidden="true">${icon(guideCollapsed ? 'chevron-down' : 'chevron-up', { size: 13 })}</span>
+          </button>
+          <button class="btn-sm guide-locate-btn" data-action="focus-tile" data-tile="${guide.focusTileId}">${icon('locate', { size: 13 })}<span>定位</span></button>
+        </div>
+        <div class="guide-msg">${guide.text}</div>
+      </div>`;
+  }
+
+  const tiredChip = tiredCount > 0
+    ? `
+      <button id="btn-rest-tired" class="tired-chip" data-action="rest-tired" title="一键调回体力过低社员休整，防止劳累病倒">
+        <span class="tired-dot" aria-hidden="true"></span>
+        ${icon('tired-alert', { size: 14, className: 'tired-ico' })}
+        <span class="tabular">劳累(${tiredCount}) · 一键休整</span>
+      </button>`
+    : '';
+
+  return `<div class="hud-sub-stack">${primaryBanner}${tiredChip}</div>`;
+}
+
+/**
+ * 3. 独立脱离文档流的 Toast 浮条（置于 .hud-top-area 之外，绝不抖动 cachedTopSafeY）
+ */
+export function renderToastHtml({ toastText, toastTone = '', toastShake = false }) {
+  if (!toastText) return '';
+  const cls = ['toast-float', toastTone || '', toastShake ? 'shake' : '']
+    .filter(Boolean)
+    .join(' ');
+  return `<div class="${cls}" role="status" aria-live="polite">${toastText}</div>`;
+}
+
+/**
+ * 4. 桌面端左下角镜头控制条（>768px 显示，释放左上 3D 村庄视野）
+ */
+export function renderDesktopCamChipHtml({ inMode }) {
+  const fullHint = inMode === 'interior'
+    ? '拖拽旋转室内 · 滚轮缩放'
+    : '左键拖动地图 · 右键旋转 · WASD / R重置';
+  const shortHint = inMode === 'interior'
+    ? '拖拽旋转 · 滚轮缩放'
+    : '左拖 · 右旋 · WASD · R重置';
+
+  return `
+    <div class="cam-chip" aria-label="镜头快捷操控">
+      <div class="cam-chip-btns">
+        <button class="cam-icon-btn" data-action="cam-rot-l" title="绕当前屏幕中心左转 (Q)" aria-label="左转">${icon('cam-rot-l', { size: 14 })}</button>
+        <button class="cam-icon-btn" data-action="cam-rot-r" title="绕当前屏幕中心右转 (E)" aria-label="右转">${icon('cam-rot-r', { size: 14 })}</button>
+        <button class="cam-icon-btn" data-action="cam-zoom-in" title="拉近 (+)" aria-label="拉近">${icon('zoom-in', { size: 14 })}</button>
+        <button class="cam-icon-btn" data-action="cam-zoom-out" title="拉远 (-)" aria-label="拉远">${icon('zoom-out', { size: 14 })}</button>
+        <button class="cam-reset-btn" data-action="cam-reset" title="重置视角 (R)" aria-label="重置视角">${icon('cam-reset', { size: 14 })}<span>全景</span></button>
+      </div>
+      <span class="cam-hint" title="${fullHint}">${shortHint}</span>
+    </div>`;
+}
+
+/**
+ * 5. 手机端单手大拇指镜头操控垫（44×44px 圆角方格 + 18px SVG + 清晰短标签）
+ */
+export function renderThumbPadHtml({ panelMode, openDrawer, cropPickerOpen, inMode, touchMode }) {
+  if (panelMode === 'detail' || openDrawer) return '';
+  const cls = [
+    'mobile-thumb-pad',
+    panelMode === 'quick' ? 'with-quick-bar' : '',
+    cropPickerOpen ? 'hidden-by-pop' : ''
+  ].filter(Boolean).join(' ');
+
+  return `
+    <div class="${cls}" aria-label="手机单手镜头操控">
+      ${inMode === 'outdoor' ? `
+        <button id="btn-touch-mode" class="thumb-btn ${touchMode === 'orbit' ? 'mode-orbit' : ''}" data-action="toggle-touch-mode" title="切换单指平移或绕屏心旋转">
+          <span class="thumb-btn-icon">${icon(touchMode === 'orbit' ? 'cam-orbit' : 'cam-pan', { size: 18 })}</span>
+          <span class="thumb-btn-lbl">${touchMode === 'orbit' ? '旋转' : '拖动'}</span>
+        </button>
+      ` : ''}
+      <button class="thumb-btn" data-action="cam-rot-r" title="绕屏心顺时针转45°">
+        <span class="thumb-btn-icon">${icon('cam-rot-r', { size: 18 })}</span>
+        <span class="thumb-btn-lbl">转角</span>
+      </button>
+      <button class="thumb-btn" data-action="cam-reset" title="重置全景">
+        <span class="thumb-btn-icon">${icon('cam-reset', { size: 18 })}</span>
+        <span class="thumb-btn-lbl">全景</span>
+      </button>
+    </div>`;
+}
+
+/**
+ * 6. 底部紧凑快捷操控条 + 单行横向吸附选种带
+ */
+export function renderQuickBarHtml({
+  state,
+  tile,
+  pos,
+  workers,
+  idleCount,
+  unlockedCrops,
+  winterNow,
+  cropPickerOpen,
+  mobile,
+  enterAnim,
+  nextUp,
+  curLv,
+  computeCropYieldBreakdown
+}) {
+  if (!tile) return '';
+  const shortName = tile.name.replace(/（.*）/, '');
+  const canEnter = Boolean(pos && pos.enterable && tile.fog === 'unlocked');
+
+  let metaHtml = '';
+  let progHtml = '';
+
+  if (tile.fog === 'shrouded') {
+    metaHtml = '<span class="qb-pill">未探索</span>';
+  } else if (tile.fog === 'preview') {
+    const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
+    metaHtml = `
+      <span class="qb-pill accent tabular">${tile.projectName} ${pct}%</span>
+      <span class="qb-pill tabular">耗粮${tile.projectGrainCost}</span>`;
+    progHtml = `<div class="qb-prog"><div class="qb-prog-fill project" style="width:${Math.min(100, pct)}%"></div></div>`;
+  } else if (tile.kind === 'field') {
+    const fertWarn = tile.fertility < 48 ? 'warn' : '';
+    const waterWarn = tile.moisture < 36 ? 'warn' : '';
+    metaHtml = `
+      <span class="qb-pill tabular ${fertWarn}" title="土壤地力">${icon('soil', { size: 12 })}${mobile ? '' : '<span>地力</span>'}<span>${Math.round(tile.fertility)}</span></span>
+      <span class="qb-pill tabular ${waterWarn}" title="土壤墒情">${icon('water-drop', { size: 12 })}${mobile ? '' : '<span>墒情</span>'}<span>${Math.round(tile.moisture)}${tile.irrigated ? '·渠' : ''}</span></span>`;
+    if (tile.cropId) {
+      const pct = Math.min(100, Math.round(tile.cropProgress || 0));
+      progHtml = `<div class="qb-prog"><div class="qb-prog-fill crop" style="width:${pct}%"></div></div>`;
+    }
+  } else if (tile.kind === 'livestock') {
+    metaHtml = `
+      <span class="qb-pill tabular">Lv.${curLv}</span>
+      <span class="qb-pill tabular" title="黄牛健康">${icon('ox', { size: 12 })}<span>${tile.oxHealth}%</span></span>
+      <span class="qb-pill tabular" title="沤肥进度">${icon('manure', { size: 12 })}<span>${Math.round(tile.manureProgress)}%</span></span>`;
+  } else if (tile.kind === 'self_plot') {
+    const pct = Math.min(100, Math.round(tile.harvestProgress || 0));
+    metaHtml = `<span class="qb-pill tabular">自留 ${pct}%</span>`;
+    progHtml = `<div class="qb-prog"><div class="qb-prog-fill crop" style="width:${pct}%"></div></div>`;
+  } else if (tile.kind === 'granary') {
+    metaHtml = `
+      <span class="qb-pill tabular">Lv.${curLv}</span>
+      <span class="qb-pill tabular">${icon('grain', { size: 12 })}<span>${Math.floor(state.grain)}斤</span></span>`;
+  } else if (tile.kind === 'research' || tile.kind === 'hq') {
+    metaHtml = `<span class="qb-pill tabular">Lv.${curLv}</span>`;
+  }
+
+  let laborCtrl = '';
+  if (tile.fog !== 'shrouded' && tile.maxWorkers > 0) {
+    const full = workers.length >= tile.maxWorkers;
+    const canFill = !full && idleCount > 0;
+    const pipsHtml = workers.length > 0
+      ? `<span class="qb-pips" aria-label="在岗体力">${workers.map((w) => `<i class="qb-pip ${w.stamina < 28 ? 'low' : w.stamina < 55 ? 'mid' : 'high'}" title="${w.name} 体力${Math.round(w.stamina)}"></i>`).join('')}</span>`
+      : '';
+    laborCtrl = `
+      <div class="qb-stepper" aria-label="快捷派工">
+        <button id="qb-minus" class="qb-step-btn" data-action="quick-unassign" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''} title="调回一人" aria-label="调回一人">${icon('zoom-out', { size: 14 })}</button>
+        <div class="qb-step-center">
+          <span class="qb-step-val tabular">${workers.length}/${tile.maxWorkers}${mobile ? '' : '人'}</span>
+          ${pipsHtml}
+        </div>
+        <button id="qb-plus" class="qb-step-btn ${canFill ? 'primary' : ''}" data-action="quick-assign" data-tile="${tile.id}" ${full || idleCount === 0 ? 'disabled' : ''} title="派驻一人" aria-label="派驻一人">${icon('zoom-in', { size: 14 })}</button>
+        ${canFill && tile.maxWorkers - workers.length > 1 ? `<button id="qb-fill" class="qb-chip-btn" data-action="fill-tile" data-tile="${tile.id}" title="一键派满">${mobile ? '满' : `${icon('fill-all', { size: 12 })}<span>满员</span>`}</button>` : ''}
+      </div>`;
+  }
+
+  let extraOps = '';
+  let cropPop = '';
+
+  if (tile.fog === 'shrouded') {
+    const cond = tile.requiresTile
+      ? `需先完成节点「${tile.requiresTile}」解锁`
+      : tile.requiresEvent
+      ? '开垦至 3 块熟田或 1966 年惊蛰后显露'
+      : `需累计拥有至少 ${tile.requiresUnlockedFields} 块熟田`;
+    extraOps = `<span class="qb-hint">${cond}</span>`;
+  } else if (tile.fog === 'unlocked' && tile.kind === 'field') {
+    const crop = tile.cropId ? CROPS[tile.cropId] : null;
+    const cropShort = crop ? (mobile ? crop.shortName.slice(0, 2) : crop.shortName) : '';
+    const cropLabel = crop ? `${cropShort} ${Math.round(tile.cropProgress)}%` : '选种';
+    const fertHot = tile.fertility < 55 && state.manure > 0;
+    const waterHot = tile.moisture < 42 && workers.length > 0;
+
+    extraOps = `
+      <button id="qb-crop-toggle" class="qb-act-btn qb-crop-toggle ${cropPickerOpen ? 'active' : ''}" data-action="toggle-crop-picker" title="快捷换种">
+        <span class="qb-btn-txt tabular">${cropLabel}</span>
+        ${icon(cropPickerOpen ? 'chevron-up' : 'chevron-down', { size: 12 })}
+      </button>
+      <button id="qb-manure" class="qb-act-btn ${fertHot ? 'btn-green' : ''}" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''} title="施农家肥 (+18地力)">
+        ${icon('manure-apply', { size: 13 })}
+        <span class="tabular">${mobile ? `肥${state.manure}` : `肥(${state.manure})`}</span>
+      </button>
+      <button id="qb-water" class="qb-act-btn ${waterHot ? 'btn-water' : ''}" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''} title="挑水灌溉 (+24墒情)">
+        ${icon('water-drop', { size: 13 })}
+        <span>浇水</span>
+      </button>`;
+
+    if (cropPickerOpen) {
+      cropPop = `
+        <div class="quick-crop-pop" aria-label="快捷换种">
+          ${unlockedCrops.map((c) => {
+            const bd = computeCropYieldBreakdown(state, tile, c);
+            const ideal = Array.isArray(c.idealSowTerms) && c.idealSowTerms.includes(state.termIndex);
+            const winterLocked = winterNow && !c.isWinterHardy;
+            const cls = [
+              'qcrop-btn',
+              tile.cropId === c.id ? 'active' : '',
+              ideal && !winterLocked ? 'ideal' : '',
+              winterLocked ? 'winter-locked' : ''
+            ].filter(Boolean).join(' ');
+            const badge = winterLocked
+              ? '<em class="qcrop-badge winter">冬闲</em>'
+              : ideal
+              ? '<em class="qcrop-badge ideal">适期+15%</em>'
+              : '';
+            const fertSign = c.fertilityDelta > 0 ? `+${c.fertilityDelta}` : `${c.fertilityDelta}`;
+            const fertCls = c.fertilityDelta > 0 ? 'pos' : 'neg';
+            return `
+              <button class="${cls}" style="--crop-color:${c.color || '#6b9454'}" data-action="plant" data-tile="${tile.id}" data-crop="${c.id}" ${winterLocked ? 'disabled' : ''}>
+                <span class="qcrop-top">
+                  <span class="qcrop-ico" aria-hidden="true">${icon(`crop-${c.id}`, { size: 14 })}</span>
+                  <span class="qcrop-name">${c.shortName}</span>
+                </span>
+                ${badge ? `<span class="qcrop-badge-row">${badge}</span>` : ''}
+                <span class="qcrop-meta tabular">
+                  <span>预产${bd.total}</span>
+                  <span class="qcrop-fert ${fertCls}">力${fertSign}</span>
+                </span>
+              </button>`;
+          }).join('')}
+        </div>`;
+    }
+  } else {
+    const ops = [];
+    if (canEnter) {
+      ops.push(`<button id="btn-enter-interior" class="qb-act-btn btn-water" data-action="enter-interior" data-tile="${tile.id}">${icon('enter-door', { size: 14 })}<span>进室内</span></button>`);
+    }
+    if (nextUp) {
+      const canAfford = state.grain >= nextUp.costGrain && state.workpoints >= nextUp.costWorkpoints;
+      ops.push(`<button id="btn-upgrade-building" class="qb-act-btn btn-primary" data-action="upgrade-building" data-tile="${tile.id}" ${canAfford ? '' : 'disabled'} title="需粮${nextUp.costGrain}·分${nextUp.costWorkpoints}">${icon('upgrade', { size: 14 })}<span class="tabular">升Lv.${nextUp.nextLevel}</span></button>`);
+    }
+    if (tile.kind === 'hq' && idleCount > 0) {
+      ops.push(`<button class="qb-act-btn btn-primary" data-action="auto-assign">${icon('workers', { size: 14 })}<span class="tabular">全队派工(${idleCount})</span></button>`);
+    }
+    extraOps = ops.join('');
+  }
+
+  return `
+    <div id="quick-bar" class="quick-bar ${enterAnim ? 'enter-anim' : ''}" aria-label="地块快捷操控">
+      ${cropPop}
+      <div class="qb-head">
+        <div class="qb-title-group">
+          <span class="qb-name">${shortName}</span>
+          ${metaHtml}
+        </div>
+        <div class="qb-head-btns">
+          <button id="qb-detail-btn" class="qb-link-btn" data-action="open-detail" title="展开完整详情">${icon('detail', { size: 13 })}<span>详情</span></button>
+          <button class="qb-close-btn" data-action="close-panel" title="关闭" aria-label="关闭">${icon('close', { size: 14 })}</button>
+        </div>
+      </div>
+      ${progHtml}
+      <div class="qb-actions">
+        ${laborCtrl}
+        <div class="qb-extra">${extraOps}</div>
+      </div>
+    </div>`;
+}
+
+/**
+ * 7. 3D 室外世界悬浮建筑名牌内部模板（#wtag-${tile.id}）
+ */
+export function renderWorldTagInnerHtml({ tile, shortName, stat, warn, canEnter, workers, mobile }) {
+  const enterChip = canEnter
+    ? `<span class="wt-enter" data-action="enter-interior" data-tile="${tile.id}" title="一键进入室内">${icon('enter-door', { size: 11 })}<span>${mobile ? '进' : '可进入'}</span></span>`
+    : '';
+  const workersChip = tile.maxWorkers > 0 && tile.fog !== 'shrouded'
+    ? `<span class="wt-workers tabular">${icon('workers', { size: 11 })}<span>${workers}/${tile.maxWorkers}</span></span>`
+    : '';
+
+  return `<span class="wt-code">${tile.id}</span><span class="wt-name">${shortName}</span><span class="wt-stat tabular ${warn ? 'warn' : ''}">${stat}</span>${enterChip}${workersChip}`;
+}
+
+/**
+ * 8. 3D 室内互动热点标注内部模板（#ihot-${i}）
+ */
+export function renderIndoorHotspotInnerHtml({ spot, ready, isAction }) {
+  const icoName = getIndoorSpotIconName(spot);
+  const badge = isAction
+    ? (ready
+      ? '<span class="wt-badge ready">可照料</span>'
+      : `<span class="wt-badge done">${icon('check-seal', { size: 11 })}<span>已照料</span></span>`)
+    : '';
+
+  return `<span class="ihot-ico" aria-hidden="true">${icon(icoName, { size: 14 })}</span><span class="wt-name">${spot.label}</span>${badge}`;
+}
