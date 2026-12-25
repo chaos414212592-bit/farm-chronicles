@@ -9,14 +9,99 @@ import {
 import { buildNodeGroup } from './BuildingModels.js';
 import { createInteriorScene } from './InteriorScenes.js';
 import { isCanalUnlocked } from '../engine/simulation.js';
-import { isWinterTerm } from '../data/solarTerms.js';
+import { isWinterTerm, getSolarTerm } from '../data/solarTerms.js';
 
-// Three.js 主引擎：支持桌面键鼠 + 手机原生多点触控（单指平移/旋转切换、双指捏合缩放、双指旋转与俯仰，全部严格绕当前屏幕视角中心）
+// Three.js 主引擎：支持桌面键鼠 + 手机原生多点触控（1:1 贴地平移、惯性滑行、软边界回弹、
+// 双指防误触捏合/旋转/俯仰、零重建 3D 选中与反馈粒子、四季动态光照与天气、无穿墙室内剖面相机）
+
+const OVERSCROLL = 5.5;
+const EDGE_RESIST = 0.3;
+const INTERIOR_MIN_YAW = 0.15;
+const INTERIOR_MAX_YAW = 1.42;
+const INTERIOR_MIN_PITCH = 0.34;
+const INTERIOR_MAX_PITCH = 1.06;
+
+const BURST_POOL_SIZE = 48;
+const BURST_EMIT_COUNT = 14;
+const WEATHER_COUNT = 160;
+const SMOKE_POOL_SIZE = 16;
+
+const BURST_PALETTES = {
+  harvest: [0xffd447, 0xffb703, 0xfff3b0],
+  upgrade: [0xffd447, 0xd93829, 0xff7b47],
+  water:   [0x4fc3f7, 0x81d4fa, 0xe1f5fe],
+  manure:  [0x4caf50, 0x81c784, 0xc8e6c9],
+  work:    [0xfff3d6, 0xffe0a3, 0xf7c873]
+};
+
+const SEASON_THEMES = {
+  '春': {
+    bg: 0xe2eef2, fogDens: 0.0080,
+    hemiSky: 0xf4f9ff, hemiGround: 0x837252, hemiInt: 0.96,
+    sunCol: 0xfff3dc, sunInt: 2.02,
+    grass: 0xdff5be, foliageDeep: 0x457539, foliageMid: 0x629648, foliageWillow: 0x8cc25a
+  },
+  '夏': {
+    bg: 0xcce4f5, fogDens: 0.0074,
+    hemiSky: 0xe6f4ff, hemiGround: 0x726845, hemiInt: 0.95,
+    sunCol: 0xfff6e0, sunInt: 2.15,
+    grass: 0xf4fce8, foliageDeep: 0x3b6633, foliageMid: 0x527f3f, foliageWillow: 0x6f994d
+  },
+  '秋': {
+    bg: 0xecdcc4, fogDens: 0.0086,
+    hemiSky: 0xfff1dc, hemiGround: 0x8c6e46, hemiInt: 0.92,
+    sunCol: 0xffe0a8, sunInt: 1.98,
+    grass: 0xead096, foliageDeep: 0x9c6a2b, foliageMid: 0xd28b2c, foliageWillow: 0xd9a83c
+  },
+  '冬': {
+    bg: 0xd8e3ec, fogDens: 0.0098,
+    hemiSky: 0xe6eff8, hemiGround: 0x82898f, hemiInt: 0.88,
+    sunCol: 0xf0f5ff, sunInt: 1.65,
+    grass: 0xdce6ee, foliageDeep: 0x556b58, foliageMid: 0x758578, foliageWillow: 0x9aa49c
+  }
+};
+
+function createFallbackParticleSprite() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.65)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createRainStreakSprite() {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.strokeStyle = 'rgba(220,242,255,0.92)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(21, 6);
+  ctx.lineTo(11, 58);
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
 
 export class FarmWorld3D {
   constructor(canvas, callbacks) {
     this.canvas = canvas;
-    this.callbacks = callbacks;
+    this.callbacks = callbacks || {};
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -28,6 +113,15 @@ export class FarmWorld3D {
     this.renderer.toneMappingExposure = 1.08;
 
     this.mats = createMaterialLibrary();
+    this.sharedMaterials = new Set();
+    this._collectSharedMaterials();
+
+    this._particleTex = (this.mats.textures && this.mats.textures.particleSprite) || createFallbackParticleSprite();
+    this._rainStreakTex = createRainStreakSprite();
+
+    // 不可见命中盒共享材质（hitRoot 不加入场景，0 GPU 开销）
+    this.hitMat = new THREE.MeshBasicMaterial();
+    this.sharedMaterials.add(this.hitMat);
 
     // ===== 室外大世界场景 =====
     this.outdoorScene = new THREE.Scene();
@@ -56,6 +150,31 @@ export class FarmWorld3D {
     this.nodesRoot = new THREE.Group();
     this.outdoorScene.add(this.nodesRoot);
 
+    // 离线射线检测命中盒（不加入渲染场景树）
+    this.hitRoot = new THREE.Group();
+    this.interiorHitRoot = new THREE.Group();
+
+    // 零重建 3D 选中环、悬停环、点击波纹、粒子特效层
+    this.fxRoot = new THREE.Group();
+    this.outdoorScene.add(this.fxRoot);
+
+    // 季节 & 生态可选引用（兼容特性检测）
+    this.blossomGroup = null;
+    this.snowCapGroup = null;
+    this.canalDucks = [];
+    this.canalCurve = null;
+
+    this.selectedTileId = null;
+    this._lightTarget = null;
+    this._lightInitialized = false;
+    this.weatherMode = 'none';
+
+    this._initSelectionAndHoverRings();
+    this._initTapRipples();
+    this._initBurstPool();
+    this._initWeatherPoints();
+    this._initChimneySmoke();
+
     this.camera = new THREE.PerspectiveCamera(40, 1.6, 0.4, 240);
 
     // 手机单指操作模式：'pan'（单指拖动大地图）| 'orbit'（单指绕屏幕中心旋转）
@@ -70,11 +189,18 @@ export class FarmWorld3D {
       targetTx: -6, targetTy: 0.2, targetTz: 4
     };
 
+    // 惯性滑行速度与指针状态
+    this.vel = { tx: 0, tz: 0, yaw: 0 };
+    this._pointerCount = 0;
+    this._lastMoveTs = 0;
+
     // 室内 3D 剖面场景状态与相机
     this.mode = 'outdoor';
     this.interiorTileId = null;
     this.interiorScene = null;
     this.interiorHotspots = [];
+    this._interiorActionGroups = new Map();
+    this._hoveredInteriorId = null;
     this.interiorCam = {
       yaw: 0.68, targetYaw: 0.68,
       pitch: 0.56, targetPitch: 0.56,
@@ -82,19 +208,299 @@ export class FarmWorld3D {
       tx: 0, ty: 1.4, tz: 0
     };
 
-    this.animRefs = { flags: [], villagers: [], drones: [], cropMeshes: [] };
+    this.animRefs = this._createEmptyAnimRefs();
     this.lastCanalState = null;
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
     this.keys = new Set();
+
+    // 复用临时对象，避免每帧 GC
+    this._tmpVec = new THREE.Vector3();
+    this._tmpDummy = new THREE.Object3D();
+    this._tmpColor = new THREE.Color();
+    this._groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
     this._bindControls();
     this._onResize();
     window.addEventListener('resize', () => this._onResize());
   }
 
+  _collectSharedMaterials() {
+    for (const val of Object.values(this.mats)) {
+      if (!val) continue;
+      if (val.isMaterial) {
+        this.sharedMaterials.add(val);
+      } else if (Array.isArray(val)) {
+        for (const item of val) {
+          if (item && item.isMaterial) this.sharedMaterials.add(item);
+        }
+      }
+    }
+  }
+
+  _createEmptyAnimRefs() {
+    return {
+      flags: [],
+      villagers: [],
+      drones: [],
+      cropMeshes: [],
+      animals: [],
+      chimneys: [],
+      readyIcons: []
+    };
+  }
+
+  disposeGroup(group) {
+    if (!group) return;
+    group.traverse((obj) => {
+      // Three.js Sprite 共享全局内部 quad BufferGeometry，切勿 dispose Sprite 几何体
+      if (obj.geometry && !obj.isSprite && !(obj.geometry.userData && obj.geometry.userData.shared)) {
+        obj.geometry.dispose();
+      }
+      if (obj.material) {
+        const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of list) {
+          if (m && !this.sharedMaterials.has(m)) {
+            m.dispose();
+          }
+        }
+      }
+    });
+    while (group.children.length) {
+      group.remove(group.children[0]);
+    }
+  }
+
+  _initSelectionAndHoverRings() {
+    // 持久脉动选中环（零重建切换）
+    const selGroup = new THREE.Group();
+    const outerGeo = new THREE.RingGeometry(0.92, 1.03, 48);
+    outerGeo.rotateX(-Math.PI / 2);
+    this._selRingMat = new THREE.MeshBasicMaterial({
+      color: 0xd93829,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const outerMesh = new THREE.Mesh(outerGeo, this._selRingMat);
+    outerMesh.renderOrder = 2;
+    selGroup.add(outerMesh);
+
+    const innerGeo = new THREE.RingGeometry(0.83, 0.92, 48);
+    innerGeo.rotateX(-Math.PI / 2);
+    this._selInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      transparent: true,
+      opacity: 0.35,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const innerMesh = new THREE.Mesh(innerGeo, this._selInnerMat);
+    innerMesh.position.y = -0.01;
+    innerMesh.renderOrder = 1;
+    selGroup.add(innerMesh);
+
+    selGroup.visible = false;
+    selGroup.userData.baseR = 5;
+    this.selectionRing = selGroup;
+    this.fxRoot.add(this.selectionRing);
+
+    // 桌面端轻量悬停金环
+    const hoverGeo = new THREE.RingGeometry(0.95, 1.03, 40);
+    hoverGeo.rotateX(-Math.PI / 2);
+    this._hoverRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf4c553,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    this.hoverRing = new THREE.Mesh(hoverGeo, this._hoverRingMat);
+    this.hoverRing.visible = false;
+    this.hoverRing.renderOrder = 1;
+    this.fxRoot.add(this.hoverRing);
+  }
+
+  _initTapRipples() {
+    this.tapRipples = [];
+    this._rippleCursor = 0;
+    const geo = new THREE.RingGeometry(0.76, 1.0, 32);
+    geo.rotateX(-Math.PI / 2);
+    geo.userData.shared = true;
+    for (let i = 0; i < 3; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffdf7e,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.visible = false;
+      mesh.renderOrder = 3;
+      this.fxRoot.add(mesh);
+      this.tapRipples.push({ mesh, mat, age: 1, maxAge: 0.46, startR: 0.5, endR: 3.4 });
+    }
+  }
+
+  _initBurstPool() {
+    const geo = new THREE.OctahedronGeometry(0.19, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.burstMesh = new THREE.InstancedMesh(geo, mat, BURST_POOL_SIZE);
+    this.burstMesh.castShadow = false;
+    this.burstMesh.receiveShadow = false;
+    this.burstMesh.frustumCulled = false;
+
+    this._burstSlots = [];
+    this._burstCursor = 0;
+    this._burstDirty = false;
+    const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    const white = new THREE.Color(0xffffff);
+    for (let i = 0; i < BURST_POOL_SIZE; i++) {
+      this.burstMesh.setMatrixAt(i, zeroMat);
+      this.burstMesh.setColorAt(i, white);
+      this._burstSlots.push({
+        active: false,
+        age: 1,
+        maxAge: 0.85,
+        x: 0, y: 0, z: 0,
+        vx: 0, vy: 0, vz: 0,
+        rot: 0, rotSpeed: 0, baseScale: 1
+      });
+    }
+    this.burstMesh.instanceMatrix.needsUpdate = true;
+    if (this.burstMesh.instanceColor) this.burstMesh.instanceColor.needsUpdate = true;
+    this.fxRoot.add(this.burstMesh);
+  }
+
+  _initWeatherPoints() {
+    const positions = new Float32Array(WEATHER_COUNT * 3);
+    this.weatherMeta = [];
+    for (let i = 0; i < WEATHER_COUNT; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 76;
+      positions[i * 3 + 1] = 0.8 + Math.random() * 25;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 58;
+      this.weatherMeta.push({
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.8 + Math.random() * 0.45,
+        driftX: (Math.random() - 0.5) * 1.4,
+        driftZ: (Math.random() - 0.5) * 1.2
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.weatherMat = new THREE.PointsMaterial({
+      size: 0.55,
+      map: this._particleTex,
+      color: 0xf8bfd0,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      sizeAttenuation: true
+    });
+    this.weatherPoints = new THREE.Points(geo, this.weatherMat);
+    this.weatherPoints.frustumCulled = false;
+    this.weatherPoints.visible = false;
+    this.outdoorScene.add(this.weatherPoints);
+  }
+
+  _initChimneySmoke() {
+    this.smokeGroup = new THREE.Group();
+    this.smokePuffs = [];
+    this._smokeTimer = 0;
+    this._smokeChimneyIdx = 0;
+    this._smokeCursor = 0;
+    for (let i = 0; i < SMOKE_POOL_SIZE; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: this._particleTex,
+        color: 0xf3efe6,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.visible = false;
+      this.smokeGroup.add(sprite);
+      this.smokePuffs.push({
+        sprite, mat,
+        active: false,
+        age: 1, maxAge: 3.4,
+        x: 0, y: 0, z: 0,
+        vx: 0.45, vy: 0.85, vz: 0.16,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+    this.outdoorScene.add(this.smokeGroup);
+  }
+
   setTouchMode(mode) {
     this.touchOneFingerMode = mode === 'orbit' ? 'orbit' : 'pan';
+  }
+
+  setSelectedTile(tileId) {
+    this.selectedTileId = tileId || null;
+    if (!tileId || !NODE_WORLD_POS[tileId]) {
+      this.selectionRing.visible = false;
+      return;
+    }
+    const p = NODE_WORLD_POS[tileId];
+    const baseY = getTerrainHeight(p.x, p.z);
+    this.selectionRing.position.set(p.x, baseY + 0.24, p.z);
+    this.selectionRing.userData.baseR = p.r;
+    this.selectionRing.scale.set(p.r, 1, p.r);
+    this.selectionRing.visible = true;
+    if (this.hoverRing.visible && this.hoverRing.userData.tileId === tileId) {
+      this.hoverRing.visible = false;
+    }
+  }
+
+  spawnTapRipple(worldPos, isHit = true) {
+    if (!worldPos) return;
+    const slot = this.tapRipples[this._rippleCursor];
+    this._rippleCursor = (this._rippleCursor + 1) % this.tapRipples.length;
+    const groundY = getTerrainHeight(worldPos.x, worldPos.z);
+    slot.mesh.position.set(worldPos.x, groundY + 0.26, worldPos.z);
+    slot.mat.color.setHex(isHit ? 0xffd76e : 0xf2ece1);
+    slot.startR = isHit ? 0.65 : 0.35;
+    slot.endR = isHit ? 3.9 : 2.1;
+    slot.maxAge = isHit ? 0.48 : 0.38;
+    slot.age = 0;
+    slot.mesh.scale.set(slot.startR, 1, slot.startR);
+    slot.mat.opacity = 0.72;
+    slot.mesh.visible = true;
+  }
+
+  spawnBurst(tileId, kind = 'work') {
+    const p = NODE_WORLD_POS[tileId];
+    if (!p) return;
+    const palette = BURST_PALETTES[kind] || BURST_PALETTES.work;
+    const baseY = getTerrainHeight(p.x, p.z) + Math.min(2.4, (p.labelY || 2.5) * 0.55);
+
+    for (let i = 0; i < BURST_EMIT_COUNT; i++) {
+      const idx = this._burstCursor;
+      this._burstCursor = (this._burstCursor + 1) % BURST_POOL_SIZE;
+      const s = this._burstSlots[idx];
+      const ang = (i / BURST_EMIT_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+      const spd = 1.4 + Math.random() * 2.2;
+      s.active = true;
+      s.age = 0;
+      s.maxAge = 0.72 + Math.random() * 0.34;
+      s.x = p.x + Math.cos(ang) * (0.4 + Math.random() * 1.1);
+      s.y = baseY + Math.random() * 0.55;
+      s.z = p.z + Math.sin(ang) * (0.4 + Math.random() * 1.1);
+      s.vx = Math.cos(ang) * spd;
+      s.vy = 3.2 + Math.random() * 2.9;
+      s.vz = Math.sin(ang) * spd;
+      s.rot = Math.random() * Math.PI * 2;
+      s.rotSpeed = (Math.random() - 0.5) * 8.5;
+      s.baseScale = 0.75 + Math.random() * 0.65;
+
+      this._tmpColor.setHex(palette[i % palette.length]);
+      this.burstMesh.setColorAt(idx, this._tmpColor);
+    }
+    if (this.burstMesh.instanceColor) this.burstMesh.instanceColor.needsUpdate = true;
+    this._burstDirty = true;
   }
 
   _onResize() {
@@ -107,35 +513,80 @@ export class FarmWorld3D {
     this.camera.updateProjectionMatrix();
   }
 
-  _panCamera(dx, dy) {
-    const cam = this.outdoorCam;
-    const panScale = cam.dist * 0.0016;
-    const cosY = Math.cos(cam.yaw);
-    const sinY = Math.sin(cam.yaw);
-    const moveX = (-dx * cosY - dy * sinY) * panScale;
-    const moveZ = (dx * sinY - dy * cosY) * panScale;
-    cam.targetTx = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, cam.targetTx + moveX));
-    cam.targetTz = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, cam.targetTz + moveZ));
-    cam.targetTy = Math.max(0, getTerrainHeight(cam.targetTx, cam.targetTz));
+  _zeroVelocity() {
+    this.vel.tx = 0;
+    this.vel.tz = 0;
+    this.vel.yaw = 0;
   }
 
-  _orbitCamera(dx, dy) {
-    const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
-    cam.targetYaw -= dx * 0.0072;
-    const minP = this.mode === 'interior' ? 0.25 : 0.26;
-    const maxP = this.mode === 'interior' ? 1.15 : 1.24;
-    cam.targetPitch = Math.max(minP, Math.min(maxP, cam.targetPitch + dy * 0.0058));
+  _panCamera(dx, dy, instDt = 0) {
+    const cam = this.outdoorCam;
+    const h = Math.max(1, this.canvas.clientHeight);
+    const fovRad = THREE.MathUtils.degToRad(this.camera.fov);
+    const worldPerPx = (2 * cam.dist * Math.tan(fovRad * 0.5)) / h;
+    const pitchComp = 1 / Math.max(0.42, Math.sin(cam.pitch));
+    const cosY = Math.cos(cam.yaw);
+    const sinY = Math.sin(cam.yaw);
+
+    let moveX = (-dx * cosY - dy * sinY * pitchComp) * worldPerPx;
+    let moveZ = (dx * sinY - dy * cosY * pitchComp) * worldPerPx;
+
+    // 软边界阻尼（允许最多 5.5m 弹性越界，松手平滑弹回）
+    if ((cam.targetTx < WORLD_BOUNDS.minX && moveX < 0) || (cam.targetTx > WORLD_BOUNDS.maxX && moveX > 0)) {
+      moveX *= EDGE_RESIST;
+    }
+    if ((cam.targetTz < WORLD_BOUNDS.minZ && moveZ < 0) || (cam.targetTz > WORLD_BOUNDS.maxZ && moveZ > 0)) {
+      moveZ *= EDGE_RESIST;
+    }
+
+    cam.targetTx = clamp(cam.targetTx + moveX, WORLD_BOUNDS.minX - OVERSCROLL, WORLD_BOUNDS.maxX + OVERSCROLL);
+    cam.targetTz = clamp(cam.targetTz + moveZ, WORLD_BOUNDS.minZ - OVERSCROLL, WORLD_BOUNDS.maxZ + OVERSCROLL);
+    const clampedX = clamp(cam.targetTx, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
+    const clampedZ = clamp(cam.targetTz, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+    cam.targetTy = Math.max(0, getTerrainHeight(clampedX, clampedZ));
+
+    if (instDt > 0) {
+      const vx = clamp(moveX / instDt, -85, 85);
+      const vz = clamp(moveZ / instDt, -85, 85);
+      this.vel.tx = this.vel.tx * 0.45 + vx * 0.55;
+      this.vel.tz = this.vel.tz * 0.45 + vz * 0.55;
+    }
+  }
+
+  _orbitCamera(dx, dy, instDt = 0) {
+    const isInterior = this.mode === 'interior';
+    const cam = isInterior ? this.interiorCam : this.outdoorCam;
+    const dYaw = -dx * 0.0072;
+    cam.targetYaw += dYaw;
+    if (isInterior) {
+      cam.targetYaw = clamp(cam.targetYaw, INTERIOR_MIN_YAW, INTERIOR_MAX_YAW);
+    }
+    const minP = isInterior ? INTERIOR_MIN_PITCH : 0.26;
+    const maxP = isInterior ? INTERIOR_MAX_PITCH : 1.24;
+    cam.targetPitch = clamp(cam.targetPitch + dy * 0.0058, minP, maxP);
+
+    if (instDt > 0) {
+      const vyaw = clamp(dYaw / instDt, -6, 6);
+      this.vel.yaw = this.vel.yaw * 0.45 + vyaw * 0.55;
+    }
   }
 
   _bindControls() {
-    // 追踪所有活跃触点（兼容鼠标 + 单指 + 双指捏合/旋转/俯仰）
-    const activePointers = new Map(); // pointerId -> { x, y, startX, startY, type, button }
+    // 追踪所有活跃触点（兼容鼠标 + 单指 + 双指防误触捏合/旋转/俯仰 + 标签拖动穿透）
+    const activePointers = new Map(); // pointerId -> { x, y, startX, startY, type, button, external }
     let singleDragMode = 'pan';
     let singleMoved = 0;
+    let dragStarted = false;
     let hadMultiTouch = false;
     let prevPinchDist = 0;
     let prevPinchAngle = 0;
     let prevMidY = 0;
+    let prevY1 = 0;
+    let prevY2 = 0;
+    let cumTwist = 0;
+    let cumTilt = 0;
+    let twistUnlocked = false;
+    let tiltUnlocked = false;
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -144,155 +595,357 @@ export class FarmWorld3D {
       return arr.length >= 2 ? [arr[0], arr[1]] : null;
     };
 
+    const initMultiTouch = () => {
+      hadMultiTouch = true;
+      this._zeroVelocity();
+      const pair = getTwoPointers();
+      if (!pair) return;
+      const [p1, p2] = pair;
+      prevPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      prevPinchAngle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+      prevMidY = (p1.y + p2.y) * 0.5;
+      prevY1 = p1.y;
+      prevY2 = p2.y;
+      cumTwist = 0;
+      cumTilt = 0;
+      twistUnlocked = false;
+      tiltUnlocked = false;
+    };
+
+    const pickSingleDragMode = (pointerType, button, shiftKey) => {
+      if (this.mode === 'interior') return 'orbit';
+      if (pointerType === 'touch') return this.touchOneFingerMode;
+      return (button === 2 || button === 1 || shiftKey) ? 'orbit' : 'pan';
+    };
+
+    // 暴露给 #world-labels 的拖动穿透入口
+    this.startExternalDrag = (clientX, clientY, pointerId, pointerType = 'touch') => {
+      if (activePointers.has(pointerId)) return;
+      this._zeroVelocity();
+      this._lastMoveTs = performance.now();
+      activePointers.set(pointerId, {
+        x: clientX,
+        y: clientY,
+        startX: clientX,
+        startY: clientY,
+        type: pointerType,
+        button: 0,
+        external: true
+      });
+      this._pointerCount = activePointers.size;
+
+      if (activePointers.size === 1) {
+        hadMultiTouch = false;
+        singleMoved = 16;
+        dragStarted = true; // 标签层已超过死区，立即开始丝滑拖动
+        singleDragMode = pickSingleDragMode(pointerType, 0, false);
+      } else if (activePointers.size === 2) {
+        initMultiTouch();
+      }
+    };
+
+    const handleMove = (e) => {
+      const ptr = activePointers.get(e.pointerId);
+      if (!ptr) return;
+
+      const dx = e.clientX - ptr.x;
+      const dy = e.clientY - ptr.y;
+      ptr.x = e.clientX;
+      ptr.y = e.clientY;
+
+      const now = performance.now();
+
+      if (activePointers.size === 1 && !hadMultiTouch) {
+        const step = Math.hypot(dx, dy);
+        singleMoved += step;
+        const slop = ptr.type === 'touch' ? 9 : 4;
+        if (!dragStarted) {
+          if (singleMoved < slop) return;
+          dragStarted = true;
+          this._lastMoveTs = now;
+          return;
+        }
+        const instDt = clamp((now - this._lastMoveTs) * 0.001, 0.008, 0.05);
+        this._lastMoveTs = now;
+        if (singleDragMode === 'orbit') {
+          this._orbitCamera(dx, dy, instDt);
+        } else {
+          this._panCamera(dx, dy, instDt);
+        }
+      } else if (activePointers.size >= 2) {
+        const pair = getTwoPointers();
+        if (!pair) return;
+        const [p1, p2] = pair;
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+        const midY = (p1.y + p2.y) * 0.5;
+        const dy1 = p1.y - prevY1;
+        const dy2 = p2.y - prevY2;
+
+        const isInterior = this.mode === 'interior';
+        const cam = isInterior ? this.interiorCam : this.outdoorCam;
+        const minD = isInterior ? 8.5 : 11;
+        const maxD = isInterior ? 26 : 62;
+
+        // 等比双指捏合缩放
+        if (prevPinchDist > 12 && dist > 12) {
+          cam.targetDist = clamp(cam.targetDist * (prevPinchDist / dist), minD, maxD);
+        }
+
+        // 双指扭转旋转（累计角位移 > 0.11 rad 才解锁，防捏合误旋）
+        let dAngle = angle - prevPinchAngle;
+        if (dAngle > Math.PI) dAngle -= Math.PI * 2;
+        if (dAngle < -Math.PI) dAngle += Math.PI * 2;
+        cumTwist += dAngle;
+        if (!twistUnlocked && Math.abs(cumTwist) > 0.11) {
+          twistUnlocked = true;
+        }
+        if (twistUnlocked) {
+          cam.targetYaw -= dAngle * 1.15;
+          if (isInterior) {
+            cam.targetYaw = clamp(cam.targetYaw, INTERIOR_MIN_YAW, INTERIOR_MAX_YAW);
+          }
+        }
+
+        // 双指同向垂直滑动调整俯仰（累计 > 16px 且双指同向 Y 移动才解锁）
+        const dMidY = midY - prevMidY;
+        const sameYDir = (dy1 * dy2) > 0;
+        if (sameYDir) {
+          cumTilt += dMidY;
+        }
+        if (!tiltUnlocked && sameYDir && Math.abs(cumTilt) > 16) {
+          tiltUnlocked = true;
+        }
+        if (tiltUnlocked && sameYDir) {
+          const minP = isInterior ? INTERIOR_MIN_PITCH : 0.26;
+          const maxP = isInterior ? INTERIOR_MAX_PITCH : 1.24;
+          cam.targetPitch = clamp(cam.targetPitch + dMidY * 0.0045, minP, maxP);
+        }
+
+        prevPinchDist = dist;
+        prevPinchAngle = angle;
+        prevMidY = midY;
+        prevY1 = p1.y;
+        prevY2 = p2.y;
+      }
+    };
+
+    const handleEnd = (e) => {
+      const ptr = activePointers.get(e.pointerId);
+      if (!ptr) return;
+      activePointers.delete(e.pointerId);
+      this._pointerCount = activePointers.size;
+
+      const isCancel = e.type === 'pointercancel';
+      if (isCancel) {
+        this._zeroVelocity();
+      } else if (activePointers.size === 0) {
+        // 手指抬起前停顿超过 75ms，不触发惯性甩出
+        if (performance.now() - this._lastMoveTs > 75) {
+          this._zeroVelocity();
+        }
+        if (!hadMultiTouch && !dragStarted && !ptr.external) {
+          this._handleClick(e.clientX, e.clientY);
+        }
+      }
+
+      if (activePointers.size < 2) {
+        prevPinchDist = 0;
+      }
+    };
+
     this.canvas.addEventListener('pointerdown', (e) => {
-      this.canvas.setPointerCapture(e.pointerId);
+      try {
+        this.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore synthetic / unsupported pointer capture
+      }
+      this._zeroVelocity();
+      this._lastMoveTs = performance.now();
       activePointers.set(e.pointerId, {
         x: e.clientX,
         y: e.clientY,
         startX: e.clientX,
         startY: e.clientY,
         type: e.pointerType,
-        button: e.button
+        button: e.button,
+        external: false
       });
+      this._pointerCount = activePointers.size;
 
       if (activePointers.size === 1) {
         hadMultiTouch = false;
         singleMoved = 0;
-        if (this.mode === 'interior') {
-          singleDragMode = 'orbit';
-        } else if (e.pointerType === 'touch') {
-          singleDragMode = this.touchOneFingerMode;
-        } else {
-          singleDragMode = (e.button === 2 || e.button === 1 || e.shiftKey) ? 'orbit' : 'pan';
-        }
+        dragStarted = false;
+        singleDragMode = pickSingleDragMode(e.pointerType, e.button, e.shiftKey);
       } else if (activePointers.size === 2) {
-        hadMultiTouch = true;
-        const [p1, p2] = getTwoPointers();
-        prevPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-        prevPinchAngle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-        prevMidY = (p1.y + p2.y) / 2;
+        initMultiTouch();
       }
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (!activePointers.has(e.pointerId)) {
+      const ptr = activePointers.get(e.pointerId);
+      if (!ptr) {
         if (e.pointerType === 'mouse') this._updateHoverCursor(e.clientX, e.clientY);
         return;
       }
-
-      const ptr = activePointers.get(e.pointerId);
-      const dx = e.clientX - ptr.x;
-      const dy = e.clientY - ptr.y;
-      ptr.x = e.clientX;
-      ptr.y = e.clientY;
-
-      if (activePointers.size === 1 && !hadMultiTouch) {
-        singleMoved += Math.hypot(dx, dy);
-        if (singleDragMode === 'orbit') {
-          this._orbitCamera(dx, dy);
-        } else {
-          this._panCamera(dx, dy);
-        }
-      } else if (activePointers.size >= 2) {
-        // 双指：捏合缩放 + 双指扭转360°旋转 + 双指上下拖动调整俯仰角（全部绕当前屏幕中心！）
-        const [p1, p2] = getTwoPointers();
-        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-        const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
-        const midY = (p1.y + p2.y) / 2;
-
-        const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
-        if (prevPinchDist > 10 && dist > 10) {
-          const scaleDelta = (prevPinchDist - dist) * (cam.dist * 0.0045);
-          const minD = this.mode === 'interior' ? 8.5 : 11;
-          const maxD = this.mode === 'interior' ? 26 : 62;
-          cam.targetDist = Math.max(minD, Math.min(maxD, cam.targetDist + scaleDelta));
-        }
-
-        // 处理角度跨越 ±PI 跳变
-        let dAngle = angle - prevPinchAngle;
-        if (dAngle > Math.PI) dAngle -= Math.PI * 2;
-        if (dAngle < -Math.PI) dAngle += Math.PI * 2;
-        cam.targetYaw -= dAngle * 1.15;
-
-        // 双指整体上下滑动控制俯仰视角
-        const dMidY = midY - prevMidY;
-        const minP = this.mode === 'interior' ? 0.25 : 0.26;
-        const maxP = this.mode === 'interior' ? 1.15 : 1.24;
-        cam.targetPitch = Math.max(minP, Math.min(maxP, cam.targetPitch + dMidY * 0.0045));
-
-        prevPinchDist = dist;
-        prevPinchAngle = angle;
-        prevMidY = midY;
-      }
+      if (ptr.external) return; // 由 window 捕获器统一处理，防重复
+      handleMove(e);
     });
 
-    const onPointerEnd = (e) => {
+    this.canvas.addEventListener('pointerup', (e) => {
       const ptr = activePointers.get(e.pointerId);
-      activePointers.delete(e.pointerId);
-      if (ptr && activePointers.size === 0 && !hadMultiTouch) {
-        const tapLimit = ptr.type === 'touch' ? 14 : 6;
-        if (singleMoved < tapLimit) {
-          this._handleClick(e.clientX, e.clientY);
-        }
-      }
-      if (activePointers.size < 2) {
-        prevPinchDist = 0;
-      }
-    };
+      if (ptr && ptr.external) return;
+      handleEnd(e);
+    });
 
-    this.canvas.addEventListener('pointerup', onPointerEnd);
-    this.canvas.addEventListener('pointercancel', onPointerEnd);
+    this.canvas.addEventListener('pointercancel', (e) => {
+      const ptr = activePointers.get(e.pointerId);
+      if (ptr && ptr.external) return;
+      handleEnd(e);
+    });
 
+    this.canvas.addEventListener('pointerleave', () => {
+      this.hoverRing.visible = false;
+      this._hoveredInteriorId = null;
+    });
+
+    // 外部标签拖动穿透监听器
+    window.addEventListener('pointermove', (e) => {
+      const ptr = activePointers.get(e.pointerId);
+      if (ptr && ptr.external) handleMove(e);
+    }, { capture: true });
+
+    window.addEventListener('pointerup', (e) => {
+      const ptr = activePointers.get(e.pointerId);
+      if (ptr && ptr.external) handleEnd(e);
+    }, { capture: true });
+
+    window.addEventListener('pointercancel', (e) => {
+      const ptr = activePointers.get(e.pointerId);
+      if (ptr && ptr.external) handleEnd(e);
+    }, { capture: true });
+
+    // 归一化等比滚轮缩放（兼容滚轮/触控板/不同 deltaMode）
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
-      const minD = this.mode === 'interior' ? 8.5 : 11;
-      const maxD = this.mode === 'interior' ? 26 : 62;
-      cam.targetDist = Math.max(minD, Math.min(maxD, cam.targetDist + e.deltaY * 0.02));
+      const isInterior = this.mode === 'interior';
+      const cam = isInterior ? this.interiorCam : this.outdoorCam;
+      const minD = isInterior ? 8.5 : 11;
+      const maxD = isInterior ? 26 : 62;
+      const raw = e.deltaMode === 1 ? e.deltaY * 28 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      const norm = clamp(raw, -140, 140);
+      cam.targetDist = clamp(cam.targetDist * Math.exp(norm * 0.0014), minD, maxD);
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+
+    // 防止切窗/锁屏导致按键卡死漂移
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this._zeroVelocity();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.keys.clear();
+        this._zeroVelocity();
+      }
+    });
+  }
+
+  _setRayFromClient(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const w = Math.max(1, rect.width);
+    const h = Math.max(1, rect.height);
+    this.pointerNDC.x = ((clientX - rect.left) / w) * 2 - 1;
+    this.pointerNDC.y = -(((clientY - rect.top) / h) * 2 - 1);
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
   }
 
   _raycast(clientX, clientY, targetGroup) {
-    const rect = this.canvas.getBoundingClientRect();
-    this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointerNDC.y = -(((clientY - rect.top) / rect.height) * 2 - 1);
-    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    if (!targetGroup || !targetGroup.children.length) return [];
+    this._setRayFromClient(clientX, clientY);
     return this.raycaster.intersectObjects(targetGroup.children, true);
   }
 
   _updateHoverCursor(clientX, clientY) {
     if (this.mode === 'interior' && this.interiorScene) {
-      const hits = this._raycast(clientX, clientY, this.interiorScene);
-      const hitAction = hits.find((h) => h.object.userData.interiorAction);
+      this.hoverRing.visible = false;
+      let hits = this._raycast(clientX, clientY, this.interiorScene);
+      let hitAction = hits.find((h) => h.object.userData.interiorAction);
+      if (!hitAction) {
+        hits = this._raycast(clientX, clientY, this.interiorHitRoot);
+        hitAction = hits.find((h) => h.object.userData.interiorAction);
+      }
       this.canvas.style.cursor = hitAction ? 'pointer' : 'grab';
+      this._hoveredInteriorId = hitAction ? hitAction.object.userData.interiorAction.id : null;
       return;
     }
-    const hits = this._raycast(clientX, clientY, this.nodesRoot);
+
+    // 桌面悬停仅测 O(12) 轻量命中盒，零性能损耗
+    const hits = this._raycast(clientX, clientY, this.hitRoot);
     const hitTile = hits.find((h) => h.object.userData.tileId);
-    this.canvas.style.cursor = hitTile ? 'pointer' : 'grab';
+    if (hitTile) {
+      const tileId = hitTile.object.userData.tileId;
+      this.canvas.style.cursor = 'pointer';
+      const p = NODE_WORLD_POS[tileId];
+      if (p && tileId !== this.selectedTileId) {
+        const baseY = getTerrainHeight(p.x, p.z);
+        this.hoverRing.position.set(p.x, baseY + 0.21, p.z);
+        this.hoverRing.scale.set(p.r * 1.02, 1, p.r * 1.02);
+        this.hoverRing.userData.tileId = tileId;
+        this.hoverRing.visible = true;
+      } else {
+        this.hoverRing.visible = false;
+      }
+    } else {
+      this.canvas.style.cursor = 'grab';
+      this.hoverRing.visible = false;
+    }
   }
 
   _handleClick(clientX, clientY) {
     if (this.mode === 'interior' && this.interiorScene) {
-      const hits = this._raycast(clientX, clientY, this.interiorScene);
-      const hit = hits.find((h) => h.object.userData.interiorAction);
+      let hits = this._raycast(clientX, clientY, this.interiorScene);
+      let hit = hits.find((h) => h.object.userData.interiorAction);
+      if (!hit) {
+        hits = this._raycast(clientX, clientY, this.interiorHitRoot);
+        hit = hits.find((h) => h.object.userData.interiorAction);
+      }
       if (hit && this.callbacks.onInteriorAction) {
         this.callbacks.onInteriorAction(hit.object.userData.interiorAction);
       }
       return;
     }
-    const hits = this._raycast(clientX, clientY, this.nodesRoot);
-    const hit = hits.find((h) => h.object.userData.tileId);
-    if (hit && this.callbacks.onSelectTile) {
-      this.callbacks.onSelectTile(hit.object.userData.tileId);
-    } else if (!hit && this.callbacks.onClearSelect) {
-      this.callbacks.onClearSelect();
+
+    // 先测可视建筑网格保证高建筑透视精准，未命中则回落到宽容命中盒（零漏点）
+    let hits = this._raycast(clientX, clientY, this.nodesRoot);
+    let hit = hits.find((h) => h.object.userData.tileId);
+    if (!hit) {
+      hits = this._raycast(clientX, clientY, this.hitRoot);
+      hit = hits.find((h) => h.object.userData.tileId);
+    }
+
+    if (hit) {
+      const tileId = hit.object.userData.tileId;
+      const p = NODE_WORLD_POS[tileId];
+      const ripplePos = hit.point || (p ? new THREE.Vector3(p.x, getTerrainHeight(p.x, p.z), p.z) : null);
+      if (ripplePos) this.spawnTapRipple(ripplePos, true);
+      if (this.callbacks.onSelectTile) {
+        this.callbacks.onSelectTile(tileId);
+      }
+    } else {
+      this._setRayFromClient(clientX, clientY);
+      if (this.raycaster.ray.intersectPlane(this._groundPlane, this._tmpVec)) {
+        this.spawnTapRipple(this._tmpVec, false);
+      }
+      if (this.callbacks.onClearSelect) {
+        this.callbacks.onClearSelect();
+      }
     }
   }
 
@@ -300,19 +953,40 @@ export class FarmWorld3D {
     const canalOpen = isCanalUnlocked(state);
     if (this.lastCanalState !== canalOpen) {
       this.lastCanalState = canalOpen;
-      while (this.worldRoot.children.length) this.worldRoot.remove(this.worldRoot.children[0]);
+      this.disposeGroup(this.worldRoot);
       const built = buildWorldTerrainAndFoliage(this.mats, canalOpen);
       this.worldRoot.add(built.root);
+      this.blossomGroup = built.blossomGroup || null;
+      this.snowCapGroup = built.snowCapGroup || null;
+      this.canalDucks = Array.isArray(built.canalDucks) ? built.canalDucks : [];
+      this.canalCurve = built.canalCurve || null;
     }
 
-    while (this.nodesRoot.children.length) this.nodesRoot.remove(this.nodesRoot.children[0]);
-    this.animRefs = { flags: [], villagers: [], drones: [], cropMeshes: [] };
+    this.disposeGroup(this.nodesRoot);
+    this.disposeGroup(this.hitRoot);
+    this.animRefs = this._createEmptyAnimRefs();
 
     state.tiles.forEach((tile) => {
-      const sel = state.selectedTileId === tile.id && inspectorOpen;
+      const sel = state.selectedTileId === tile.id && !!inspectorOpen;
       const g = buildNodeGroup(tile, state, this.mats, sel, this.animRefs);
       this.nodesRoot.add(g);
+
+      // 宽容不可见圆柱命中盒（不加入渲染场景，0 GPU 开销）
+      const pos = NODE_WORLD_POS[tile.id];
+      if (pos) {
+        const baseY = getTerrainHeight(pos.x, pos.z);
+        const h = tile.fog === 'shrouded' ? 4.2 : 3.4;
+        const r = pos.r * 1.15;
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 12), this.hitMat);
+        cyl.position.set(pos.x, baseY + h * 0.5 - 0.15, pos.z);
+        cyl.userData.tileId = tile.id;
+        this.hitRoot.add(cyl);
+      }
     });
+    this.hitRoot.updateMatrixWorld(true);
+
+    // 同步持久 3D 选中环状态（不再依赖 BuildingModels 静态环）
+    this.setSelectedTile(inspectorOpen ? state.selectedTileId : null);
 
     if (this.mode === 'interior' && this.interiorTileId) {
       this._buildInterior(this.interiorTileId, state);
@@ -323,70 +997,261 @@ export class FarmWorld3D {
   }
 
   _applyWeatherLighting(state) {
-    const winter = isWinterTerm(state.termIndex);
-    let bg = 0xdbe8ef, sunCol = 0xfff1d6, sunInt = 2.0, fogDens = 0.008;
+    const termIdx = (((state.termIndex || 0) % 24) + 24) % 24;
+    const term = getSolarTerm(termIdx);
+    const season = term ? term.season : (isWinterTerm(termIdx) ? '冬' : '春');
+    const base = SEASON_THEMES[season] || SEASON_THEMES['春'];
+
+    let bg = base.bg;
+    let fogDens = base.fogDens;
+    let hemiSky = base.hemiSky;
+    let hemiGround = base.hemiGround;
+    let hemiInt = base.hemiInt;
+    let sunCol = base.sunCol;
+    let sunInt = base.sunInt;
+    let grassCol = base.grass;
+
     if (state.droughtActive) {
-      bg = 0xebd8b8; sunCol = 0xffdfaa; sunInt = 2.3; fogDens = 0.0095;
+      bg = 0xebd8b8;
+      fogDens = 0.0095;
+      hemiSky = 0xfff0d4;
+      hemiGround = 0x99794c;
+      hemiInt = 0.92;
+      sunCol = 0xffd796;
+      sunInt = 2.30;
+      grassCol = 0xdcc088;
     } else if (state.weather === '喜雨') {
-      bg = 0xc3d4dc; sunCol = 0xdce8f0; sunInt = 1.35; fogDens = 0.011;
-    } else if (winter) {
-      bg = 0xd9e1e6; sunCol = 0xf2f6ff; sunInt = 1.65; fogDens = 0.01;
+      bg = 0xc0d2dc;
+      fogDens = 0.0112;
+      hemiSky = 0xd6e4ec;
+      hemiGround = 0x626b64;
+      hemiInt = 0.86;
+      sunCol = 0xdce8f0;
+      sunInt = 1.35;
     }
-    this.outdoorScene.background.setHex(bg);
-    this.outdoorScene.fog.color.setHex(bg);
-    this.outdoorScene.fog.density = fogDens;
-    this.sunLight.color.setHex(sunCol);
-    this.sunLight.intensity = sunInt;
+
+    // 原地微调共享材质季节色相（保留常青松柏与竹林，0 重建开销）
+    if (this.mats.grass) this.mats.grass.color.setHex(grassCol);
+    if (this.mats.foliageDeep) this.mats.foliageDeep.color.setHex(base.foliageDeep);
+    if (this.mats.foliageMid) this.mats.foliageMid.color.setHex(base.foliageMid);
+    if (this.mats.foliageWillow) this.mats.foliageWillow.color.setHex(base.foliageWillow);
+
+    if (this.blossomGroup) this.blossomGroup.visible = (season === '春');
+    if (this.snowCapGroup) this.snowCapGroup.visible = (season === '冬');
+
+    this._lightTarget = {
+      bg: new THREE.Color(bg),
+      hemiSky: new THREE.Color(hemiSky),
+      hemiGround: new THREE.Color(hemiGround),
+      sunCol: new THREE.Color(sunCol),
+      fogDens,
+      hemiInt,
+      sunInt
+    };
+
+    if (!this._lightInitialized) {
+      this._lightInitialized = true;
+      this.outdoorScene.background.copy(this._lightTarget.bg);
+      this.outdoorScene.fog.color.copy(this._lightTarget.bg);
+      this.outdoorScene.fog.density = fogDens;
+      this.hemiLight.color.copy(this._lightTarget.hemiSky);
+      this.hemiLight.groundColor.copy(this._lightTarget.hemiGround);
+      this.hemiLight.intensity = hemiInt;
+      this.sunLight.color.copy(this._lightTarget.sunCol);
+      this.sunLight.intensity = sunInt;
+    }
+
+    // 切换单 Draw Call 天气粒子模式
+    let nextMode = 'none';
+    if (state.weather === '喜雨') {
+      nextMode = 'rain';
+    } else if (state.droughtActive) {
+      nextMode = 'dust';
+    } else if (termIdx >= 19) {
+      nextMode = 'snow';
+    } else if (season === '春') {
+      nextMode = 'petals';
+    }
+    this._setWeatherMode(nextMode);
+  }
+
+  _setWeatherMode(mode) {
+    if (this.weatherMode === mode) return;
+    this.weatherMode = mode;
+    if (mode === 'none') {
+      this.weatherPoints.visible = false;
+      return;
+    }
+    this.weatherPoints.visible = true;
+    if (mode === 'rain') {
+      this.weatherMat.map = this._rainStreakTex;
+      this.weatherMat.color.setHex(0xc8e4f8);
+      this.weatherMat.size = 0.85;
+      this.weatherMat.opacity = 0.62;
+    } else if (mode === 'dust') {
+      this.weatherMat.map = this._particleTex;
+      this.weatherMat.color.setHex(0xe8c78a);
+      this.weatherMat.size = 0.62;
+      this.weatherMat.opacity = 0.46;
+    } else if (mode === 'snow') {
+      this.weatherMat.map = this._particleTex;
+      this.weatherMat.color.setHex(0xf7fbff);
+      this.weatherMat.size = 0.62;
+      this.weatherMat.opacity = 0.86;
+    } else {
+      // Spring pink petals
+      this.weatherMat.map = this._particleTex;
+      this.weatherMat.color.setHex(0xf8bfd0);
+      this.weatherMat.size = 0.56;
+      this.weatherMat.opacity = 0.80;
+    }
+    this.weatherMat.needsUpdate = true;
   }
 
   enterInterior(tileId, state) {
     this.mode = 'interior';
     this.interiorTileId = tileId;
+    this._zeroVelocity();
+    this.hoverRing.visible = false;
+
     const isPortrait = this.canvas.clientWidth < this.canvas.clientHeight;
+    const targetDist = isPortrait ? 19.5 : 15.5;
     this.interiorCam.targetYaw = 0.68;
     this.interiorCam.targetPitch = 0.56;
-    this.interiorCam.targetDist = isPortrait ? 19.5 : 15.5;
+    this.interiorCam.targetDist = targetDist;
+    // 平滑推近入室滑行感
+    this.interiorCam.yaw = 0.50;
+    this.interiorCam.pitch = 0.62;
+    this.interiorCam.dist = targetDist + 3.2;
+
     this._buildInterior(tileId, state);
     this.renderer.shadowMap.needsUpdate = true;
   }
 
   _buildInterior(tileId, state) {
+    if (this.interiorScene) {
+      this.disposeGroup(this.interiorScene);
+    }
+    this.disposeGroup(this.interiorHitRoot);
+    this._interiorActionGroups.clear();
+    this._hoveredInteriorId = null;
+
     const built = createInteriorScene(tileId, state, this.mats);
     this.interiorScene = built.scene;
-    this.interiorHotspots = built.hotspots;
+    this.interiorHotspots = built.hotspots || [];
+
+    // 收集室内互动根节点用于桌面悬停轻脉动
+    if (this.interiorScene) {
+      for (const child of this.interiorScene.children) {
+        let actId = child.userData && child.userData.interiorAction ? child.userData.interiorAction.id : null;
+        if (!actId) {
+          child.traverse((sub) => {
+            if (!actId && sub.userData && sub.userData.interiorAction) {
+              actId = sub.userData.interiorAction.id;
+            }
+          });
+        }
+        if (actId && !this._interiorActionGroups.has(actId)) {
+          child.userData._origScale = child.scale.clone();
+          this._interiorActionGroups.set(actId, child);
+        }
+      }
+    }
+
+    // 为每个室内热点构建 1.8x1.8x1.8 宽容不可见命中盒，保证手机点选零漏点
+    for (const sp of this.interiorHotspots) {
+      if (!sp || !sp.pos) continue;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, 1.8), this.hitMat);
+      box.position.set(sp.pos.x, Math.max(0.9, sp.pos.y - 0.65), sp.pos.z);
+      box.userData.interiorAction = sp;
+      this.interiorHitRoot.add(box);
+    }
+    this.interiorHitRoot.updateMatrixWorld(true);
   }
 
   exitInterior() {
     this.mode = 'outdoor';
     this.interiorTileId = null;
-    this.interiorScene = null;
+    this._zeroVelocity();
+    if (this.interiorScene) {
+      this.disposeGroup(this.interiorScene);
+      this.interiorScene = null;
+    }
+    this.disposeGroup(this.interiorHitRoot);
+    this._interiorActionGroups.clear();
+    this._hoveredInteriorId = null;
     this.interiorHotspots = [];
     this.renderer.shadowMap.needsUpdate = true;
   }
 
-  focusTile(tileId) {
+  focusTile(tileId, { uiOffsetY = 0, uiOffsetX = 0, onlyIfOccluded = false, zoom = true } = {}) {
     const p = NODE_WORLD_POS[tileId];
     if (!p) return;
+    const baseY = Math.max(0, getTerrainHeight(p.x, p.z));
+    const cam = this.outdoorCam;
+
+    if (onlyIfOccluded) {
+      const scr = this.projectToScreen(this._tmpVec.set(p.x, baseY + 1.0, p.z));
+      const w = Math.max(1, this.canvas.clientWidth);
+      const h = Math.max(1, this.canvas.clientHeight);
+      const isMobile = w <= 768;
+      const leftSafe = Math.max(56, w * 0.08);
+      const rightSafe = w - Math.max(56, w * 0.08) - (uiOffsetX < 0 ? Math.abs(uiOffsetX) * w * 1.45 : 0);
+      const topSafe = isMobile ? 148 : 88;
+      const bottomSafe = h - (isMobile ? 96 : 72) - (uiOffsetY > 0 ? uiOffsetY * h * 1.5 : 0);
+      if (scr && scr.x >= leftSafe && scr.x <= rightSafe && scr.y >= topSafe && scr.y <= bottomSafe) {
+        return;
+      }
+    }
+
+    this._zeroVelocity();
+
     const isPortrait = this.canvas.clientWidth < this.canvas.clientHeight;
-    this.outdoorCam.targetTx = p.x;
-    this.outdoorCam.targetTz = p.z;
-    this.outdoorCam.targetTy = Math.max(0, getTerrainHeight(p.x, p.z));
-    this.outdoorCam.targetDist = Math.min(this.outdoorCam.targetDist, isPortrait ? 30 : 24);
+    const dist = zoom ? Math.min(cam.targetDist, isPortrait ? 30 : 24) : cam.targetDist;
+    if (zoom) {
+      cam.targetDist = dist;
+    }
+
+    // 根据视口安全偏移计算目标点：
+    // uiOffsetY > 0 -> 目标点向相机方向偏移，使地块处于快捷栏上方
+    // uiOffsetX < 0 -> 目标点向右偏移，使地块处于右侧检查器左侧
+    const fovRad = THREE.MathUtils.degToRad(this.camera.fov);
+    const visH = 2 * dist * Math.tan(fovRad * 0.5);
+    const visW = visH * this.camera.aspect;
+    const shiftTowardCam = (uiOffsetY * visH) / Math.max(0.45, Math.sin(cam.targetPitch));
+    const shiftRight = -uiOffsetX * visW;
+    const sinY = Math.sin(cam.targetYaw);
+    const cosY = Math.cos(cam.targetYaw);
+
+    cam.targetTx = clamp(p.x + sinY * shiftTowardCam + cosY * shiftRight, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
+    cam.targetTz = clamp(p.z + cosY * shiftTowardCam - sinY * shiftRight, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+    cam.targetTy = Math.max(0, getTerrainHeight(cam.targetTx, cam.targetTz));
   }
 
   rotateBy(deltaYaw) {
-    const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
-    cam.targetYaw += deltaYaw;
+    if (this.mode === 'interior') {
+      const cam = this.interiorCam;
+      const next = cam.targetYaw + deltaYaw;
+      if (deltaYaw > 0) {
+        cam.targetYaw = next > 1.32 ? 0.25 : Math.max(0.25, next);
+      } else if (deltaYaw < 0) {
+        cam.targetYaw = next < 0.25 ? 1.32 : Math.min(1.32, next);
+      }
+      return;
+    }
+    this.outdoorCam.targetYaw += deltaYaw;
   }
 
   zoomBy(deltaDist) {
-    const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
-    const minD = this.mode === 'interior' ? 8.5 : 11;
-    const maxD = this.mode === 'interior' ? 26 : 62;
-    cam.targetDist = Math.max(minD, Math.min(maxD, cam.targetDist + deltaDist));
+    const isInterior = this.mode === 'interior';
+    const cam = isInterior ? this.interiorCam : this.outdoorCam;
+    const minD = isInterior ? 8.5 : 11;
+    const maxD = isInterior ? 26 : 62;
+    cam.targetDist = clamp(cam.targetDist + deltaDist, minD, maxD);
   }
 
   resetCamera() {
+    this._zeroVelocity();
     const isPortrait = this.canvas.clientWidth < this.canvas.clientHeight;
     if (this.mode === 'interior') {
       this.interiorCam.targetYaw = 0.68;
@@ -423,21 +1288,271 @@ export class FarmWorld3D {
     if (this.keys.has('KeyE')) cam.targetYaw += 1.6 * dt;
 
     if (forward || right) {
-      cam.targetTx = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, cam.targetTx + (right * cosY - forward * sinY) * speed));
-      cam.targetTz = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, cam.targetTz + (-right * sinY - forward * cosY) * speed));
+      this._zeroVelocity();
+      cam.targetTx = clamp(cam.targetTx + (right * cosY - forward * sinY) * speed, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
+      cam.targetTz = clamp(cam.targetTz + (-right * sinY - forward * cosY) * speed, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
       cam.targetTy = Math.max(0, getTerrainHeight(cam.targetTx, cam.targetTz));
     }
   }
 
-  renderFrame(timeSec, dt) {
-    this._updateKeyboard(dt);
+  _updateLightingLerp(dt) {
+    if (!this._lightTarget) return;
+    const lk = 1 - Math.exp(-3.2 * dt);
+    const t = this._lightTarget;
+    this.outdoorScene.background.lerp(t.bg, lk);
+    this.outdoorScene.fog.color.lerp(t.bg, lk);
+    this.outdoorScene.fog.density += (t.fogDens - this.outdoorScene.fog.density) * lk;
+    this.hemiLight.color.lerp(t.hemiSky, lk);
+    this.hemiLight.groundColor.lerp(t.hemiGround, lk);
+    this.hemiLight.intensity += (t.hemiInt - this.hemiLight.intensity) * lk;
+    this.sunLight.color.lerp(t.sunCol, lk);
+    this.sunLight.intensity += (t.sunInt - this.sunLight.intensity) * lk;
+  }
 
-    const cam = this.mode === 'interior' ? this.interiorCam : this.outdoorCam;
-    const k = Math.min(1, dt * 10);
+  _updateWeatherPoints(timeSec, dt) {
+    if (!this.weatherPoints.visible) return;
+    const posAttr = this.weatherPoints.geometry.attributes.position;
+    const arr = posAttr.array;
+    const mode = this.weatherMode;
+
+    for (let i = 0; i < WEATHER_COUNT; i++) {
+      const m = this.weatherMeta[i];
+      const i3 = i * 3;
+      let x = arr[i3];
+      let y = arr[i3 + 1];
+      let z = arr[i3 + 2];
+
+      if (mode === 'rain') {
+        x -= 3.6 * m.speed * dt;
+        y -= 17.5 * m.speed * dt;
+        z -= 1.1 * m.speed * dt;
+      } else if (mode === 'dust') {
+        x += (2.8 + Math.sin(timeSec * 0.9 + m.phase) * 1.1) * m.speed * dt;
+        y += Math.sin(timeSec * 1.4 + m.phase) * 0.35 * dt - 0.15 * dt;
+        z += (0.8 + m.driftZ * 0.5) * dt;
+      } else if (mode === 'snow') {
+        x += (Math.sin(timeSec * 1.1 + m.phase) * 0.9 + 0.35) * dt;
+        y -= 2.1 * m.speed * dt;
+        z += Math.cos(timeSec * 0.9 + m.phase) * 0.65 * dt;
+      } else {
+        // Spring floating petals
+        x += (Math.sin(timeSec * 1.3 + m.phase) * 1.25 + 0.65) * dt;
+        y -= 1.3 * m.speed * dt;
+        z += Math.cos(timeSec * 1.0 + m.phase) * 0.85 * dt;
+      }
+
+      if (y < 0.3) {
+        y = mode === 'dust' ? 1.5 + Math.random() * 11 : 21 + Math.random() * 6;
+        x = (Math.random() - 0.5) * 76;
+        z = (Math.random() - 0.5) * 58;
+      } else if (y > 27) {
+        y = 1.0 + Math.random() * 4;
+      }
+      if (x < -40) x += 80;
+      else if (x > 40) x -= 80;
+      if (z < -30) z += 60;
+      else if (z > 30) z -= 60;
+
+      arr[i3] = x;
+      arr[i3 + 1] = y;
+      arr[i3 + 2] = z;
+    }
+    posAttr.needsUpdate = true;
+  }
+
+  _updateChimneySmoke(timeSec, dt) {
+    const chimneys = this.animRefs.chimneys;
+    if (chimneys && chimneys.length > 0) {
+      this._smokeTimer += dt;
+      const emitInterval = Math.max(0.24, 0.42 / Math.min(3, chimneys.length));
+      if (this._smokeTimer >= emitInterval) {
+        this._smokeTimer = 0;
+        const ch = chimneys[this._smokeChimneyIdx % chimneys.length];
+        this._smokeChimneyIdx = (this._smokeChimneyIdx + 1) % chimneys.length;
+
+        let cx = 0, cy = 0, cz = 0;
+        if (ch && typeof ch.getWorldPosition === 'function') {
+          ch.getWorldPosition(this._tmpVec);
+          cx = this._tmpVec.x; cy = this._tmpVec.y; cz = this._tmpVec.z;
+        } else if (ch) {
+          cx = ch.x || 0; cy = ch.y || 0; cz = ch.z || 0;
+        }
+
+        const puff = this.smokePuffs[this._smokeCursor];
+        this._smokeCursor = (this._smokeCursor + 1) % SMOKE_POOL_SIZE;
+        puff.active = true;
+        puff.age = 0;
+        puff.maxAge = 3.0 + Math.random() * 1.1;
+        puff.x = cx + (Math.random() - 0.5) * 0.14;
+        puff.y = cy;
+        puff.z = cz + (Math.random() - 0.5) * 0.14;
+        puff.vx = 0.42 + Math.random() * 0.25;
+        puff.vy = 0.78 + Math.random() * 0.28;
+        puff.vz = 0.14 + (Math.random() - 0.5) * 0.18;
+        puff.sprite.visible = true;
+      }
+    }
+
+    for (let i = 0; i < SMOKE_POOL_SIZE; i++) {
+      const p = this.smokePuffs[i];
+      if (!p.active) continue;
+      p.age += dt;
+      const t = p.age / p.maxAge;
+      if (t >= 1) {
+        p.active = false;
+        p.sprite.visible = false;
+        continue;
+      }
+      p.x += (p.vx + Math.sin(timeSec * 1.4 + p.phase) * 0.16) * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.sprite.position.set(p.x, p.y, p.z);
+      const sc = 0.48 + t * 1.45;
+      p.sprite.scale.set(sc, sc, 1);
+      const fadeIn = Math.min(1, t / 0.18);
+      const fadeOut = 1 - t;
+      p.mat.opacity = fadeIn * fadeOut * 0.34;
+    }
+  }
+
+  _updateTapRipples(dt) {
+    for (let i = 0; i < this.tapRipples.length; i++) {
+      const r = this.tapRipples[i];
+      if (!r.mesh.visible) continue;
+      r.age += dt;
+      const t = r.age / r.maxAge;
+      if (t >= 1) {
+        r.mesh.visible = false;
+        continue;
+      }
+      const ease = 1 - (1 - t) * (1 - t);
+      const rad = r.startR + (r.endR - r.startR) * ease;
+      r.mesh.scale.set(rad, 1, rad);
+      r.mat.opacity = (1 - t) * 0.72;
+    }
+  }
+
+  _updateBurstPool(dt) {
+    if (!this._burstDirty) return;
+    let anyActive = false;
+    const dummy = this._tmpDummy;
+
+    for (let i = 0; i < BURST_POOL_SIZE; i++) {
+      const s = this._burstSlots[i];
+      if (!s.active) continue;
+      s.age += dt;
+      const t = s.age / s.maxAge;
+      if (t >= 1) {
+        s.active = false;
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        this.burstMesh.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
+      anyActive = true;
+      s.vy -= 8.8 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.z += s.vz * dt;
+      s.rot += s.rotSpeed * dt;
+
+      const pop = t < 0.15 ? t / 0.15 : 1 - ((t - 0.15) / 0.85);
+      const sc = Math.max(0.001, s.baseScale * pop);
+      dummy.position.set(s.x, s.y, s.z);
+      dummy.rotation.set(s.rot, s.rot * 0.7, 0);
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      this.burstMesh.setMatrixAt(i, dummy.matrix);
+    }
+
+    this.burstMesh.instanceMatrix.needsUpdate = true;
+    this._burstDirty = anyActive;
+  }
+
+  _updateInteriorHoverPulse(timeSec, dt) {
+    if (this._interiorActionGroups.size === 0) return;
+    const lerpK = 1 - Math.exp(-14 * dt);
+    const pulse = 1 + 0.032 * (0.5 + 0.5 * Math.sin(timeSec * 6.0));
+    for (const [id, grp] of this._interiorActionGroups.entries()) {
+      const orig = grp.userData._origScale;
+      if (!orig) continue;
+      const mul = id === this._hoveredInteriorId ? pulse : 1.0;
+      grp.scale.x += (orig.x * mul - grp.scale.x) * lerpK;
+      grp.scale.y += (orig.y * mul - grp.scale.y) * lerpK;
+      grp.scale.z += (orig.z * mul - grp.scale.z) * lerpK;
+    }
+  }
+
+  renderFrame(timeSec, dt) {
+    const safeDt = clamp(dt || 0.016, 0.0001, 0.08);
+    this._updateKeyboard(safeDt);
+
+    const isInterior = this.mode === 'interior';
+    const cam = isInterior ? this.interiorCam : this.outdoorCam;
+
+    // 释放后的惯性滑行 + 软边界平滑回弹
+    if (this._pointerCount === 0) {
+      const decay = Math.exp(-7.5 * safeDt);
+      if (isInterior) {
+        if (Math.abs(this.vel.yaw) > 0.01) {
+          cam.targetYaw = clamp(cam.targetYaw + this.vel.yaw * safeDt, INTERIOR_MIN_YAW, INTERIOR_MAX_YAW);
+          this.vel.yaw *= decay;
+        } else {
+          this.vel.yaw = 0;
+        }
+      } else {
+        if (Math.abs(this.vel.tx) > 0.015 || Math.abs(this.vel.tz) > 0.015) {
+          cam.targetTx = clamp(cam.targetTx + this.vel.tx * safeDt, WORLD_BOUNDS.minX - OVERSCROLL, WORLD_BOUNDS.maxX + OVERSCROLL);
+          cam.targetTz = clamp(cam.targetTz + this.vel.tz * safeDt, WORLD_BOUNDS.minZ - OVERSCROLL, WORLD_BOUNDS.maxZ + OVERSCROLL);
+          this.vel.tx *= decay;
+          this.vel.tz *= decay;
+        } else {
+          this.vel.tx = 0;
+          this.vel.tz = 0;
+        }
+
+        if (Math.abs(this.vel.yaw) > 0.01) {
+          cam.targetYaw += this.vel.yaw * safeDt;
+          this.vel.yaw *= decay;
+        } else {
+          this.vel.yaw = 0;
+        }
+
+        // 越界弹性回弹到 WORLD_BOUNDS 内部
+        const springK = 1 - Math.exp(-10 * safeDt);
+        let bounced = false;
+        if (cam.targetTx < WORLD_BOUNDS.minX) {
+          cam.targetTx += (WORLD_BOUNDS.minX - cam.targetTx) * springK;
+          if (this.vel.tx < 0) this.vel.tx *= 0.45;
+          bounced = true;
+        } else if (cam.targetTx > WORLD_BOUNDS.maxX) {
+          cam.targetTx += (WORLD_BOUNDS.maxX - cam.targetTx) * springK;
+          if (this.vel.tx > 0) this.vel.tx *= 0.45;
+          bounced = true;
+        }
+        if (cam.targetTz < WORLD_BOUNDS.minZ) {
+          cam.targetTz += (WORLD_BOUNDS.minZ - cam.targetTz) * springK;
+          if (this.vel.tz < 0) this.vel.tz *= 0.45;
+          bounced = true;
+        } else if (cam.targetTz > WORLD_BOUNDS.maxZ) {
+          cam.targetTz += (WORLD_BOUNDS.maxZ - cam.targetTz) * springK;
+          if (this.vel.tz > 0) this.vel.tz *= 0.45;
+          bounced = true;
+        }
+        if (bounced || Math.abs(this.vel.tx) > 0.015 || Math.abs(this.vel.tz) > 0.015) {
+          const cx = clamp(cam.targetTx, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
+          const cz = clamp(cam.targetTz, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+          cam.targetTy = Math.max(0, getTerrainHeight(cx, cz));
+        }
+      }
+    }
+
+    // 帧率无关指数平滑阻尼
+    const k = 1 - Math.exp(-12 * safeDt);
     cam.yaw += (cam.targetYaw - cam.yaw) * k;
     cam.pitch += (cam.targetPitch - cam.pitch) * k;
     cam.dist += (cam.targetDist - cam.dist) * k;
-    if (this.mode === 'outdoor') {
+    if (!isInterior) {
       cam.tx += (cam.targetTx - cam.tx) * k;
       cam.ty += (cam.targetTy - cam.ty) * k;
       cam.tz += (cam.targetTz - cam.tz) * k;
@@ -451,23 +1566,97 @@ export class FarmWorld3D {
     );
     this.camera.lookAt(cam.tx, cam.ty, cam.tz);
 
-    this.mats.textures.waterBump.offset.x = (timeSec * 0.14) % 1;
-    this.mats.textures.waterBump.offset.y = (timeSec * 0.05) % 1;
+    if (isInterior) {
+      this._updateInteriorHoverPulse(timeSec, safeDt);
+    } else {
+      // 室外动态生态与季节氛围更新
+      this._updateLightingLerp(safeDt);
 
-    for (const flag of this.animRefs.flags) {
-      flag.rotation.y = Math.sin(timeSec * 4.8) * 0.24;
-    }
-    for (const drone of this.animRefs.drones) {
-      drone.position.y = 3.45 + Math.sin(timeSec * 3.5) * 0.16;
-      drone.rotation.y = timeSec * 0.8;
-    }
-    for (const fig of this.animRefs.villagers) {
-      const ph = timeSec * 4.0 + (fig.userData.phase || 0);
-      fig.position.y = fig.userData.baseY + Math.abs(Math.sin(ph)) * 0.12;
-      fig.position.x = fig.userData.baseX + Math.sin(ph * 0.55) * 0.28;
+      if (this.mats.windUniform) {
+        this.mats.windUniform.value = timeSec;
+      }
+      if (this.mats.textures && this.mats.textures.waterBump) {
+        this.mats.textures.waterBump.offset.x = (timeSec * 0.14) % 1;
+        this.mats.textures.waterBump.offset.y = (timeSec * 0.05) % 1;
+      }
+
+      for (const flag of this.animRefs.flags) {
+        flag.rotation.y = Math.sin(timeSec * 4.8) * 0.24;
+      }
+      for (const drone of this.animRefs.drones) {
+        drone.position.y = 3.45 + Math.sin(timeSec * 3.5) * 0.16;
+        drone.rotation.y = timeSec * 0.8;
+      }
+      for (const fig of this.animRefs.villagers) {
+        const ph = timeSec * 4.0 + (fig.userData.phase || 0);
+        fig.position.y = fig.userData.baseY + Math.abs(Math.sin(ph)) * 0.12;
+        fig.position.x = fig.userData.baseX + Math.sin(ph * 0.55) * 0.28;
+      }
+
+      if (this.animRefs.animals && this.animRefs.animals.length) {
+        for (let i = 0; i < this.animRefs.animals.length; i++) {
+          const animal = this.animRefs.animals[i];
+          if (animal.userData.baseY === undefined) animal.userData.baseY = animal.position.y;
+          if (animal.userData.baseRotY === undefined) animal.userData.baseRotY = animal.rotation.y;
+          const ph = timeSec * 1.9 + (animal.userData.phase ?? i * 1.7);
+          animal.position.y = animal.userData.baseY + Math.max(0, Math.sin(ph)) * 0.04;
+          animal.rotation.y = animal.userData.baseRotY + Math.sin(ph * 0.45) * 0.16;
+          animal.rotation.x = Math.sin(ph * 0.9) * 0.04;
+        }
+      }
+
+      if (this.animRefs.readyIcons && this.animRefs.readyIcons.length) {
+        for (let i = 0; i < this.animRefs.readyIcons.length; i++) {
+          const icon = this.animRefs.readyIcons[i];
+          if (icon.userData.baseY === undefined) icon.userData.baseY = icon.position.y;
+          if (icon.userData.baseScale === undefined) icon.userData.baseScale = icon.scale.x || 1;
+          const ph = timeSec * 3.2 + (icon.userData.phase ?? i * 1.3);
+          icon.position.y = icon.userData.baseY + Math.sin(ph) * 0.22;
+          const sc = icon.userData.baseScale * (0.9 + Math.sin(ph * 1.5) * 0.16);
+          icon.scale.set(sc, sc, 1);
+        }
+      }
+
+      if (this.canalDucks.length > 0 && this.canalCurve) {
+        for (let i = 0; i < this.canalDucks.length; i++) {
+          const duck = this.canalDucks[i];
+          const offset = duck.userData.u ?? duck.userData.curveOffset ?? (i / this.canalDucks.length);
+          const speed = duck.userData.speed ?? 0.012;
+          const lateral = duck.userData.lateral ?? 0;
+          const phase = duck.userData.phase ?? i * 2.1;
+          const u = 0.05 + ((((timeSec * speed + offset) % 0.88) + 0.88) % 0.88);
+          const pt = this.canalCurve.getPointAt(u);
+          const tan = this.canalCurve.getTangentAt(u);
+          const tLen = Math.hypot(tan.x, tan.z) || 1;
+          const nx = -tan.z / tLen;
+          const nz = tan.x / tLen;
+          const wx = pt.x + nx * lateral;
+          const wz = pt.z + nz * lateral;
+          const ly = getTerrainHeight(pt.x + nx * 1.9, pt.z + nz * 1.9) + 0.58;
+          const ry = getTerrainHeight(pt.x - nx * 1.9, pt.z - nz * 1.9) + 0.58;
+          const waterY = Math.abs(pt.y) > 0.01 ? pt.y : (ly + ry) * 0.5;
+          duck.position.set(wx, waterY + Math.sin(timeSec * 3.6 + phase) * 0.045, wz);
+          duck.rotation.y = Math.atan2(tan.x, tan.z);
+          duck.rotation.z = Math.sin(timeSec * 2.8 + phase) * 0.06;
+        }
+      }
+
+      if (this.selectionRing.visible) {
+        const baseR = this.selectionRing.userData.baseR || 5;
+        const wave = Math.sin(timeSec * 4.2);
+        const r = baseR * (1 + wave * 0.028);
+        this.selectionRing.scale.set(r, 1, r);
+        this._selRingMat.opacity = 0.78 + wave * 0.18;
+        this._selInnerMat.opacity = 0.24 + wave * 0.12;
+      }
+
+      this._updateTapRipples(safeDt);
+      this._updateBurstPool(safeDt);
+      this._updateWeatherPoints(timeSec, safeDt);
+      this._updateChimneySmoke(timeSec, safeDt);
     }
 
-    const activeScene = this.mode === 'interior' && this.interiorScene ? this.interiorScene : this.outdoorScene;
+    const activeScene = isInterior && this.interiorScene ? this.interiorScene : this.outdoorScene;
     this.renderer.render(activeScene, this.camera);
   }
 }

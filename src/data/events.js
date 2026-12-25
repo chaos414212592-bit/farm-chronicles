@@ -130,12 +130,24 @@ export const STAGE1_EVENTS = {
       {
         id: 'A',
         label: '分支 A：全队连夜熏烟覆草护苗',
-        hint: '消耗农家肥 2 份、社员体力 -10；免除全部冻害，农技积累工分 +60。',
+        hint: '消耗农家肥 2 份、社员体力 -10；免除全部冻害，农技积累工分 +60（若农家肥不足 2 份将燃尽余肥并受半数冻害 -10% 进度）。',
         apply(state) {
-          state.manure = Math.max(0, state.manure - 2);
           state.villagers.forEach((v) => { v.stamina = Math.max(15, v.stamina - 10); });
-          state.workpoints += 60;
-          return '一夜熏烟防霜奏效！全队秧苗安然无恙，还借机给田里添了草木灰。';
+          if (state.manure >= 2) {
+            state.manure -= 2;
+            state.workpoints += 60;
+            return '一夜熏烟防霜奏效！全队秧苗安然无恙，还借机给田里添了草木灰。';
+          }
+          const used = state.manure;
+          state.manure = 0;
+          state.tiles.forEach((t) => {
+            if (t.kind === 'field' && t.fog === 'unlocked' && t.cropProgress > 0) {
+              t.cropProgress = Math.max(0, t.cropProgress - 10);
+            }
+          });
+          const warnMsg = `警告：农家肥不足 2 份（仅燃尽余肥 ${used} 份），熏烟火力不够，熟田受轻度冻害生长进度 -10%！`;
+          state.lastToast = warnMsg;
+          return warnMsg;
         }
       },
       {
@@ -221,6 +233,95 @@ export const STAGE1_EVENTS = {
           });
           state.morale = Math.min(100, state.morale + 10);
           return '全队社员既学了新农技又歇足了精神，干劲倍增！';
+        }
+      }
+    ]
+  },
+
+  mangzhong_rush: {
+    id: 'mangzhong_rush',
+    type: '时代农事',
+    title: '芒种双抢突击',
+    speaker: '陈大柱（生产队长）',
+    desc: '“芒种忙，麦上场，稻插秧！”金黄的麦浪翻涌，秧田里早稻也催着插播，全队迎来了全年最吃紧的双抢窗口。大柱队长敲响队部铜钟，征询全队打法！',
+    choices: [
+      {
+        id: 'A',
+        label: '分支 A：全员抢收抢播',
+        hint: '所有已开垦在种农田生长进度 +18%、工分 +35；在岗社员体力 -14。',
+        apply(state) {
+          state.tiles.forEach((t) => {
+            if (t.kind === 'field' && t.fog === 'unlocked' && t.cropId) {
+              t.cropProgress = Math.min(100, t.cropProgress + 18);
+            }
+          });
+          state.workpoints += 35;
+          state.seasonWorkpoints += 35;
+          state.villagers.forEach((v) => {
+            if (v.assignedTileId && v.sickTerms <= 0) {
+              v.stamina = Math.max(15, v.stamina - 14);
+            }
+          });
+          return '全队挑灯夜战双抢突击！农田长势猛进 +18%，集体工分 +35，记得赛后安排疲劳社员轮休！';
+        }
+      },
+      {
+        id: 'B',
+        label: '分支 B：稳扎稳打',
+        hint: '全体社员体力 +10、全队士气 +6，从容衔接夏收夏种。',
+        apply(state) {
+          state.villagers.forEach((v) => {
+            v.stamina = Math.min(100, v.stamina + 10);
+          });
+          state.morale = Math.min(100, state.morale + 6);
+          return '全队分班轮作稳扎稳打，社员体力回升 +10、士气 +6，队伍士气稳健。';
+        }
+      }
+    ]
+  },
+
+  summer_storm: {
+    id: 'summer_storm',
+    type: '突发警报',
+    title: '大暑暴雨防霉护粮',
+    speaker: '周老栓（老把式）',
+    desc: '闷热伏天骤降倾盆暴雨！雨水顺着粮仓屋檐倾泻而下，若不及时防潮护粮，囤粮极易发潮霉变；与此同时田间沟渠也急需疏排积水。',
+    choices: [
+      {
+        id: 'A',
+        label: '分支 A：启用防潮粮库/油布抢护',
+        hint: '若 A2 粮仓 ≥ Lv.2 或已研发「粮仓扩容防潮」，零粮损且士气 +8、工分 +20；否则损失口粮 45 斤、全员体力 -8。',
+        apply(state) {
+          const protectedGranary =
+            (state.buildingLevels && state.buildingLevels.A2 >= 2) ||
+            (Array.isArray(state.techs) && state.techs.includes('granary_expand'));
+          if (protectedGranary) {
+            state.morale = Math.min(100, state.morale + 8);
+            state.workpoints += 20;
+            state.seasonWorkpoints += 20;
+            return '防潮粮库经受住了特大暴雨考验！集体囤粮粒米未损，全队士气 +8、工分 +20！';
+          }
+          const lost = Math.min(state.grain, 45);
+          state.grain = Math.max(0, state.grain - lost);
+          state.villagers.forEach((v) => {
+            v.stamina = Math.max(15, v.stamina - 8);
+          });
+          return `土坯老粮仓抵不住暴雨渗水，连夜盖油布抢救仍损失口粮 ${lost} 斤，社员体力 -8。尽快升级 A2 粮仓或研发防潮扩容！`;
+        }
+      },
+      {
+        id: 'B',
+        label: '分支 B：开沟排水保田',
+        hint: '口粮受损 35 斤，所有已开垦农田借暴雨蓄墒 +25。',
+        apply(state) {
+          const lost = Math.min(state.grain, 35);
+          state.grain = Math.max(0, state.grain - lost);
+          state.tiles.forEach((t) => {
+            if (t.kind === 'field' && t.fog === 'unlocked') {
+              t.moisture = Math.min(100, t.moisture + 25);
+            }
+          });
+          return `全队冒雨开沟排涝并趁势蓄水，所有熟田墒情大涨 +25；粮仓略有渗潮损耗 ${lost} 斤。`;
         }
       }
     ]

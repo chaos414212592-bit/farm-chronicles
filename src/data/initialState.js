@@ -26,7 +26,7 @@ export function createInitialTiles() {
     {
       id: 'A2', row: 0, col: 1, name: '集体粮仓', kind: 'granary', fog: 'unlocked',
       maxWorkers: 0,
-      diaryNote: '土坯瓦顶集体粮仓，当前存粮 420 斤。低于 300 斤警戒线会引发社员慌乱与饥饿减产，务必精打细算！'
+      diaryNote: '土坯瓦顶集体粮仓，当前存粮 460 斤。低于 300 斤警戒线会引发社员慌乱与饥饿减产，务必精打细算！'
     },
     {
       id: 'A3', row: 0, col: 2, name: '集体畜圈', kind: 'livestock', fog: 'unlocked',
@@ -38,7 +38,7 @@ export function createInitialTiles() {
     {
       id: 'B1', row: 1, col: 0, name: '熟田一号（黑土）', kind: 'field', fog: 'unlocked',
       maxWorkers: 3, soilType: 'loam', fertility: 76, moisture: 62, irrigated: false,
-      cropId: 'wheat', cropProgress: 52, sownIdeal: true,
+      cropId: 'wheat', cropProgress: 38, sownIdeal: true,
       diaryNote: '去年秋分播下的越冬小麦已返青抽节，芒种前后即可抢收，是全队度过春荒的头号口粮！'
     },
     {
@@ -117,7 +117,7 @@ export function createInitialState() {
     autoPause: true,
 
     // 核心资源
-    grain: 420,
+    grain: 460,
     grainCap: 2000,
     grainWarningLine: 300,
     workpoints: 0,
@@ -165,12 +165,16 @@ export function createInitialState() {
     victoryAchieved: false,
     freePlayAfterVictory: false,
 
+    // 3D/UI 飘字反馈队列
+    recentFeedback: [],
+    feedbackSeq: 0,
+
     // 村志记录
     chronicle: [
       {
         stamp: '1965年 · 惊蛰',
         title: '红星生产大队第三小队开账',
-        text: '老队长陈大柱翻开新账本：眼下粮仓仅余 420 斤（警戒线 300 斤），先派闲置青壮去开垦西坡灌木荒地（C1），再给熟田二号（B2）养养地力！'
+        text: '老队长陈大柱翻开新账本：眼下粮仓仅余 460 斤（警戒线 300 斤），先派闲置青壮去开垦西坡灌木荒地（C1），再给熟田二号（B2）养养地力！'
       }
     ],
     lastToast: '1965年惊蛰开局：点击 C1 灌木荒地派人开荒，或点击顶部暂停从容布阵。'

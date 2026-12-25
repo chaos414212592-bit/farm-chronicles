@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#dce8ee" />
   <title>青禾村编年史 3D · 第一阶段：生产队长（1965–1978）</title>
   <meta name="description" content="Farm Chronicles 3D（青禾村编年史）：WebGL 低多边形 3D 建模中国乡村微缩沙盘，支持手机多点触控与室内 3D 交互。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23b53429'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='%23faf4e6' font-family='serif' font-weight='bold'%3E禾%3C/text%3E%3C/svg%3E" />
@@ -13,6 +15,7 @@
   <div id="stage-root" class="stage-root">
     <canvas id="canvas3d" class="canvas3d"></canvas>
     <div id="world-labels" class="world-labels"></div>
+    <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
     <div id="hud-root" class="hud-root"></div>
   </div>
   <script type="module" src="./src/ui/app.js"></script>

@@ -382,6 +382,41 @@ function createCloudSprite() {
   return tex;
 }
 
+function createParticleSprite() {
+  const w = 64, h = 64;
+  const c = makeCanvas(w, h), ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.42, 'rgba(255,255,255,0.55)');
+  g.addColorStop(0.75, 'rgba(255,255,255,0.16)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function applyCropWind(mat, windUniform) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float windPhase = 0.0;
+        #ifdef USE_INSTANCING
+        windPhase = instanceMatrix[3].x * 0.55 + instanceMatrix[3].z * 0.45;
+        #endif
+        transformed.x += sin(uWindTime * 2.3 + windPhase + position.x * 3.0 + position.z * 2.0) * 0.06 * max(0.0, position.y);`
+      );
+  };
+  mat.customProgramCacheKey = () => 'farm-crop-wind-v1';
+  return mat;
+}
+
 export function createMaterialLibrary() {
   const redBrick = createBrickPair(['#a84c3a', '#9c4333', '#b55642', '#8e3d2f'], '#cbbba2', 11, 2, 2);
   const greyBrick = createBrickPair(['#7c8287', '#6d7378', '#8b9196', '#62686d'], '#b7b4ac', 19, 2, 2);
@@ -400,10 +435,15 @@ export function createMaterialLibrary() {
   const waterBump = createWaterBump(71);
   const solarMap = createSolarTexture();
   const cloudSprite = createCloudSprite();
+  const particleSprite = createParticleSprite();
+
+  const windUniform = { value: 0 };
+  const plowedSoil = new THREE.MeshStandardMaterial({ map: soil.map, bumpMap: soil.bumpMap, bumpScale: 0.22, roughness: 0.94 });
 
   return {
-    textures: { waterBump, cloudSprite },
-    grass: new THREE.MeshStandardMaterial({ map: grass.map, bumpMap: grass.bumpMap, bumpScale: 0.14, roughness: 0.92, metalness: 0.0 }),
+    windUniform,
+    textures: { waterBump, cloudSprite, particleSprite },
+    grass: new THREE.MeshStandardMaterial({ map: grass.map, bumpMap: grass.bumpMap, bumpScale: 0.14, roughness: 0.92, metalness: 0.0, vertexColors: true }),
     dirtRoad: new THREE.MeshStandardMaterial({ map: dirtRoad.map, bumpMap: dirtRoad.bumpMap, bumpScale: 0.12, roughness: 0.95, metalness: 0.0 }),
     redBrick: new THREE.MeshStandardMaterial({ map: redBrick.map, bumpMap: redBrick.bumpMap, bumpScale: 0.08, roughness: 0.86 }),
     greyBrick: new THREE.MeshStandardMaterial({ map: greyBrick.map, bumpMap: greyBrick.bumpMap, bumpScale: 0.08, roughness: 0.85 }),
@@ -414,13 +454,16 @@ export function createMaterialLibrary() {
     wood: new THREE.MeshStandardMaterial({ map: wood.map, bumpMap: wood.bumpMap, bumpScale: 0.07, roughness: 0.85 }),
     woodLight: new THREE.MeshStandardMaterial({ map: woodLight.map, bumpMap: woodLight.bumpMap, bumpScale: 0.06, roughness: 0.82 }),
     thatch: new THREE.MeshStandardMaterial({ map: thatch.map, bumpMap: thatch.bumpMap, bumpScale: 0.14, roughness: 0.96 }),
-    plowedSoil: new THREE.MeshStandardMaterial({ map: soil.map, bumpMap: soil.bumpMap, bumpScale: 0.22, roughness: 0.94 }),
+    plowedSoil,
+    soilNormal: plowedSoil,
+    soilDry: new THREE.MeshStandardMaterial({ color: 0xa07e52, bumpMap: soil.bumpMap, bumpScale: 0.22, roughness: 0.97 }),
+    soilWet: new THREE.MeshStandardMaterial({ color: 0x46301f, bumpMap: soil.bumpMap, bumpScale: 0.24, roughness: 0.74 }),
     stoneWall: new THREE.MeshStandardMaterial({ map: stoneWall.map, bumpMap: stoneWall.bumpMap, bumpScale: 0.18, roughness: 0.9 }),
     steel: new THREE.MeshStandardMaterial({ map: steel.map, bumpMap: steel.bumpMap, bumpScale: 0.08, roughness: 0.36, metalness: 0.72 }),
     solar: new THREE.MeshStandardMaterial({ map: solarMap, roughness: 0.22, metalness: 0.65 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x99ccd9, roughness: 0.14, metalness: 0.25, transparent: true, opacity: 0.68 }),
     darkMetal: new THREE.MeshStandardMaterial({ color: 0x3b4248, roughness: 0.45, metalness: 0.7 }),
-    water: new THREE.MeshStandardMaterial({ color: 0x2d7b98, bumpMap: waterBump, bumpScale: 0.14, roughness: 0.16, metalness: 0.18, transparent: true, opacity: 0.86 }),
+    water: new THREE.MeshStandardMaterial({ color: 0x2d7b98, bumpMap: waterBump, bumpScale: 0.14, roughness: 0.14, metalness: 0.18, transparent: true, opacity: 0.84 }),
     paddyWater: new THREE.MeshStandardMaterial({ color: 0x457d72, bumpMap: waterBump, bumpScale: 0.08, roughness: 0.18, metalness: 0.12, transparent: true, opacity: 0.76 }),
     dryCanal: new THREE.MeshStandardMaterial({ color: 0x8e7959, bumpMap: soil.bumpMap, bumpScale: 0.16, roughness: 0.96 }),
     redFlag: new THREE.MeshStandardMaterial({ color: 0xc92c22, roughness: 0.6, side: THREE.DoubleSide }),
@@ -429,10 +472,38 @@ export function createMaterialLibrary() {
     oxBrown: new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.86 }),
     pigPink: new THREE.MeshStandardMaterial({ color: 0xe3a497, roughness: 0.82 }),
     strawHay: new THREE.MeshStandardMaterial({ color: 0xd4b25f, roughness: 0.94 }),
+    burlap: new THREE.MeshStandardMaterial({ color: 0xb99864, roughness: 0.95 }),
     foliageDeep: new THREE.MeshStandardMaterial({ color: 0x3f6936, roughness: 0.88 }),
     foliageMid: new THREE.MeshStandardMaterial({ color: 0x568243, roughness: 0.88 }),
     foliageWillow: new THREE.MeshStandardMaterial({ color: 0x739c52, roughness: 0.86 }),
     foliageBamboo: new THREE.MeshStandardMaterial({ color: 0x4d8242, roughness: 0.75 }),
-    cloudSprite: new THREE.SpriteMaterial({ map: cloudSprite, transparent: true, opacity: 0.82, depthWrite: false })
+    foliagePine: new THREE.MeshStandardMaterial({ color: 0x325a36, roughness: 0.88 }),
+    reedMat: new THREE.MeshStandardMaterial({ color: 0x5c7f43, roughness: 0.88 }),
+    duckWhite: new THREE.MeshStandardMaterial({ color: 0xf4efe3, roughness: 0.82 }),
+    duckBeak: new THREE.MeshStandardMaterial({ color: 0xe38b2c, roughness: 0.65 }),
+    cropWheat: applyCropWind(new THREE.MeshStandardMaterial({ color: 0x6b9a3d, roughness: 0.85 }), windUniform),
+    cropRice: applyCropWind(new THREE.MeshStandardMaterial({ color: 0x43873b, roughness: 0.84 }), windUniform),
+    cropSoy: applyCropWind(new THREE.MeshStandardMaterial({ color: 0x59944a, roughness: 0.86 }), windUniform),
+    cropHybrid: applyCropWind(new THREE.MeshStandardMaterial({ color: 0x2f7539, roughness: 0.82 }), windUniform),
+    cropRipe: applyCropWind(new THREE.MeshStandardMaterial({ color: 0xdca432, roughness: 0.8 }), windUniform),
+    blossom: new THREE.MeshStandardMaterial({ color: 0xf3b8c8, roughness: 0.85 }),
+    snowCap: new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.92 }),
+    lanternGlow: new THREE.MeshStandardMaterial({ color: 0xd93829, emissive: 0xff5a1f, emissiveIntensity: 0.7, roughness: 0.48 }),
+    windowWarm: new THREE.MeshStandardMaterial({ color: 0xffe4b0, emissive: 0xffc970, emissiveIntensity: 0.55, roughness: 0.35 }),
+    lampEnamel: new THREE.MeshStandardMaterial({ color: 0x2f6b4f, roughness: 0.32, metalness: 0.25, side: THREE.DoubleSide }),
+    bulbGlow: new THREE.MeshStandardMaterial({ color: 0xfff3cc, emissive: 0xffc870, emissiveIntensity: 1.4, roughness: 0.2 }),
+    skyPane: new THREE.MeshStandardMaterial({ color: 0xdcf0ff, emissive: 0xfff1cf, emissiveIntensity: 0.85, roughness: 0.2 }),
+    lightShaft: new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.11, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+    consoleGlow: new THREE.MeshStandardMaterial({ color: 0x35d6b4, emissive: 0x1fc7a0, emissiveIntensity: 0.9, roughness: 0.25 }),
+    villagerShirts: [
+      new THREE.MeshStandardMaterial({ color: 0x3c5f82, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0x557348, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0x8c4a3c, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0x4d5d6e, roughness: 0.85 })
+    ],
+    villagerSkin: new THREE.MeshStandardMaterial({ color: 0xefc9a5, roughness: 0.85 }),
+    villagerHat: new THREE.MeshStandardMaterial({ color: 0xd9b664, roughness: 0.9 }),
+    cloudSprite: new THREE.SpriteMaterial({ map: cloudSprite, transparent: true, opacity: 0.82, depthWrite: false }),
+    readySprite: new THREE.SpriteMaterial({ map: particleSprite, color: 0xffe073, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending })
   };
 }
