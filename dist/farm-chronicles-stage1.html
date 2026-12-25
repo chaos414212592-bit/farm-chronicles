@@ -1,0 +1,3471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>青禾村编年史 · 第一阶段：生产队长（1965–1978）</title>
+  <meta name="description" content="Farm Chronicles（青禾村编年史）第一阶段可玩原型：可暂停实时制 + 二十四节气，体验从集体工分排班、人力开荒修渠、劳动竞赛到三系杂交水稻的农业演变。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23b53429'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='%23faf4e6' font-family='serif' font-weight='bold'%3E禾%3C/text%3E%3C/svg%3E" />
+  <style>
+/* 青禾村编年史 · 第一阶段（1965-1978）暖黄账本与水墨拓荒视觉体系 */
+
+:root {
+  --bg-desk: #e8dcc4;
+  --bg-paper: #faf4e6;
+  --bg-paper-alt: #f3ead6;
+  --bg-inset: #efe4cc;
+  --ink-primary: #2a2016;
+  --ink-secondary: #5c4b39;
+  --ink-muted: #84725c;
+  --border-hairline: #cfc0a3;
+  --border-strong: #9f8b6d;
+
+  --stamp-red: #b53429;
+  --stamp-red-soft: #f5e2de;
+  --canal-blue: #2d6579;
+  --canal-blue-soft: #ddebf0;
+  --crop-green: #466f3d;
+  --crop-green-soft: #e3eedd;
+  --harvest-gold: #b87e22;
+  --harvest-gold-soft: #f6ebd1;
+  --drought-amber: #bd5422;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-paper: 0 2px 10px rgba(58, 41, 22, 0.08);
+  --shadow-modal: 0 18px 48px rgba(42, 32, 22, 0.28);
+
+  --font-serif: "Songti SC", "Noto Serif SC", "STSong", "SimSun", Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-desk);
+  background-image:
+    radial-gradient(rgba(130, 102, 68, 0.09) 1px, transparent 0),
+    linear-gradient(180deg, #ede2cc 0%, #e4d5b7 100%);
+  background-size: 22px 22px, 100% 100%;
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-paper);
+  color: var(--ink-primary);
+  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+button:hover:not(:disabled) {
+  background: #fffaf0;
+  border-color: var(--ink-secondary);
+  box-shadow: 0 1px 4px rgba(58, 41, 22, 0.12);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--stamp-red);
+  border-color: #92251c;
+  color: #fff9f2;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #9f2a20;
+  border-color: #7c1d15;
+}
+
+.btn-water {
+  background: var(--canal-blue);
+  border-color: #214e5e;
+  color: #f4fafc;
+}
+
+.btn-water:hover:not(:disabled) {
+  background: #235364;
+  border-color: #183d4a;
+}
+
+.btn-green {
+  background: var(--crop-green);
+  border-color: #35562e;
+  color: #f5fbf2;
+}
+
+.btn-green:hover:not(:disabled) {
+  background: #395c31;
+}
+
+.btn-sm {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================== App Shell ==================== */
+.app-shell {
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 12px 14px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ==================== Segment 1: Top Bar ==================== */
+.top-bar {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  border-top: 3px solid var(--stamp-red);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.brand-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.era-seal {
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--stamp-red);
+  border-radius: 6px;
+  color: var(--stamp-red);
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.05;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  background: var(--stamp-red-soft);
+  flex-shrink: 0;
+  transform: rotate(-2deg);
+}
+
+.brand-titles h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink-primary);
+}
+
+.brand-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.time-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-paper-alt);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+
+.term-display {
+  display: flex;
+  flex-direction: column;
+  min-width: 122px;
+}
+
+.term-main {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weather-chip {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-inset);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-hairline);
+}
+
+.weather-chip.drought {
+  background: #fbe7dc;
+  color: var(--drought-amber);
+  border-color: #dfa385;
+}
+
+.weather-chip.rain {
+  background: var(--canal-blue-soft);
+  color: var(--canal-blue);
+  border-color: #9dc2cf;
+}
+
+.term-progress-track {
+  height: 4px;
+  background: #ddd0b7;
+  border-radius: 2px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+
+.term-progress-fill {
+  height: 100%;
+  background: var(--harvest-gold);
+  transition: width 0.25s linear;
+}
+
+.speed-group {
+  display: flex;
+  gap: 4px;
+}
+
+.speed-btn {
+  padding: 4px 8px;
+  font-size: 12px;
+  min-width: 38px;
+}
+
+.speed-btn.active,
+.speed-btn.active:hover:not(:disabled) {
+  background: var(--ink-primary);
+  color: #faf4e6;
+  border-color: var(--ink-primary);
+}
+
+.resource-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.res-pill {
+  background: var(--bg-paper-alt);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  min-width: 92px;
+}
+
+.res-pill.danger {
+  background: var(--stamp-red-soft);
+  border-color: var(--stamp-red);
+  animation: gentle-pulse 1.8s infinite;
+}
+
+@keyframes gentle-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(181, 52, 41, 0.25); }
+  50% { box-shadow: 0 0 0 4px rgba(181, 52, 41, 0); }
+}
+
+.res-label {
+  font-size: 11px;
+  color: var(--ink-muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.res-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.25;
+}
+
+.res-pill.danger .res-value {
+  color: var(--stamp-red);
+}
+
+.grain-bar-wrap {
+  position: relative;
+  height: 4px;
+  background: #ddd0b7;
+  border-radius: 2px;
+  margin-top: 3px;
+}
+
+.grain-bar-fill {
+  height: 100%;
+  background: var(--harvest-gold);
+  border-radius: 2px;
+}
+
+.res-pill.danger .grain-bar-fill {
+  background: var(--stamp-red);
+}
+
+.grain-warn-mark {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 8px;
+  background: var(--stamp-red);
+}
+
+/* ==================== Guide & Toast Ribbon ==================== */
+.guide-ribbon {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  border-left: 4px solid var(--harvest-gold);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  box-shadow: var(--shadow-paper);
+}
+
+.guide-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 240px;
+}
+
+.guide-badge {
+  font-family: var(--font-serif);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  background: var(--harvest-gold-soft);
+  color: #7c520f;
+  border: 1px solid #d9b675;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.guide-text {
+  font-size: 13px;
+  color: var(--ink-primary);
+}
+
+.proverb-toast {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  background: var(--bg-inset);
+  padding: 3px 9px;
+  border-radius: 4px;
+  max-width: 440px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==================== Segment 2: Center Sandbox + Right Diary ==================== */
+.main-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 0.95fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.map-panel {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.map-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.map-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.contest-banner {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--stamp-red);
+  background: var(--stamp-red-soft);
+  border: 1px solid #dfa49e;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.map-legend {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.map-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tile-card {
+  position: relative;
+  background: var(--bg-paper-alt);
+  border: 1.5px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 6px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  overflow: hidden;
+}
+
+.tile-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: 0 5px 14px rgba(58, 41, 22, 0.12);
+}
+
+.tile-card.selected {
+  border-color: var(--stamp-red);
+  box-shadow: 0 0 0 2px rgba(181, 52, 41, 0.18), 0 5px 14px rgba(58, 41, 22, 0.12);
+  background: #fffbf2;
+}
+
+.tile-card.fog-shrouded {
+  background: #e3d9c5;
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.tile-card.fog-preview {
+  background: #efe6d2;
+  border-style: dashed;
+  border-color: #9e8a6b;
+}
+
+.tile-card.contest-active {
+  border-color: var(--stamp-red);
+}
+
+.tile-svg-wrap {
+  width: 100%;
+  aspect-ratio: 22 / 10;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #e5d8bd;
+  border: 1px solid rgba(130, 108, 78, 0.25);
+  position: relative;
+}
+
+.tile-svg-wrap svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.tile-code-tag {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(250, 244, 230, 0.9);
+  color: var(--ink-secondary);
+  border: 1px solid rgba(159, 139, 109, 0.5);
+}
+
+.tile-worker-tag {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(42, 32, 22, 0.82);
+  color: #faf4e6;
+}
+
+.tile-flag-tag {
+  position: absolute;
+  bottom: 4px;
+  right: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--stamp-red);
+  color: #fff;
+}
+
+.tile-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tile-name {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile-status-chip {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.tile-status-chip.warn {
+  color: var(--drought-amber);
+  font-weight: 600;
+}
+
+.tile-status-chip.good {
+  color: var(--crop-green);
+  font-weight: 600;
+}
+
+.tile-mini-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mini-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.mini-track {
+  flex: 1;
+  height: 5px;
+  background: #ddd0b7;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.mini-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.25s ease;
+}
+
+.mini-fill.crop { background: var(--crop-green); }
+.mini-fill.project { background: var(--harvest-gold); }
+.mini-fill.fert { background: #8c5a32; }
+.mini-fill.water { background: var(--canal-blue); }
+
+/* ==================== Right Contextual Drawer: 农活日记页 ==================== */
+.diary-panel {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+}
+
+.diary-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1.5px dashed var(--border-hairline);
+  padding-bottom: 10px;
+}
+
+.diary-kicker {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--stamp-red);
+  font-weight: 700;
+}
+
+.diary-title {
+  margin: 2px 0 0;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.diary-stamp {
+  font-family: var(--font-serif);
+  font-size: 12px;
+  color: var(--stamp-red);
+  border: 1.5px solid var(--stamp-red);
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--stamp-red-soft);
+  white-space: nowrap;
+}
+
+.diary-quote {
+  background: repeating-linear-gradient(
+    transparent,
+    transparent 23px,
+    rgba(190, 173, 145, 0.35) 24px
+  );
+  background-color: #fdf9ef;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  line-height: 24px;
+  color: var(--ink-secondary);
+}
+
+.diary-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.section-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stat-box {
+  background: var(--bg-paper-alt);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 7px 9px;
+}
+
+.stat-box-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.stat-box-val {
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.crop-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.crop-btn {
+  text-align: left;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crop-btn.active {
+  background: var(--crop-green-soft);
+  border-color: var(--crop-green);
+}
+
+.crop-btn-name {
+  font-weight: 700;
+  font-size: 12.5px;
+}
+
+.crop-btn-meta {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.assigned-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.worker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-paper-alt);
+  border: 1px solid var(--border-hairline);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
+.worker-chip button {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  color: var(--stamp-red);
+  font-weight: 700;
+}
+
+/* ==================== Segment 3: Bottom Era Workbench ==================== */
+.workbench {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+  overflow: hidden;
+}
+
+.workbench-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  background: var(--bg-paper-alt);
+  border-bottom: 1px solid var(--border-hairline);
+  padding: 0 10px;
+  gap: 4px;
+}
+
+.tab-btn {
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 14px;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.tab-btn:hover {
+  background: rgba(181, 52, 41, 0.04);
+  box-shadow: none;
+}
+
+.tab-btn.active {
+  color: var(--stamp-red);
+  border-bottom-color: var(--stamp-red);
+  background: var(--bg-paper);
+}
+
+.workbench-body {
+  padding: 12px 14px;
+}
+
+.villager-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 8px;
+}
+
+.villager-card {
+  background: var(--bg-paper-alt);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.villager-card.sick {
+  background: #f5e8e6;
+  border-color: #d7a5a0;
+}
+
+.v-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.v-name {
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.v-role {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.v-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.tech-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 10px;
+}
+
+.tech-card {
+  background: var(--bg-paper-alt);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tech-card.done {
+  background: var(--crop-green-soft);
+  border-color: #9ec094;
+}
+
+.tech-era {
+  font-size: 11px;
+  color: var(--harvest-gold);
+  font-weight: 700;
+}
+
+.tech-name {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.tech-desc {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.tech-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.contest-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.contest-box {
+  background: var(--bg-paper-alt);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.milestone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.milestone-card {
+  background: var(--bg-paper-alt);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+}
+
+.milestone-card.done {
+  background: var(--crop-green-soft);
+  border-color: var(--crop-green);
+}
+
+.chronicle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.chronicle-item {
+  border-left: 2.5px solid var(--border-strong);
+  padding: 3px 0 3px 10px;
+  font-size: 12.5px;
+}
+
+.chronicle-stamp {
+  font-size: 11px;
+  color: var(--stamp-red);
+  font-weight: 700;
+}
+
+/* ==================== Event / Settlement / Victory Modal ==================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(34, 25, 16, 0.56);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 100;
+  backdrop-filter: blur(2px);
+}
+
+.modal-sheet {
+  width: min(560px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--bg-paper);
+  border: 2px solid var(--stamp-red);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modal-type {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--stamp-red);
+  background: var(--stamp-red-soft);
+  border: 1px solid #dda49d;
+  padding: 2px 9px;
+  border-radius: 4px;
+  width: fit-content;
+}
+
+.modal-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.modal-speaker {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.modal-body {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink-primary);
+  background: #fdf9ef;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choice-btn {
+  text-align: left;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.choice-btn:hover {
+  border-color: var(--stamp-red);
+  background: #fff9f2;
+}
+
+.choice-label {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--ink-primary);
+}
+
+.choice-hint {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.settlement-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* ==================== Responsive ==================== */
+@media (max-width: 980px) {
+  .main-stage {
+    grid-template-columns: 1fr;
+  }
+  .contest-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    padding: 8px 10px 20px;
+  }
+  .map-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .proverb-toast {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+  </style>
+</head>
+<body>
+  <div id="app" class="app-shell"></div>
+  <script>
+(() => {
+'use strict';
+// ===== src/data/solarTerms.js =====
+// 二十四节气与江淮过渡带物候配置（每节气 15 游戏日，全年 360 游戏日）
+
+const DAYS_PER_TERM = 15;
+
+const SOLAR_TERMS = [
+  { id: 0,  name: '立春', season: '春', temp: '微寒', rainChance: 0.35, evap: 1.4, proverb: '立春雨水到，早起晚睡觉，备好农具待春耕。', keyNode: '春备' },
+  { id: 1,  name: '雨水', season: '春', temp: '渐暖', rainChance: 0.50, evap: 1.5, proverb: '雨水有雨庄稼好，大春小春一片宝。' },
+  { id: 2,  name: '惊蛰', season: '春', temp: '转暖', rainChance: 0.40, evap: 1.8, proverb: '惊蛰一犁土，春分地气通，开荒备播正当时。', keyNode: '惊蛰开耕' },
+  { id: 3,  name: '春分', season: '春', temp: '温和', rainChance: 0.45, evap: 2.0, proverb: '春分麦起身，一刻值千金。' },
+  { id: 4,  name: '清明', season: '春', temp: '暖润', rainChance: 0.55, evap: 2.2, proverb: '清明前后，种瓜点豆。' },
+  { id: 5,  name: '谷雨', season: '春', temp: '暖和', rainChance: 0.50, evap: 2.4, proverb: '谷雨种稻又点豆，莫误春播好农时。', keyNode: '谷雨春播' },
+  { id: 6,  name: '立夏', season: '夏', temp: '初热', rainChance: 0.40, evap: 3.0, proverb: '立夏麦秀齐，早稻忙追肥。' },
+  { id: 7,  name: '小满', season: '夏', temp: '渐热', rainChance: 0.45, evap: 3.3, proverb: '小满麦粒渐饱满，防风防旱记心间。' },
+  { id: 8,  name: '芒种', season: '夏', temp: '炎热', rainChance: 0.40, evap: 3.8, proverb: '芒种忙，麦上场，稻插秧——全年最吃紧的双抢到了！', keyNode: '芒种双抢' },
+  { id: 9,  name: '夏至', season: '夏', temp: '酷热', rainChance: 0.35, evap: 4.5, proverb: '夏至不过不热，江淮梅雨与伏旱交替。' },
+  { id: 10, name: '小暑', season: '夏', temp: '酷热', rainChance: 0.25, evap: 5.2, proverb: '小暑大暑，上蒸下煮，水渠不畅易生大旱！', keyNode: '小暑防旱' },
+  { id: 11, name: '大暑', season: '夏', temp: '酷暑', rainChance: 0.20, evap: 5.6, proverb: '伏天一滴水，秋后一粒粮。' },
+  { id: 12, name: '立秋', season: '秋', temp: '秋老虎', rainChance: 0.30, evap: 4.2, proverb: '立秋稻抽穗，谨防秋老虎抽干地墒。' },
+  { id: 13, name: '处暑', season: '秋', temp: '转凉', rainChance: 0.35, evap: 3.2, proverb: '处暑满地黄，家家修廪仓。' },
+  { id: 14, name: '白露', season: '秋', temp: '凉爽', rainChance: 0.35, evap: 2.5, proverb: '白露早，寒露迟，秋分种麦正当时。' },
+  { id: 15, name: '秋分', season: '秋', temp: '凉爽', rainChance: 0.30, evap: 2.2, proverb: '秋分稻见黄，颗粒归仓按工分粮！', keyNode: '秋分结算' },
+  { id: 16, name: '寒露', season: '秋', temp: '微冷', rainChance: 0.25, evap: 1.8, proverb: '寒露抢种冬小麦，保住来年芒种粮。' },
+  { id: 17, name: '霜降', season: '秋', temp: '初霜', rainChance: 0.20, evap: 1.5, proverb: '霜降见霜，露天秋作收尾入库。' },
+  { id: 18, name: '立冬', season: '冬', temp: '寒冷', rainChance: 0.25, evap: 1.0, proverb: '立冬地冻停春作，正是冬修水利、积肥开荒好时候。', keyNode: '立冬冬闲' },
+  { id: 19, name: '小雪', season: '冬', temp: '严寒', rainChance: 0.30, evap: 0.8, proverb: '小雪雪满天，来年必丰年。' },
+  { id: 20, name: '大雪', season: '冬', temp: '严寒', rainChance: 0.35, evap: 0.7, proverb: '大雪盖冬麦，盖住麦苗暖又肥。' },
+  { id: 21, name: '冬至', season: '冬', temp: '数九', rainChance: 0.25, evap: 0.6, proverb: '冬至大如年，畜圈积肥莫偷闲。' },
+  { id: 22, name: '小寒', season: '冬', temp: '极寒', rainChance: 0.25, evap: 0.6, proverb: '小寒修梯田，开春多打粮。' },
+  { id: 23, name: '大寒', season: '冬', temp: '岁末', rainChance: 0.30, evap: 0.7, proverb: '瑞雪兆丰年，大寒岁末总盘点，翻开新岁账本！', keyNode: '大寒总盘点' }
+];
+
+function getSolarTerm(index) {
+  return SOLAR_TERMS[((index % 24) + 24) % 24];
+}
+
+function isWinterTerm(termIndex) {
+  const idx = ((termIndex % 24) + 24) % 24;
+  return idx >= 18 || idx <= 1; // 立冬至雨水
+}
+
+
+// ===== src/data/crops.js =====
+// 第一阶段江淮过渡带作物体系
+
+const CROPS = {
+  wheat: {
+    id: 'wheat',
+    name: '传统冬小麦',
+    shortName: '冬小麦',
+    unlockedByDefault: true,
+    isWinterHardy: true,
+    sowTerms: [14, 15, 16, 17, 2, 3, 4, 5], // 秋播越冬最优，春季也可抢播春麦
+    idealSowTerms: [14, 15, 16], // 白露-寒露适期秋播
+    growthTerms: 8, // 原型节奏折中：8个节气成熟（跨冬春）
+    baseYield: 340, // 斤/块
+    fertilityDelta: -8,
+    waterNeed: 0.9,
+    color: '#c99332',
+    desc: '江淮越冬保底主粮，抗寒稳产，芒种前后集中抢收。'
+  },
+  dwarf_wheat: {
+    id: 'dwarf_wheat',
+    name: '矮秆抗倒伏小麦',
+    shortName: '矮秆麦',
+    unlockedByDefault: false,
+    requiresTech: 'dwarf_wheat',
+    isWinterHardy: true,
+    sowTerms: [14, 15, 16, 17, 2, 3, 4, 5],
+    idealSowTerms: [14, 15, 16],
+    growthTerms: 8,
+    baseYield: 410,
+    fertilityDelta: -9,
+    waterNeed: 0.9,
+    droughtResist: 0.25,
+    color: '#d9a438',
+    desc: '60年代末良种选育成果：单产 +20%，抗风防倒伏，大幅减轻灾损。'
+  },
+  rice: {
+    id: 'rice',
+    name: '常规水稻',
+    shortName: '常规稻',
+    unlockedByDefault: true,
+    isWinterHardy: false,
+    sowTerms: [4, 5, 6, 7, 8, 9], // 清明至夏至
+    idealSowTerms: [5, 8], // 谷雨、芒种
+    growthTerms: 6,
+    baseYield: 400,
+    fertilityDelta: -10,
+    waterNeed: 1.35,
+    color: '#5b8a42',
+    desc: '高产主粮但喜水怕旱，配合疏通后的古渠灌溉方能稳产。'
+  },
+  hybrid_rice: {
+    id: 'hybrid_rice',
+    name: '三系杂交水稻',
+    shortName: '杂交稻',
+    unlockedByDefault: false,
+    requiresTech: 'hybrid_rice',
+    isWinterHardy: false,
+    sowTerms: [4, 5, 6, 7, 8, 9],
+    idealSowTerms: [5, 8],
+    growthTerms: 6,
+    baseYield: 560,
+    fertilityDelta: -12,
+    waterNeed: 1.25,
+    paddyBonus: 1.15,
+    color: '#3f7a38',
+    desc: '1973-1976 良种革命里程碑：单产暴涨 +40%，在苇滩水田更有额外丰产加成！'
+  },
+  soybean: {
+    id: 'soybean',
+    name: '大豆（绿肥轮作）',
+    shortName: '大豆绿肥',
+    unlockedByDefault: true,
+    isWinterHardy: false,
+    sowTerms: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    idealSowTerms: [5, 8],
+    growthTerms: 4,
+    baseYield: 170,
+    fertilityDelta: +18,
+    waterNeed: 0.75,
+    color: '#6b9454',
+    desc: '固氮养地法宝！虽产粮不高，但收获后大幅恢复土壤地力 +18，防止土地瘦瘠。'
+  }
+};
+
+function getUnlockedCrops(techs) {
+  return Object.values(CROPS).filter(
+    (c) => c.unlockedByDefault || (c.requiresTech && techs.includes(c.requiresTech))
+  );
+}
+
+
+// ===== src/data/tech.js =====
+// 第一阶段（1965-1978）土法农技与集体升级树
+
+const STAGE1_TECHS = [
+  {
+    id: 'iron_tools',
+    name: '改良铁农具与双铧犁',
+    branch: '动力与农具',
+    eraHint: '1965 · 村口铁匠炉',
+    costGrain: 180,
+    costWorkpoints: 200,
+    requiresTile: null,
+    requiresTech: null,
+    effectText: '全队耕作与开荒效率 +20%，社员农活体力消耗 -15%。',
+    icon: 'plow'
+  },
+  {
+    id: 'granary_expand',
+    name: '集体粮仓扩容防潮',
+    branch: '仓储与后勤',
+    eraHint: '1966 · 备战备荒',
+    costGrain: 220,
+    costWorkpoints: 240,
+    requiresTile: null,
+    requiresTech: null,
+    effectText: '集体粮仓容量从 2,000 斤提升至 4,500 斤，彻底消除夏季霉变损耗。',
+    icon: 'granary'
+  },
+  {
+    id: 'dwarf_wheat',
+    name: '矮秆抗倒伏小麦选育',
+    branch: '良种革命',
+    eraHint: '1968 · 农技试验田',
+    costGrain: 240,
+    costWorkpoints: 300,
+    requiresTile: 'D2',
+    requiresTech: null,
+    effectText: '解锁「矮秆抗倒伏小麦」（单产 410 斤，抗风防灾能力大幅提升）。',
+    icon: 'wheat'
+  },
+  {
+    id: 'hybrid_rice',
+    name: '三系杂交水稻试种推广',
+    branch: '良种革命',
+    eraHint: '1973–1976 · 东方魔稻',
+    costGrain: 360,
+    costWorkpoints: 480,
+    requiresTile: 'D2',
+    requiresTech: 'dwarf_wheat',
+    effectText: '解锁「三系杂交水稻」（单产 560 斤，水田再 +15%），达成跃迁关键里程碑！',
+    icon: 'rice'
+  },
+  {
+    id: 'diesel_well',
+    name: '机井与柴油抽水站',
+    branch: '农田水利',
+    eraHint: '1971 · 机电排灌',
+    costGrain: 300,
+    costWorkpoints: 380,
+    requiresTile: 'D3',
+    requiresTech: null,
+    effectText: '所有已开垦农田额外获得灌溉补水，夏旱蒸发衰减 -40%，大幅减轻抗旱压力。',
+    icon: 'well'
+  },
+  {
+    id: 'tractor',
+    name: '手扶拖拉机（东方红指标）',
+    branch: '动力与农具',
+    eraHint: '1974 · 机械化萌芽',
+    costGrain: 420,
+    costWorkpoints: 560,
+    requiresTile: 'D3',
+    requiresTech: 'iron_tools',
+    effectText: '全队开荒与工程推进速度 +45%，田间耕种效率 +25%，迎接新时代！',
+    icon: 'tractor'
+  }
+];
+
+
+// ===== src/data/events.js =====
+// 第一阶段时代事件、随机突发事件与软失败兜底事件库
+
+const STAGE1_EVENTS = {
+  scripted_drought: {
+    id: 'scripted_drought',
+    type: '突发警报',
+    title: '旱情吃紧 · 古渠告急',
+    speaker: '周老栓（老把式）',
+    desc: '小暑毒日头连晒半月，田埂都裂了口子！老把式蹲在地头抓起一把干土直叹气：“大柱队长，若不赶紧抽人疏通村东头的淤塞古渠、挑水抗旱，这一季主粮怕是要减产三成！”',
+    choices: [
+      {
+        id: 'A',
+        label: '分支 A：响应号召、全员挑水抗旱',
+        hint: '所有农田墒情 +28、工分 +80、声望 +6；但全体社员体力 -16，自留地本季暂缓产出。',
+        apply(state) {
+          state.tiles.forEach((t) => {
+            if (t.kind === 'field' && t.fog === 'unlocked') {
+              t.moisture = Math.min(100, t.moisture + 28);
+            }
+          });
+          state.villagers.forEach((v) => {
+            v.stamina = Math.max(15, v.stamina - 16);
+          });
+          state.workpoints += 80;
+          state.reputation = Math.min(100, state.reputation + 6);
+          state.selfPlotPausedTerms = 2;
+          return '全队顶着烈日担水浇地，田间旱情大为缓解！记得尽快派人疏通 C2 古渠治本。';
+        }
+      },
+      {
+        id: 'B',
+        label: '分支 B：重点保主粮、放弃边缘地块',
+        hint: '前两块熟田墒情 +25，社员体力 -6；边缘地块墒情 -12，劳力压力可控。',
+        apply(state) {
+          state.tiles.forEach((t) => {
+            if (t.id === 'B1' || t.id === 'B2') {
+              t.moisture = Math.min(100, t.moisture + 25);
+            } else if (t.kind === 'field' && t.fog === 'unlocked') {
+              t.moisture = Math.max(10, t.moisture - 12);
+            }
+          });
+          state.villagers.forEach((v) => {
+            v.stamina = Math.max(20, v.stamina - 6);
+          });
+          return '集中水源保住了核心主粮田，社员也保留了精力去抢修 C2 古渠。';
+        }
+      },
+      {
+        id: 'C',
+        label: '分支 C：动用口粮换取邻队抽水支援',
+        hint: '消耗集体口粮 90 斤，全队农田墒情 +32，不耗社员体力。',
+        apply(state) {
+          const spent = Math.min(state.grain, 90);
+          state.grain -= spent;
+          state.tiles.forEach((t) => {
+            if (t.kind === 'field' && t.fog === 'unlocked') {
+              t.moisture = Math.min(100, t.moisture + 32);
+            }
+          });
+          return `调拨 ${spent} 斤口粮请来邻队水车支援，田间立解燃眉之急，但粮仓储备有所吃紧。`;
+        }
+      }
+    ]
+  },
+
+  terrace_campaign: {
+    id: 'terrace_campaign',
+    type: '时代事件',
+    title: '修梯田运动 · 改天换地',
+    speaker: '陈大柱（生产队长）',
+    desc: '公社大喇叭传来号召：“学大寨、修梯田，向荒山要粮！” 村西山地陡坡（D1）的轮廓已在晨雾中显现。全队该如何响应这场轰轰烈烈的修梯田大会战？',
+    choices: [
+      {
+        id: 'A',
+        label: '分支 A：全力响应、全队突击修筑',
+        hint: '立即显露 D1 梯田带并直接推进 45% 工程进度，工分 +140、声望 +10；但口粮消耗 80 斤、全体体力 -14。',
+        apply(state) {
+          const d1 = state.tiles.find((t) => t.id === 'D1');
+          if (d1 && d1.fog === 'shrouded') d1.fog = 'preview';
+          if (d1 && d1.fog === 'preview') {
+            d1.projectProgress = Math.min(d1.projectRequired - 10, d1.projectProgress + d1.projectRequired * 0.45);
+          }
+          state.grain = Math.max(0, state.grain - 80);
+          state.villagers.forEach((v) => { v.stamina = Math.max(15, v.stamina - 14); });
+          state.workpoints += 140;
+          state.reputation = Math.min(100, state.reputation + 10);
+          state.terraceEventDone = true;
+          return '全队干劲冲天！D1 山地梯田已显露轮廓并突击推进近半工程，记得补派人手一举完工！';
+        }
+      },
+      {
+        id: 'B',
+        label: '分支 B：兼顾生产、分批轮换修筑',
+        hint: '显露 D1 梯田带并推进 20% 进度，工分 +70、声望 +4；口粮与体力保持平稳。',
+        apply(state) {
+          const d1 = state.tiles.find((t) => t.id === 'D1');
+          if (d1 && d1.fog === 'shrouded') d1.fog = 'preview';
+          if (d1 && d1.fog === 'preview') {
+            d1.projectProgress = Math.min(d1.projectRequired - 10, d1.projectProgress + d1.projectRequired * 0.20);
+          }
+          state.workpoints += 70;
+          state.reputation = Math.min(100, state.reputation + 4);
+          state.terraceEventDone = true;
+          return '稳扎稳打！既保住了口粮生产，也正式拉开了 D1 梯田改造的序幕。';
+        }
+      },
+      {
+        id: 'C',
+        label: '分支 C：以保口粮为由暂缓申报',
+        hint: '显露 D1 梯田带，不消耗口粮和体力，全队获得应急补贴 50 斤；但声望 -6。',
+        apply(state) {
+          const d1 = state.tiles.find((t) => t.id === 'D1');
+          if (d1 && d1.fog === 'shrouded') d1.fog = 'preview';
+          state.grain = Math.min(state.grainCap, state.grain + 50);
+          state.reputation = Math.max(0, state.reputation - 6);
+          state.terraceEventDone = true;
+          return '暂缓了突击指标，口粮无虞，但公社评优声望略有受损；日后仍可随时派人改造 D1 梯田。';
+        }
+      }
+    ]
+  },
+
+  spring_cold: {
+    id: 'spring_cold',
+    type: '随机突发',
+    title: '倒春寒来袭 · 护苗保种',
+    speaker: '林秀兰（赤脚农技员）',
+    desc: '寒流突袭江淮平原，夜里结了薄霜！刚返青的麦苗与早稻秧田面临冻害风险，林秀兰提着煤油灯赶来商量对策。',
+    choices: [
+      {
+        id: 'A',
+        label: '分支 A：全队连夜熏烟覆草护苗',
+        hint: '消耗农家肥 2 份、社员体力 -10；免除全部冻害，农技积累工分 +60。',
+        apply(state) {
+          state.manure = Math.max(0, state.manure - 2);
+          state.villagers.forEach((v) => { v.stamina = Math.max(15, v.stamina - 10); });
+          state.workpoints += 60;
+          return '一夜熏烟防霜奏效！全队秧苗安然无恙，还借机给田里添了草木灰。';
+        }
+      },
+      {
+        id: 'B',
+        label: '分支 B：集中草帘保重点熟田',
+        hint: '不耗农家肥，体力 -4；边缘田块作物生长小幅倒退 12%。',
+        apply(state) {
+          state.tiles.forEach((t) => {
+            if (t.kind === 'field' && t.fog === 'unlocked' && t.id !== 'B1' && t.cropProgress > 0) {
+              t.cropProgress = Math.max(0, t.cropProgress - 12);
+            }
+          });
+          state.villagers.forEach((v) => { v.stamina = Math.max(20, v.stamina - 4); });
+          return '保住了核心麦田，其余地块略有缓苗延迟。';
+        }
+      },
+      {
+        id: 'C',
+        label: '分支 C：用农家肥催苗补救',
+        hint: '若拥有 ≥ 3 份农家肥则消耗 3 份，所有地块地力 +6 且免冻害；否则农田产出受损。',
+        apply(state) {
+          if (state.manure >= 3) {
+            state.manure -= 3;
+            state.tiles.forEach((t) => {
+              if (t.kind === 'field' && t.fog === 'unlocked') {
+                t.fertility = Math.min(100, t.fertility + 6);
+              }
+            });
+            return '厚施暖性农家肥，不仅扛住了倒春寒，土壤地力还普涨一截！';
+          }
+          state.tiles.forEach((t) => {
+            if (t.kind === 'field' && t.fog === 'unlocked' && t.cropProgress > 0) {
+              t.cropProgress = Math.max(0, t.cropProgress - 20);
+            }
+          });
+          return '畜圈沤肥存量不足，秧苗受了些冻害，生长进度略有回退。';
+        }
+      }
+    ]
+  },
+
+  neighbor_help: {
+    id: 'neighbor_help',
+    type: '互助事件',
+    title: '公社农技交流 · 互助送暖',
+    speaker: '林秀兰（赤脚农技员）',
+    desc: '县农技站派专家下乡巡回指导，还带来了一批示范绿肥豆种和农家沤肥经验，点名表扬了咱们三小队的干劲！',
+    choices: [
+      {
+        id: 'A',
+        label: '分支 A：请专家驻点指导育种',
+        hint: '若 D2 试验田未修复则推进 40% 进度；若已修复则获得 120 工分与声望 +8。',
+        apply(state) {
+          const d2 = state.tiles.find((t) => t.id === 'D2');
+          if (d2 && d2.fog !== 'unlocked') {
+            d2.fog = 'preview';
+            d2.projectProgress = Math.min(d2.projectRequired - 5, d2.projectProgress + d2.projectRequired * 0.4);
+          } else {
+            state.workpoints += 120;
+            state.reputation = Math.min(100, state.reputation + 8);
+          }
+          return '县农技员倾囊相授，育种棚建设与良种研究迈出一大步！';
+        }
+      },
+      {
+        id: 'B',
+        label: '分支 B：换取应急豆种与农家肥',
+        hint: '获得口粮 +90 斤、农家肥 +4 份，立解后勤压力。',
+        apply(state) {
+          state.grain = Math.min(state.grainCap, state.grain + 90);
+          state.manure += 4;
+          return '拉回了一车好豆种和沤肥原料，粮仓与肥堆都充实了不少！';
+        }
+      },
+      {
+        id: 'C',
+        label: '分支 C：组织社员听课休整',
+        hint: '全体社员体力 +25、士气 +10，为接下来的农忙蓄力。',
+        apply(state) {
+          state.villagers.forEach((v) => {
+            v.stamina = Math.min(100, v.stamina + 25);
+            v.sickTerms = 0;
+          });
+          state.morale = Math.min(100, state.morale + 10);
+          return '全队社员既学了新农技又歇足了精神，干劲倍增！';
+        }
+      }
+    ]
+  }
+};
+
+
+// ===== src/data/initialState.js =====
+// 第一阶段 MVP 12格活态沙盘 + 10名社员初始状态（1965年 · 惊蛰）
+
+function createInitialVillagers() {
+  return [
+    { id: 'v1', name: '陈大柱', role: '生产队长', tier: 'strong', efficiency: 1.15, stamina: 95, assignedTileId: 'B1', workpoints: 0, sickTerms: 0 },
+    { id: 'v2', name: '李建军', role: '青壮劳力', tier: 'strong', efficiency: 1.05, stamina: 92, assignedTileId: 'B1', workpoints: 0, sickTerms: 0 },
+    { id: 'v3', name: '张卫东', role: '青壮劳力', tier: 'strong', efficiency: 1.05, stamina: 90, assignedTileId: null, workpoints: 0, sickTerms: 0 },
+    { id: 'v4', name: '王解放', role: '青壮劳力', tier: 'strong', efficiency: 1.0,  stamina: 88, assignedTileId: null, workpoints: 0, sickTerms: 0 },
+    { id: 'v5', name: '赵红梅', role: '铁姑娘队', tier: 'strong', efficiency: 1.05, stamina: 92, assignedTileId: 'B2', workpoints: 0, sickTerms: 0 },
+    { id: 'v6', name: '孙桂兰', role: '青壮劳力', tier: 'strong', efficiency: 1.0,  stamina: 90, assignedTileId: null, workpoints: 0, sickTerms: 0 },
+    { id: 'v7', name: '刘小栓', role: '半劳力',   tier: 'half',   efficiency: 0.75, stamina: 86, assignedTileId: 'B3', workpoints: 0, sickTerms: 0 },
+    { id: 'v8', name: '钱秀芬', role: '半劳力',   tier: 'half',   efficiency: 0.75, stamina: 86, assignedTileId: null, workpoints: 0, sickTerms: 0 },
+    { id: 'v9', name: '林秀兰', role: '赤脚农技员', tier: 'tech',  efficiency: 1.1,  stamina: 94, assignedTileId: null, workpoints: 0, sickTerms: 0 },
+    { id: 'v10', name: '周老栓', role: '老把式饲养员', tier: 'elder', efficiency: 0.9, stamina: 88, assignedTileId: 'A3', workpoints: 0, sickTerms: 0 }
+  ];
+}
+
+function createInitialTiles() {
+  return [
+    // Row 1: 核心村落建筑
+    {
+      id: 'A1', row: 0, col: 0, name: '村口大队部', kind: 'hq', fog: 'unlocked',
+      maxWorkers: 0,
+      diaryNote: '红星生产大队第三小队队部。黑板报上写着“鼓足干劲，保住全队口粮底线”，墙角挂着生产大队工分账本。'
+    },
+    {
+      id: 'A2', row: 0, col: 1, name: '集体粮仓', kind: 'granary', fog: 'unlocked',
+      maxWorkers: 0,
+      diaryNote: '土坯瓦顶集体粮仓，当前存粮 420 斤。低于 300 斤警戒线会引发社员慌乱与饥饿减产，务必精打细算！'
+    },
+    {
+      id: 'A3', row: 0, col: 2, name: '集体畜圈', kind: 'livestock', fog: 'unlocked',
+      maxWorkers: 2, oxHealth: 90, pigCount: 2, manureProgress: 45,
+      diaryNote: '一头老黄牛、两头大肥猪。周老栓每天准时添草沤肥，有人照看时每个节气稳定产出农家肥，还可助耕提效。'
+    },
+
+    // Row 2: 现有耕地与自留地
+    {
+      id: 'B1', row: 1, col: 0, name: '熟田一号（黑土）', kind: 'field', fog: 'unlocked',
+      maxWorkers: 3, soilType: 'loam', fertility: 76, moisture: 62, irrigated: false,
+      cropId: 'wheat', cropProgress: 52, sownIdeal: true,
+      diaryNote: '去年秋分播下的越冬小麦已返青抽节，芒种前后即可抢收，是全队度过春荒的头号口粮！'
+    },
+    {
+      id: 'B2', row: 1, col: 1, name: '熟田二号（临村地）', kind: 'field', fog: 'unlocked',
+      maxWorkers: 3, soilType: 'loam', fertility: 52, moisture: 58, irrigated: false,
+      cropId: null, cropProgress: 0, sownIdeal: false,
+      diaryNote: '连年种粮地力已跌到 52。林秀兰提醒：今春不妨先播一茬「大豆绿肥」或施点农家肥，把地养肥再打高产粮！'
+    },
+    {
+      id: 'B3', row: 1, col: 2, name: '微型自留地', kind: 'self_plot', fog: 'unlocked',
+      maxWorkers: 2, fertility: 80, moisture: 65, harvestProgress: 30,
+      diaryNote: '屋前巴掌大的自留地，最多派 2 人照料。不记集体工分，但能定期直补家庭口粮与青菜，稳住社员士气。'
+    },
+
+    // Row 3: 荒地与古渠（开局探索重心）
+    {
+      id: 'C1', row: 2, col: 0, name: '西坡灌木荒地', kind: 'field', fog: 'preview',
+      maxWorkers: 3, soilType: 'black', fertility: 86, moisture: 55, irrigated: false,
+      cropId: null, cropProgress: 0, sownIdeal: false,
+      projectName: '人力开荒除灌木', projectRequired: 100, projectProgress: 0, projectGrainCost: 60,
+      unlockTargetName: '熟田三号（沃土黑田）',
+      diaryNote: '半透明晨雾下长满荆棘灌木，底下却藏着肥沃的黑土地！派 2–3 名青壮开荒即可化为高肥力熟田。'
+    },
+    {
+      id: 'C2', row: 2, col: 1, name: '淤塞古渠遗迹', kind: 'canal', fog: 'preview',
+      maxWorkers: 3,
+      projectName: '疏通古渠引溪水', projectRequired: 110, projectProgress: 0, projectGrainCost: 40,
+      unlockTargetName: '通水古渠（全村灌溉）',
+      diaryNote: '早年淤塞的老引水渠。一旦疏通，清澈溪水可灌溉周边农田（抗旱能力 +60%），并显露东侧低洼苇滩！'
+    },
+    {
+      id: 'C3', row: 2, col: 2, name: '东洼苇滩荒地', kind: 'field', fog: 'shrouded',
+      requiresTile: 'C2',
+      maxWorkers: 3, soilType: 'paddy', fertility: 84, moisture: 78, irrigated: true,
+      cropId: null, cropProgress: 0, sownIdeal: false,
+      projectName: '排涝开垦优质水田', projectRequired: 130, projectProgress: 0, projectGrainCost: 70,
+      unlockTargetName: '苇滩水田（稻作+15%）',
+      diaryNote: '被浓雾与芦苇覆盖的低洼湿地，需先疏通 C2 古渠排水。开垦后是种植「三系杂交水稻」的绝佳水田！'
+    },
+
+    // Row 4: 梯田、农技站与公社驿口
+    {
+      id: 'D1', row: 3, col: 0, name: '北岭山地陡坡', kind: 'field', fog: 'shrouded',
+      requiresEvent: 'terrace_campaign',
+      maxWorkers: 4, soilType: 'terrace', fertility: 82, moisture: 68, irrigated: true,
+      cropId: null, cropProgress: 0, sownIdeal: false,
+      projectName: '大兵团修筑层叠梯田', projectRequired: 220, projectProgress: 0, projectGrainCost: 100,
+      unlockTargetName: '高产层叠梯田（抗旱保水）',
+      diaryNote: '连绵荒坡，响应“修梯田运动”后显露轮廓。配合【劳动竞赛】集中劳力修成梯田，永久提升抗旱保水能力！'
+    },
+    {
+      id: 'D2', row: 3, col: 1, name: '赤脚农技试验田', kind: 'research', fog: 'preview',
+      maxWorkers: 2,
+      projectName: '修缮育种棚与试验田', projectRequired: 95, projectProgress: 0, projectGrainCost: 50,
+      unlockTargetName: '赤脚农技站（良种研发）',
+      diaryNote: '林秀兰梦寐以求的良种试验基地。修缮完成后，即可在「土法农技」中研发矮秆小麦与三系杂交水稻！'
+    },
+    {
+      id: 'D3', row: 3, col: 2, name: '公社土路驿口', kind: 'outpost', fog: 'shrouded',
+      requiresUnlockedFields: 3,
+      maxWorkers: 3,
+      projectName: '修筑土路连通公社', projectRequired: 130, projectProgress: 0, projectGrainCost: 80,
+      unlockTargetName: '公社驿口（机井/农机站）',
+      diaryNote: '开垦出至少 3 块熟田后显露轮廓。修通后可对接公社打机井、申请手扶拖拉机，也是未来通往自由市的起点。'
+    }
+  ];
+}
+
+function createInitialState() {
+  return {
+    year: 1965,
+    termIndex: 2, // 惊蛰开局
+    dayInTerm: 1,
+    totalTermsElapsed: 0,
+    speed: 1, // 0 = 暂停, 1 = 1x, 2 = 2x
+    autoPause: true,
+
+    // 核心资源
+    grain: 420,
+    grainCap: 2000,
+    grainWarningLine: 300,
+    workpoints: 0,
+    seasonWorkpoints: 0,
+    seasonGrainHarvested: 0,
+    morale: 76,
+    reputation: 55,
+    manure: 3,
+
+    // 软失败与统计
+    starveTerms: 0,
+    rescueCount: 0,
+    safeHarvestStreak: 0,
+    quotaMultiplier: 1.0,
+    selfPlotPausedTerms: 0,
+    redFlags: 0,
+    hybridRiceHarvested: 0,
+    terraceEventDone: false,
+    hadSickThisSeason: false,
+    weather: '晴暖',
+    droughtActive: false,
+
+    // 方案 C：劳动竞赛状态
+    contest: {
+      active: false,
+      targetTileId: null,
+      remainingTerms: 0,
+      cooldownTerms: 0,
+      usedCount: 0
+    },
+
+    // 已解锁科技
+    techs: [],
+
+    // 12格地图与10名社员
+    tiles: createInitialTiles(),
+    villagers: createInitialVillagers(),
+    selectedTileId: 'C1',
+
+    // 引导与事件
+    triggeredEvents: [],
+    activeModal: null, // { kind: 'event' | 'settlement' | 'rescue' | 'victory', payload }
+    victoryAchieved: false,
+    freePlayAfterVictory: false,
+
+    // 村志记录
+    chronicle: [
+      {
+        stamp: '1965年 · 惊蛰',
+        title: '红星生产大队第三小队开账',
+        text: '老队长陈大柱翻开新账本：眼下粮仓仅余 420 斤（警戒线 300 斤），先派闲置青壮去开垦西坡灌木荒地（C1），再给熟田二号（B2）养养地力！'
+      }
+    ],
+    lastToast: '1965年惊蛰开局：点击 C1 灌木荒地派人开荒，或点击顶部暂停从容布阵。'
+  };
+}
+
+
+// ===== src/engine/simulation.js =====
+
+
+
+
+function getStamp(state) {
+  const term = getSolarTerm(state.termIndex);
+  return `${state.year}年 · ${term.name}`;
+}
+
+function addChronicle(state, title, text) {
+  state.chronicle.unshift({
+    stamp: getStamp(state),
+    title,
+    text
+  });
+  if (state.chronicle.length > 40) state.chronicle.pop();
+}
+
+function getTileWorkers(state, tileId) {
+  return state.villagers.filter((v) => v.assignedTileId === tileId && v.sickTerms <= 0);
+}
+
+function getIdleVillagers(state) {
+  return state.villagers.filter((v) => !v.assignedTileId && v.sickTerms <= 0);
+}
+
+function hasTech(state, techId) {
+  return state.techs.includes(techId);
+}
+
+function getUnlockedFields(state) {
+  return state.tiles.filter((t) => t.kind === 'field' && t.fog === 'unlocked');
+}
+
+function isCanalUnlocked(state) {
+  const c2 = state.tiles.find((t) => t.id === 'C2');
+  return Boolean(c2 && c2.fog === 'unlocked');
+}
+
+function getMilestones(state) {
+  const fields = getUnlockedFields(state).length;
+  const canal = isCanalUnlocked(state);
+  return [
+    {
+      id: 'grain_safe',
+      title: '守住口粮底线',
+      detail: `连续 2 季无返销粮（${state.safeHarvestStreak}/2）且存粮 ≥ 1,500 斤（当前 ${Math.floor(state.grain)}）`,
+      done: state.safeHarvestStreak >= 2 && state.grain >= 1500
+    },
+    {
+      id: 'reclaim_canal',
+      title: '拓荒固本通古渠',
+      detail: `已开垦熟田/梯田 ≥ 5 块（${fields}/5）且疏通 C2 古渠（${canal ? '已通水' : '未通水'}）`,
+      done: fields >= 5 && canal
+    },
+    {
+      id: 'hybrid_rice',
+      title: '良种革命 · 杂交水稻',
+      detail: `在试验田研发并收获至少 1 季三系杂交水稻（已收 ${state.hybridRiceHarvested} 季）`,
+      done: state.hybridRiceHarvested >= 1
+    },
+    {
+      id: 'red_flag',
+      title: '集体荣光 · 红旗或梯田',
+      detail: `获得至少 1 面流动红旗（${state.redFlags}）或完成修梯田运动`,
+      done: state.redFlags >= 1 || state.terraceEventDone
+    }
+  ];
+}
+
+function getGuideStep(state) {
+  const c1 = state.tiles.find((t) => t.id === 'C1');
+  const b2 = state.tiles.find((t) => t.id === 'B2');
+  const c2 = state.tiles.find((t) => t.id === 'C2');
+  const d2 = state.tiles.find((t) => t.id === 'D2');
+
+  if (c1 && c1.fog !== 'unlocked' && getTileWorkers(state, 'C1').length === 0 && c1.projectProgress === 0) {
+    return {
+      step: 1,
+      title: '步骤 1/6 · 开荒扩田',
+      text: '点选地图上的「C1 西坡灌木荒地」，从右侧账本指派 2–3 名闲置青壮开始人力开荒！',
+      focusTileId: 'C1'
+    };
+  }
+  if (b2 && !b2.cropId) {
+    return {
+      step: 2,
+      title: '步骤 2/6 · 绿肥养地',
+      text: '点开「B2 熟田二号」农活日记，种下「大豆绿肥」（或施农家肥）把偏瘦的土壤地力养起来。',
+      focusTileId: 'B2'
+    };
+  }
+  if (state.contest.usedCount === 0) {
+    return {
+      step: 3,
+      title: '步骤 3/6 · 劳动竞赛冲刺',
+      text: '在底栏切到「劳动竞赛」或右侧农活日记中，对开荒/麦收地块开启一次【劳动竞赛】，体验效率 +35% 的冲刺感！',
+      focusTileId: c1 && c1.fog !== 'unlocked' ? 'C1' : 'B1'
+    };
+  }
+  if (c2 && c2.fog !== 'unlocked') {
+    return {
+      step: 4,
+      title: '步骤 4/6 · 疏通古渠抗旱',
+      text: '夏季伏旱将至！抓紧派人疏通「C2 淤塞古渠」，为周边农田提供永久灌溉覆盖并显露东洼苇滩。',
+      focusTileId: 'C2'
+    };
+  }
+  if (d2 && d2.fog !== 'unlocked') {
+    return {
+      step: 5,
+      title: '步骤 5/6 · 修缮农技试验田',
+      text: '派人修缮「D2 赤脚农技试验田」，让林秀兰带队攻关矮秆小麦与「三系杂交水稻」！',
+      focusTileId: 'D2'
+    };
+  }
+  if (!state.victoryAchieved) {
+    return {
+      step: 6,
+      title: '步骤 6/6 · 冲击阶段跃迁（1978 大包干）',
+      text: '在「土法农技」攻关三系杂交水稻、开垦 5 块良田、攒足 1,500 斤集体存粮，迎接时代转折！',
+      focusTileId: 'D2'
+    };
+  }
+  return {
+    step: 7,
+    title: '第一阶段已圆满达成',
+    text: '红星三小队已昂首迈向 1979 联产承包新时代！你可继续自由经营或开启新档。',
+    focusTileId: 'A1'
+  };
+}
+
+function assignVillager(state, villagerId, tileId) {
+  const v = state.villagers.find((x) => x.id === villagerId);
+  const tile = state.tiles.find((t) => t.id === tileId);
+  if (!v || !tile) return { ok: false, msg: '无效的社员或地块' };
+  if (v.sickTerms > 0) return { ok: false, msg: `${v.name} 正在休养，暂不可派工` };
+  if (tile.fog === 'shrouded') return { ok: false, msg: '该区域仍被浓雾遮蔽，尚未显露轮廓' };
+  if (tile.maxWorkers <= 0) return { ok: false, msg: '该地标无需派驻社员' };
+
+  const current = getTileWorkers(state, tileId);
+  if (v.assignedTileId === tileId) return { ok: true, msg: '已在当前岗位' };
+  if (current.length >= tile.maxWorkers) {
+    return { ok: false, msg: `${tile.name} 人手已满（最多 ${tile.maxWorkers} 人）` };
+  }
+  v.assignedTileId = tileId;
+  state.lastToast = `已指派 ${v.name} 前往「${tile.name}」作业。`;
+  return { ok: true, msg: state.lastToast };
+}
+
+function unassignVillager(state, villagerId) {
+  const v = state.villagers.find((x) => x.id === villagerId);
+  if (!v) return { ok: false, msg: '未找到该社员' };
+  v.assignedTileId = null;
+  state.lastToast = `${v.name} 已调回休整，正在恢复体力。`;
+  return { ok: true, msg: state.lastToast };
+}
+
+function quickAssignToTile(state, tileId) {
+  const tile = state.tiles.find((t) => t.id === tileId);
+  if (!tile || tile.fog === 'shrouded' || tile.maxWorkers <= 0) {
+    return { ok: false, msg: '当前地块无法派工' };
+  }
+  const current = getTileWorkers(state, tileId);
+  if (current.length >= tile.maxWorkers) {
+    return { ok: false, msg: '该地块劳力槽位已满' };
+  }
+  const idle = getIdleVillagers(state).sort((a, b) => {
+    // 农技试验田优先林秀兰，畜圈优先周老栓，其余按体力与效率排序
+    if (tile.kind === 'research') {
+      if (a.tier === 'tech') return -1;
+      if (b.tier === 'tech') return 1;
+    }
+    if (tile.kind === 'livestock') {
+      if (a.tier === 'elder') return -1;
+      if (b.tier === 'elder') return 1;
+    }
+    return (b.stamina * b.efficiency) - (a.stamina * a.efficiency);
+  });
+  if (idle.length === 0) {
+    return { ok: false, msg: '当前无闲置社员，请先从其他地块调人或让疲劳社员休整' };
+  }
+  return assignVillager(state, idle[0].id, tileId);
+}
+
+function quickUnassignFromTile(state, tileId) {
+  const workers = getTileWorkers(state, tileId).sort((a, b) => a.stamina - b.stamina);
+  if (workers.length === 0) return { ok: false, msg: '当前地块没有驻守社员' };
+  return unassignVillager(state, workers[0].id);
+}
+
+function plantCrop(state, tileId, cropId) {
+  const tile = state.tiles.find((t) => t.id === tileId);
+  const crop = CROPS[cropId];
+  if (!tile || tile.kind !== 'field' || tile.fog !== 'unlocked') {
+    return { ok: false, msg: '只能向已开垦的熟田播种' };
+  }
+  if (!crop) return { ok: false, msg: '未知作物' };
+  const unlocked = getUnlockedCrops(state.techs).some((c) => c.id === cropId);
+  if (!unlocked) return { ok: false, msg: '尚未研发该良种' };
+  if (isWinterTerm(state.termIndex) && !crop.isWinterHardy) {
+    return { ok: false, msg: `严寒冬闲期不可播种「${crop.name}」，可先养地或等惊蛰后播种` };
+  }
+
+  tile.cropId = cropId;
+  tile.cropProgress = 0;
+  tile.sownIdeal = crop.idealSowTerms.includes(state.termIndex);
+  const timingNote = tile.sownIdeal ? '（适期播种，产量 +15%！）' : '';
+  state.lastToast = `已在「${tile.name}」播下 ${crop.name}${timingNote}`;
+  return { ok: true, msg: state.lastToast };
+}
+
+function applyManure(state, tileId) {
+  const tile = state.tiles.find((t) => t.id === tileId);
+  if (!tile || tile.kind !== 'field' || tile.fog !== 'unlocked') {
+    return { ok: false, msg: '只能给已开垦熟田施用农家肥' };
+  }
+  if (state.manure < 1) {
+    return { ok: false, msg: '农家肥不足，请派人照看「A3 集体畜圈」积肥' };
+  }
+  state.manure -= 1;
+  tile.fertility = Math.min(100, tile.fertility + 18);
+  state.lastToast = `向「${tile.name}」施用 1 份农家肥，地力升至 ${Math.round(tile.fertility)}！`;
+  return { ok: true, msg: state.lastToast };
+}
+
+function emergencyWater(state, tileId) {
+  const tile = state.tiles.find((t) => t.id === tileId);
+  if (!tile || tile.kind !== 'field' || tile.fog !== 'unlocked') {
+    return { ok: false, msg: '只能给已开垦农田挑水灌溉' };
+  }
+  const workers = getTileWorkers(state, tileId);
+  if (workers.length === 0) {
+    return { ok: false, msg: '请先向该地块派驻至少 1 名社员再组织挑水浇地' };
+  }
+  if (workers.every((w) => w.stamina < 20)) {
+    return { ok: false, msg: '驻地社员体力透支，无法强行挑水' };
+  }
+  workers.forEach((w) => { w.stamina = Math.max(10, w.stamina - 8); });
+  tile.moisture = Math.min(100, tile.moisture + 24);
+  state.workpoints += 10;
+  state.seasonWorkpoints += 10;
+  state.lastToast = `组织社员突击挑水灌溉「${tile.name}」，墒情升至 ${Math.round(tile.moisture)}！`;
+  return { ok: true, msg: state.lastToast };
+}
+
+function startLaborContest(state, tileId) {
+  const tile = state.tiles.find((t) => t.id === tileId);
+  if (!tile || tile.fog === 'shrouded' || tile.maxWorkers <= 0) {
+    return { ok: false, msg: '请选择一块可作业的农田或待建工程发起劳动竞赛' };
+  }
+  if (state.contest.active) {
+    return { ok: false, msg: '当前已有正在进行中的劳动竞赛' };
+  }
+  if (state.contest.cooldownTerms > 0) {
+    return { ok: false, msg: `劳动竞赛休整冷却中（还需 ${state.contest.cooldownTerms} 个节气）` };
+  }
+  if (getTileWorkers(state, tileId).length === 0) {
+    return { ok: false, msg: `请先向「${tile.name}」派驻社员再插红旗开展竞赛` };
+  }
+  state.contest.active = true;
+  state.contest.targetTileId = tileId;
+  state.contest.remainingTerms = 2;
+  state.contest.cooldownTerms = 4;
+  state.contest.usedCount += 1;
+  state.morale = Math.min(100, state.morale + 6);
+  addChronicle(state, '大喇叭响起：开展劳动竞赛！', `红旗插上「${tile.name}」！未来 2 个节气作业效率 +35%、工分 +20%，请留意参与社员体力与口粮消耗。`);
+  state.lastToast = `红旗插上「${tile.name}」！劳动竞赛已启动（效率 +35%，持续 2 节气）。`;
+  return { ok: true, msg: state.lastToast };
+}
+
+function researchTech(state, techId) {
+  const tech = STAGE1_TECHS.find((t) => t.id === techId);
+  if (!tech) return { ok: false, msg: '未知农技项目' };
+  if (hasTech(state, techId)) return { ok: false, msg: '已掌握该项农技' };
+  if (tech.requiresTech && !hasTech(state, tech.requiresTech)) {
+    return { ok: false, msg: '需先完成前置良种或农具研发' };
+  }
+  if (tech.requiresTile) {
+    const reqTile = state.tiles.find((t) => t.id === tech.requiresTile);
+    if (!reqTile || reqTile.fog !== 'unlocked') {
+      return { ok: false, msg: `需先修缮/解锁地图上的「${reqTile ? reqTile.name : tech.requiresTile}」` };
+    }
+  }
+  if (state.grain < tech.costGrain) {
+    return { ok: false, msg: `集体口粮不足（需要 ${tech.costGrain} 斤）` };
+  }
+  if (state.workpoints < tech.costWorkpoints) {
+    return { ok: false, msg: `累计集体工分不足（需要 ${tech.costWorkpoints} 分）` };
+  }
+
+  state.grain -= tech.costGrain;
+  state.workpoints -= tech.costWorkpoints;
+  state.techs.push(techId);
+
+  if (techId === 'granary_expand') {
+    state.grainCap = 4500;
+  }
+  if (techId === 'diesel_well') {
+    state.tiles.forEach((t) => {
+      if (t.kind === 'field') t.irrigated = true;
+    });
+  }
+
+  addChronicle(state, `土法农技突破：${tech.name}`, tech.effectText);
+  state.lastToast = `研发成功：${tech.name}！`;
+  return { ok: true, msg: state.lastToast };
+}
+
+function resolveEventChoice(state, choiceId) {
+  if (!state.activeModal) return { ok: false, msg: '当前没有待处理的弹框' };
+
+  if (state.activeModal.kind === 'event') {
+    const ev = STAGE1_EVENTS[state.activeModal.payload.eventId];
+    const choice = ev && ev.choices.find((c) => c.id === choiceId);
+    if (!choice) return { ok: false, msg: '无效选项' };
+    const resultText = choice.apply(state);
+    addChronicle(state, `${ev.title}（${choice.id}）`, resultText);
+    state.lastToast = resultText;
+    state.activeModal = null;
+    checkFogUnlocks(state);
+    checkVictory(state);
+    return { ok: true, msg: resultText };
+  }
+
+  // settlement / rescue / victory confirm
+  if (state.activeModal.kind === 'victory') {
+    state.freePlayAfterVictory = true;
+  }
+  state.activeModal = null;
+  return { ok: true, msg: '已确认' };
+}
+
+function computeCropYield(state, tile, crop) {
+  // 地力系数
+  let fFertility = 1.0;
+  if (tile.fertility >= 70) {
+    fFertility = 1.0 + ((tile.fertility - 70) / 30) * 0.15;
+  } else if (tile.fertility >= 40) {
+    fFertility = 0.75 + ((tile.fertility - 40) / 30) * 0.25;
+  } else {
+    fFertility = 0.5 + (tile.fertility / 40) * 0.25;
+  }
+
+  // 墒情系数
+  let fMoisture = 1.0;
+  if (tile.moisture < 30) {
+    const resist = (crop.droughtResist || 0) + (tile.soilType === 'terrace' ? 0.25 : 0);
+    fMoisture = Math.min(1.0, 0.65 + resist * 0.35);
+  } else if (tile.moisture < 45) {
+    fMoisture = 0.88;
+  }
+
+  const fTiming = tile.sownIdeal ? 1.15 : 1.0;
+  const fPaddy = (tile.soilType === 'paddy' && crop.paddyBonus) ? crop.paddyBonus : 1.0;
+  const fMorale = state.morale >= 80 ? 1.08 : state.morale < 40 ? 0.88 : 1.0;
+
+  return Math.round(crop.baseYield * fFertility * fMoisture * fTiming * fPaddy * fMorale);
+}
+
+function checkFogUnlocks(state) {
+  const unlockedFieldCount = getUnlockedFields(state).length;
+  const canalOpen = isCanalUnlocked(state);
+
+  state.tiles.forEach((t) => {
+    if (t.fog !== 'shrouded') return;
+    if (t.requiresTile === 'C2' && canalOpen) {
+      t.fog = 'preview';
+      addChronicle(state, '晨雾散开：发现东洼苇滩', '古渠通水排涝后，东侧肥沃苇滩（C3）已显露轮廓，开垦后极适合种植三系杂交水稻！');
+    }
+    if (t.requiresUnlockedFields && unlockedFieldCount >= t.requiresUnlockedFields) {
+      t.fog = 'preview';
+      addChronicle(state, '晨雾散开：公社土路驿口', '全队熟田已初具规模！东南方向公社土路驿口（D3）显露轮廓，修通后可打机井、申请手扶拖拉机！');
+    }
+  });
+}
+
+function checkVictory(state) {
+  if (state.victoryAchieved) return;
+  const milestones = getMilestones(state);
+  if (milestones.every((m) => m.done)) {
+    state.victoryAchieved = true;
+    state.speed = 0;
+    addChronicle(
+      state,
+      '时代转折：1978–1979 联产承包动员！',
+      '红星三小队守住了口粮底线、修通古渠、育成三系杂交水稻并荣获集体荣光。老队长陈大柱合上泛黄账本，儿子陈建国正准备按下红手印，迈向充满活力的 80 年代单干与自由市！'
+    );
+    state.activeModal = {
+      kind: 'victory',
+      payload: {
+        yearsSpent: state.year - 1965 + 1,
+        grain: Math.floor(state.grain),
+        redFlags: state.redFlags,
+        hybridRiceHarvested: state.hybridRiceHarvested,
+        rescueCount: state.rescueCount
+      }
+    };
+  }
+}
+
+function getGlobalEfficiencyMultiplier(state) {
+  let mult = 1.0;
+  if (hasTech(state, 'iron_tools')) mult += 0.20;
+  if (hasTech(state, 'tractor')) mult += 0.25;
+  const livestock = state.tiles.find((t) => t.id === 'A3');
+  if (livestock && livestock.oxHealth >= 60) mult += 0.10;
+  if (state.morale >= 85) mult += 0.10;
+  else if (state.morale < 35) mult -= 0.15;
+  if (state.grain <= 0) mult -= 0.25; // 饥饿减产
+  return Math.max(0.45, mult);
+}
+
+function tickDay(state, rng = Math.random) {
+  if (state.activeModal) return;
+
+  const term = getSolarTerm(state.termIndex);
+  const globalMult = getGlobalEfficiencyMultiplier(state);
+  const staminaCostScale = hasTech(state, 'iron_tools') ? 0.85 : 1.0;
+
+  // 1. 每日基础口粮消耗（全队10人基准：90 斤/节气 = 6 斤/日）
+  const contestGrainMult = state.contest.active ? 1.15 : 1.0;
+  const dailyGrainEat = (90 / DAYS_PER_TERM) * contestGrainMult * state.quotaMultiplier;
+  state.grain = Math.max(0, state.grain - dailyGrainEat);
+
+  // 2. 社员体力与休养更新
+  state.villagers.forEach((v) => {
+    if (v.sickTerms > 0) {
+      v.stamina = Math.min(100, v.stamina + 4.5);
+      return;
+    }
+    if (!v.assignedTileId) {
+      v.stamina = Math.min(100, v.stamina + 5.5);
+      return;
+    }
+    const tile = state.tiles.find((t) => t.id === v.assignedTileId);
+    if (!tile) {
+      v.assignedTileId = null;
+      return;
+    }
+    const isProject = tile.fog === 'preview';
+    const isContestTarget = state.contest.active && state.contest.targetTileId === tile.id;
+    let drain = isProject ? 1.85 : 1.15;
+    if (isContestTarget) drain *= 1.4;
+    drain *= staminaCostScale;
+
+    v.stamina = Math.max(5, v.stamina - drain);
+
+    // 每日工分累积（自留地不计集体工分）
+    if (tile.kind !== 'self_plot') {
+      const basePts = isProject ? 12 : 8;
+      const pts = (basePts / DAYS_PER_TERM) * (isContestTarget ? 1.2 : 1.0);
+      v.workpoints += pts;
+      state.workpoints += pts;
+      state.seasonWorkpoints += pts;
+    }
+
+    // 极低体力病倒风险
+    if (v.stamina < 18 && rng() < 0.05) {
+      v.sickTerms = 1;
+      v.assignedTileId = null;
+      state.hadSickThisSeason = true;
+      state.lastToast = `${v.name} 过度劳累病倒，已回村休养 1 个节气！`;
+    }
+  });
+
+  // 3. 各地块每日实时演进
+  state.tiles.forEach((tile) => {
+    if (tile.fog === 'shrouded') return;
+    const workers = getTileWorkers(state, tile.id);
+    const isContestTarget = state.contest.active && state.contest.targetTileId === tile.id;
+    const contestBoost = isContestTarget ? 1.35 : 1.0;
+
+    // 计算有效劳力总和
+    const workerPower = workers.reduce((sum, w) => {
+      const fatigueMult = w.stamina < 25 ? 0.6 : 1.0;
+      return sum + w.efficiency * fatigueMult;
+    }, 0);
+
+    // 3a. 轮廓预览态：推进开荒/修渠/修梯田/育种棚工程
+    if (tile.fog === 'preview' && workerPower > 0) {
+      const tractorBonus = hasTech(state, 'tractor') ? 1.45 : 1.0;
+      const delta = (workerPower * 1.65 * globalMult * contestBoost * tractorBonus);
+      // 按进度比例消耗工程口粮
+      const grainNeeded = (delta / tile.projectRequired) * (tile.projectGrainCost || 0);
+      if (state.grain >= grainNeeded * 0.5) {
+        state.grain = Math.max(0, state.grain - grainNeeded);
+        tile.projectProgress = Math.min(tile.projectRequired, tile.projectProgress + delta);
+
+        if (tile.projectProgress >= tile.projectRequired) {
+          completeTileProject(state, tile);
+        }
+      }
+      return;
+    }
+
+    // 3b. 畜圈：产农家肥
+    if (tile.kind === 'livestock') {
+      const rate = workerPower > 0 ? 4.8 * workerPower : 1.0;
+      tile.manureProgress += rate;
+      if (tile.manureProgress >= 100) {
+        tile.manureProgress -= 100;
+        state.manure += 1;
+        state.lastToast = '集体畜圈沤肥成熟：农家肥 +1 份！';
+      }
+      return;
+    }
+
+    // 3c. 微型自留地：补充家庭口粮与士气
+    if (tile.kind === 'self_plot') {
+      if (state.selfPlotPausedTerms > 0 || workerPower <= 0) return;
+      tile.harvestProgress += 2.6 * workerPower;
+      if (tile.harvestProgress >= 100) {
+        tile.harvestProgress -= 100;
+        state.grain = Math.min(state.grainCap, state.grain + 58);
+        state.morale = Math.min(100, state.morale + 2);
+        state.lastToast = '微型自留地喜收杂粮鲜菜：口粮 +58 斤，士气 +2！';
+      }
+      return;
+    }
+
+    // 3d. 已开垦熟田/水田/梯田
+    if (tile.kind === 'field' && tile.fog === 'unlocked') {
+      // 墒情蒸发与灌溉维持
+      let evap = (term.evap / DAYS_PER_TERM) * (state.droughtActive ? 1.55 : 1.0);
+      if (tile.irrigated) evap *= 0.4;
+      if (tile.soilType === 'terrace') evap *= 0.7;
+      if (hasTech(state, 'diesel_well')) evap *= 0.6;
+      tile.moisture = Math.max(5, tile.moisture - evap);
+
+      // 灌溉设施缓慢补水
+      if (tile.irrigated && tile.moisture < 68) {
+        tile.moisture = Math.min(72, tile.moisture + 0.65);
+      }
+      if (hasTech(state, 'diesel_well') && tile.moisture < 75) {
+        tile.moisture = Math.min(78, tile.moisture + 0.55);
+      }
+      // 驻守社员顺手松土保墒
+      if (workerPower > 0 && tile.moisture < 50) {
+        tile.moisture = Math.min(60, tile.moisture + 0.55 * workerPower);
+      }
+
+      // 作物生长
+      if (tile.cropId) {
+        const crop = CROPS[tile.cropId];
+        const winterPause = isWinterTerm(state.termIndex) && !crop.isWinterHardy;
+        if (!winterPause) {
+          const basePerDay = 100 / (crop.growthTerms * DAYS_PER_TERM);
+          const careBoost = 0.65 + Math.min(1.1, workerPower * 0.42);
+          const waterPenalty = tile.moisture < 28 ? 0.6 : 1.0;
+          tile.cropProgress = Math.min(
+            100,
+            tile.cropProgress + basePerDay * careBoost * globalMult * contestBoost * waterPenalty
+          );
+
+          if (tile.cropProgress >= 100) {
+            harvestField(state, tile);
+          }
+        }
+      }
+    }
+  });
+
+  // 4. 日历推进
+  state.dayInTerm += 1;
+  if (state.dayInTerm > DAYS_PER_TERM) {
+    state.dayInTerm = 1;
+    advanceTerm(state, rng);
+  }
+}
+
+function completeTileProject(state, tile) {
+  tile.fog = 'unlocked';
+  tile.name = tile.unlockTargetName || tile.name;
+  tile.projectProgress = tile.projectRequired;
+
+  if (tile.id === 'C2') {
+    state.tiles.forEach((t) => {
+      if (['B1', 'B2', 'C1', 'C3'].includes(t.id)) {
+        t.irrigated = true;
+        t.moisture = Math.min(100, t.moisture + 25);
+      }
+    });
+    tile.diaryNote = '清澈溪水顺着古渠哗哗流入田间！周边四块农田已获永久灌溉覆盖，抗旱能力大幅提升。';
+    addChronicle(state, '水利工程完工：古渠通水！', '淤塞多年的古渠重焕生机，周边熟田全部通水抗旱，东侧低洼苇滩（C3）同步显露轮廓！');
+  } else if (tile.id === 'D2') {
+    tile.diaryNote = '育种棚修葺一新！林秀兰已在底栏「土法农技」中列出矮秆小麦与三系杂交水稻攻关清单。';
+    addChronicle(state, '赤脚农技试验田落成！', '育种试验基地正式运转，快去底栏「土法农技」带领林秀兰攻关良种革命吧！');
+  } else if (tile.id === 'D3') {
+    tile.diaryNote = '土路已连通公社！现在可以在「土法农技」中申报机井抽水站与东方红手扶拖拉机。';
+    addChronicle(state, '公社土路驿口贯通！', '打通对外交通，解锁机电排灌机井与手扶拖拉机研发资格。');
+  } else if (tile.id === 'D1') {
+    tile.diaryNote = '层叠梯田蜿蜒盘踞北岭，保水固土能力极强，旱涝保收！';
+    addChronicle(state, '大兵团胜利：层叠梯田建成！', '社员们把北岭陡坡改造成了稳产梯田，水土保持与抗旱能力永久跃升！');
+  } else {
+    tile.diaryNote = `新开垦的「${tile.name}」黑土松软、肥力充沛，快在上方选好作物抢抓农时播种！`;
+    addChronicle(state, `开荒捷报：${tile.name}落成`, `迷雾散去，全队新增一块高肥力耕地！`);
+  }
+
+  // 若竞赛目标完工，提前结束本次竞赛保留剩余士气
+  if (state.contest.active && state.contest.targetTileId === tile.id) {
+    state.contest.active = false;
+    state.contest.targetTileId = null;
+    state.contest.remainingTerms = 0;
+  }
+
+  // 非农田工程完工后自动释放社员
+  if (tile.kind !== 'field') {
+    state.villagers.forEach((v) => {
+      if (v.assignedTileId === tile.id) v.assignedTileId = null;
+    });
+  }
+
+  state.reputation = Math.min(100, state.reputation + 5);
+  state.lastToast = `工程完工！迷雾消散，已解锁「${tile.name}」。`;
+  checkFogUnlocks(state);
+  checkVictory(state);
+}
+
+function harvestField(state, tile) {
+  const crop = CROPS[tile.cropId];
+  if (!crop) return 0;
+
+  const yieldAmount = computeCropYield(state, tile, crop);
+  state.grain = Math.min(state.grainCap, state.grain + yieldAmount);
+  state.seasonGrainHarvested += yieldAmount;
+  tile.fertility = Math.max(15, Math.min(100, tile.fertility + crop.fertilityDelta));
+
+  if (crop.id === 'hybrid_rice') {
+    state.hybridRiceHarvested += 1;
+    if (state.hybridRiceHarvested === 1) {
+      addChronicle(state, '良种里程碑：三系杂交水稻首获丰收！', `「${tile.name}」单块爆收 ${yieldAmount} 斤东方魔稻，全村老少围在晒谷场欢呼雀跃！`);
+    }
+  }
+
+  const fertNote = crop.fertilityDelta > 0
+    ? `土壤地力恢复 +${crop.fertilityDelta}`
+    : `地力 ${crop.fertilityDelta}`;
+  state.lastToast = `「${tile.name}」喜收 ${crop.shortName} ${yieldAmount} 斤（${fertNote}）！`;
+
+  // 自动连播（若当前节气允许且非冬闲禁种作物）
+  const winterBlocked = isWinterTerm(state.termIndex) && !crop.isWinterHardy;
+  if (!winterBlocked && tile.fertility >= 35) {
+    tile.cropProgress = 0;
+    tile.sownIdeal = crop.idealSowTerms.includes(state.termIndex);
+  } else {
+    tile.cropId = null;
+    tile.cropProgress = 0;
+    tile.sownIdeal = false;
+  }
+
+  checkVictory(state);
+  return yieldAmount;
+}
+
+function advanceTerm(state, rng) {
+  state.totalTermsElapsed += 1;
+  state.termIndex += 1;
+  if (state.termIndex >= 24) {
+    state.termIndex = 0;
+    state.year += 1;
+    // 次年恢复指标倍率（若去年曾领返销粮）
+    if (state.quotaMultiplier > 1.0 && state.safeHarvestStreak >= 1) {
+      state.quotaMultiplier = 1.0;
+    }
+  }
+
+  const term = getSolarTerm(state.termIndex);
+
+  // 病员休养倒计时
+  state.villagers.forEach((v) => {
+    if (v.sickTerms > 0) v.sickTerms -= 1;
+  });
+
+  if (state.selfPlotPausedTerms > 0) {
+    state.selfPlotPausedTerms -= 1;
+  }
+
+  // 劳动竞赛与冷却倒计时
+  if (state.contest.active) {
+    state.contest.remainingTerms -= 1;
+    if (state.contest.remainingTerms <= 0) {
+      state.contest.active = false;
+      state.contest.targetTileId = null;
+      state.lastToast = '本轮劳动竞赛圆满结束，红旗收起，注意安排社员休整。';
+    }
+  } else if (state.contest.cooldownTerms > 0) {
+    state.contest.cooldownTerms -= 1;
+  }
+
+  // 天气检定
+  state.droughtActive = false;
+  const roll = rng();
+  if (term.season === '冬' && roll < term.rainChance) {
+    state.weather = '瑞雪';
+    state.tiles.forEach((t) => {
+      if (t.kind === 'field' && t.fog === 'unlocked') t.moisture = Math.min(100, t.moisture + 8);
+    });
+  } else if (roll < term.rainChance) {
+    state.weather = '喜雨';
+    state.tiles.forEach((t) => {
+      if (t.kind === 'field' && t.fog === 'unlocked') t.moisture = Math.min(100, t.moisture + 14);
+    });
+  } else if ((term.id === 10 || term.id === 11 || term.id === 12) && roll > 0.62) {
+    state.weather = '伏旱高温';
+    state.droughtActive = true;
+  } else {
+    state.weather = term.temp;
+  }
+
+  // 口粮警戒与软失败兜底检定
+  if (state.grain <= 0) {
+    state.starveTerms += 1;
+    state.morale = Math.max(15, state.morale - 12);
+    if (state.starveTerms >= 1) {
+      // 触发软失败兜底：返销粮救济
+      state.starveTerms = 0;
+      state.rescueCount += 1;
+      state.safeHarvestStreak = 0;
+      state.grain = Math.min(state.grainCap, state.grain + 350);
+      state.reputation = Math.max(0, state.reputation - 12);
+      state.quotaMultiplier = 1.15;
+      addChronicle(state, '软失败兜底：上级调拨返销粮', '全队口粮告罄，公社紧急调拨 350 斤救命返销粮保住社员！声望 -12，接下来需抓紧丰产还账翻盘。');
+      openModal(state, 'rescue', {
+        grainAdded: 350,
+        reputationLost: 12,
+        rescueCount: state.rescueCount
+      });
+      return;
+    }
+  } else {
+    state.starveTerms = 0;
+    if (state.grain < state.grainWarningLine) {
+      state.morale = Math.max(25, state.morale - 3);
+    } else if (state.grain > state.grainWarningLine * 2) {
+      state.morale = Math.min(100, state.morale + 2);
+    }
+  }
+
+  // 秋分 (15) 与 大寒 (23) 赛季工分结算与流动红旗评定
+  if (state.termIndex === 15 || state.termIndex === 23) {
+    runSeasonSettlement(state, term.name);
+    return;
+  }
+
+  // 脚本事件与时代事件检定
+  // 1. 第 1 年小暑脚本旱情警报（若古渠未通水）
+  if (state.termIndex === 10 && !state.triggeredEvents.includes('scripted_drought') && !isCanalUnlocked(state)) {
+    state.triggeredEvents.push('scripted_drought');
+    state.droughtActive = true;
+    state.weather = '旱情吃紧';
+    openModal(state, 'event', { eventId: 'scripted_drought' });
+    return;
+  }
+
+  // 2. 修梯田运动（熟田 >= 3 或 第 2 年惊蛰触发）
+  if (
+    !state.triggeredEvents.includes('terrace_campaign') &&
+    (getUnlockedFields(state).length >= 3 || (state.year >= 1966 && state.termIndex === 2))
+  ) {
+    state.triggeredEvents.push('terrace_campaign');
+    openModal(state, 'event', { eventId: 'terrace_campaign' });
+    return;
+  }
+
+  // 3. 随机事件（避开新手期第1年前半，且受濒危保护）
+  if (state.totalTermsElapsed >= 6) {
+    const endangered = state.grain < state.grainWarningLine * 1.2;
+    if (state.termIndex === 3 && !state.triggeredEvents.includes(`cold_${state.year}`) && rng() < (endangered ? 0.12 : 0.35)) {
+      state.triggeredEvents.push(`cold_${state.year}`);
+      openModal(state, 'event', { eventId: 'spring_cold' });
+      return;
+    }
+    if ((state.termIndex === 6 || state.termIndex === 13) && !state.triggeredEvents.includes(`help_${state.year}`) && rng() < (endangered ? 0.55 : 0.28)) {
+      state.triggeredEvents.push(`help_${state.year}`);
+      openModal(state, 'event', { eventId: 'neighbor_help' });
+      return;
+    }
+  }
+}
+
+function runSeasonSettlement(state, termName) {
+  const wonRedFlag =
+    state.grain >= state.grainWarningLine &&
+    state.seasonWorkpoints >= 160 &&
+    !state.hadSickThisSeason;
+
+  if (state.grain >= state.grainWarningLine) {
+    state.safeHarvestStreak += 1;
+  }
+
+  if (wonRedFlag) {
+    state.redFlags += 1;
+    state.morale = Math.min(100, state.morale + 12);
+    state.reputation = Math.min(100, state.reputation + 8);
+    state.manure += 2;
+  }
+
+  const workpointValue = state.seasonWorkpoints > 0
+    ? ((Math.max(0, state.grain - state.grainWarningLine) / state.seasonWorkpoints) * 10).toFixed(1)
+    : '0.0';
+
+  const summary = {
+    termName,
+    year: state.year,
+    seasonHarvested: Math.round(state.seasonGrainHarvested),
+    currentGrain: Math.floor(state.grain),
+    seasonWorkpoints: Math.round(state.seasonWorkpoints),
+    workpointValue,
+    wonRedFlag,
+    hadSick: state.hadSickThisSeason
+  };
+
+  addChronicle(
+    state,
+    `${termName}工分分粮结算`,
+    `本季收获 ${summary.seasonHarvested} 斤、记工分 ${summary.seasonWorkpoints} 分（每10工分折余粮 ${workpointValue} 斤）。${wonRedFlag ? '荣获「流动红旗」，全队士气大涨并获赠农家肥 +2！' : '继续稳住口粮与社员健康，下季力争流动红旗！'}`
+  );
+
+  // 重置半年度统计
+  state.seasonWorkpoints = 0;
+  state.seasonGrainHarvested = 0;
+  state.hadSickThisSeason = false;
+
+  checkVictory(state);
+  if (!state.activeModal) {
+    openModal(state, 'settlement', summary);
+  }
+}
+
+function openModal(state, kind, payload) {
+  state.activeModal = { kind, payload };
+  if (state.autoPause) {
+    state.speed = 0;
+  }
+}
+
+
+// ===== src/ui/mapSvg.js =====
+// 12 格活态沙盘手绘感动态 SVG 生成器（暖黄赭石、水墨迷雾、古渠水流、作物生长阶段）
+
+function renderTileSvg(tile, state) {
+  const isDrought = state.droughtActive;
+  const isWinter = state.termIndex >= 18 || state.termIndex <= 1;
+
+  // 1. 浓雾遮蔽态
+  if (tile.fog === 'shrouded') {
+    return `
+      <svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="fog-${tile.id}" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ded4be"/>
+            <stop offset="100%" stop-color="#c9bc9f"/>
+          </linearGradient>
+        </defs>
+        <rect width="160" height="90" fill="url(#fog-${tile.id})"/>
+        <path d="M0 68 Q40 44 82 62 T160 56 L160 90 L0 90 Z" fill="#b7a789" opacity="0.5"/>
+        <ellipse cx="42" cy="36" rx="34" ry="15" fill="#f5eedf" opacity="0.72"/>
+        <ellipse cx="95" cy="46" rx="44" ry="17" fill="#f5eedf" opacity="0.68"/>
+        <ellipse cx="132" cy="30" rx="28" ry="13" fill="#f5eedf" opacity="0.6"/>
+        <text x="80" y="53" text-anchor="middle" font-size="12" fill="#6d5d47" font-family="serif" font-weight="700">迷雾未探</text>
+      </svg>`;
+  }
+
+  // 2. 轮廓预览态（可派人开荒/修渠/修缮）
+  if (tile.fog === 'preview') {
+    const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
+    const motif = tile.kind === 'canal'
+      ? `<path d="M12 68 Q60 40 148 56" fill="none" stroke="#8a7456" stroke-width="11" stroke-linecap="round" stroke-dasharray="6 4"/>`
+      : tile.kind === 'research'
+      ? `<rect x="52" y="36" width="56" height="32" rx="3" fill="none" stroke="#7d674a" stroke-width="2" stroke-dasharray="4 3"/>
+         <path d="M46 38 L80 18 L114 38" fill="none" stroke="#7d674a" stroke-width="2" stroke-dasharray="4 3"/>`
+      : tile.id === 'D1'
+      ? `<path d="M14 74 Q80 54 146 72 M22 58 Q80 40 138 56 M32 42 Q80 28 128 40" fill="none" stroke="#846b4c" stroke-width="3" stroke-dasharray="5 3"/>`
+      : `<circle cx="48" cy="54" r="14" fill="#9ea37d" opacity="0.55"/>
+         <circle cx="76" cy="48" r="18" fill="#8b946a" opacity="0.55"/>
+         <circle cx="108" cy="56" r="15" fill="#9ea37d" opacity="0.55"/>`;
+
+    return `
+      <svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="160" height="90" fill="#e6d9bd"/>
+        <path d="M0 72 Q50 62 160 70 L160 90 L0 90 Z" fill="#d3c19e"/>
+        ${motif}
+        <ellipse cx="32" cy="24" rx="28" ry="11" fill="#faf4e6" opacity="0.58"/>
+        <ellipse cx="128" cy="22" rx="30" ry="11" fill="#faf4e6" opacity="0.52"/>
+        <rect x="26" y="71" width="108" height="7" rx="3.5" fill="#cbbba0"/>
+        <rect x="26" y="71" width="${Math.round(1.08 * pct)}" height="7" rx="3.5" fill="#b87e22"/>
+      </svg>`;
+  }
+
+  // 3. 已解锁地标：村口大队部
+  if (tile.kind === 'hq') {
+    const showRedFlag = state.redFlags > 0 || state.contest.active;
+    return `
+      <svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="160" height="90" fill="${isWinter ? '#e3e4df' : '#efe3c6'}"/>
+        <rect x="0" y="64" width="160" height="26" fill="#d3be97"/>
+        <rect x="34" y="40" width="72" height="28" fill="#f7efe0" stroke="#7c6548" stroke-width="1.5"/>
+        <polygon points="28,42 70,18 112,42" fill="#a83b2e"/>
+        <rect x="63" y="50" width="14" height="18" fill="#7c5636"/>
+        <rect x="42" y="48" width="12" height="10" fill="#5e7f8c"/>
+        <rect x="86" y="48" width="12" height="10" fill="#5e7f8c"/>
+        <line x1="126" y1="16" x2="126" y2="68" stroke="#5a4734" stroke-width="2.5"/>
+        ${showRedFlag
+          ? `<path d="M127 18 Q140 22 152 19 L148 31 Q138 33 127 30 Z" fill="#b53429"/>`
+          : `<circle cx="126" cy="16" r="2.5" fill="#8b7355"/>`}
+        ${state.contest.active
+          ? `<circle cx="70" cy="24" r="6" fill="none" stroke="#b53429" stroke-width="1.5" opacity="0.8"/>
+             <circle cx="70" cy="24" r="11" fill="none" stroke="#b53429" stroke-width="1.2" opacity="0.45"/>`
+          : ''}
+      </svg>`;
+  }
+
+  // 4. 集体粮仓
+  if (tile.kind === 'granary') {
+    const fillRatio = Math.max(0.05, Math.min(1, state.grain / state.grainCap));
+    const fillH = Math.round(fillRatio * 34);
+    const low = state.grain < state.grainWarningLine;
+    return `
+      <svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="160" height="90" fill="#ede0c3"/>
+        <rect x="0" y="68" width="160" height="22" fill="#ceb88f"/>
+        <rect x="44" y="34" width="72" height="38" rx="3" fill="#e8d6b2" stroke="#7d6443" stroke-width="1.8"/>
+        <rect x="46" y="${70 - fillH}" width="68" height="${fillH}" fill="${low ? '#cf624a' : '#d29c3a'}" opacity="0.82"/>
+        <polygon points="36,36 80,14 124,36" fill="#8f5c34"/>
+        <line x1="44" y1="62" x2="116" y2="62" stroke="#b53429" stroke-width="1.5" stroke-dasharray="3 2"/>
+        <text x="80" y="57" text-anchor="middle" font-size="12" fill="#2a2016" font-weight="700">${Math.floor(state.grain)}斤</text>
+      </svg>`;
+  }
+
+  // 5. 集体畜圈
+  if (tile.kind === 'livestock') {
+    return `
+      <svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="160" height="90" fill="#e9ddc1"/>
+        <rect x="0" y="60" width="160" height="30" fill="#c7ad80"/>
+        <path d="M22 44 H138 M22 54 H138 M32 38 V66 M66 38 V66 M100 38 V66 M132 38 V66" stroke="#7c5b37" stroke-width="2.5"/>
+        <ellipse cx="62" cy="55" rx="16" ry="10" fill="#9c6a3c"/>
+        <circle cx="46" cy="50" r="6" fill="#9c6a3c"/>
+        <path d="M42 46 Q38 41 44 43 M49 46 Q53 41 47 43" stroke="#f5ebd6" stroke-width="1.5" fill="none"/>
+        <ellipse cx="106" cy="60" rx="11" ry="7" fill="#d99a8c"/>
+        <ellipse cx="122" cy="63" rx="9" ry="6" fill="#d99a8c"/>
+        <path d="M18 76 Q28 65 40 76 Z" fill="#6b5030"/>
+      </svg>`;
+  }
+
+  // 6. 微型自留地
+  if (tile.kind === 'self_plot') {
+    return `
+      <svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="160" height="90" fill="#e8e2c7"/>
+        <rect x="20" y="24" width="120" height="52" rx="6" fill="#9e784c" stroke="#6f5333" stroke-width="2" stroke-dasharray="6 3"/>
+        <g fill="#4d7e42">
+          <circle cx="42" cy="40" r="7"/><circle cx="66" cy="40" r="7"/><circle cx="90" cy="40" r="7"/><circle cx="114" cy="40" r="7"/>
+          <circle cx="42" cy="60" r="7"/><circle cx="66" cy="60" r="7"/><circle cx="90" cy="60" r="7"/><circle cx="114" cy="60" r="7"/>
+        </g>
+        <circle cx="90" cy="60" r="3" fill="#c94b34"/>
+        <circle cx="114" cy="40" r="3" fill="#c94b34"/>
+      </svg>`;
+  }
+
+  // 7. 已通水古渠
+  if (tile.kind === 'canal') {
+    return `
+      <svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="160" height="90" fill="#dfdbc3"/>
+        <path d="M0 64 Q55 34 160 52 L160 76 Q55 58 0 86 Z" fill="#3a7d96"/>
+        <path d="M16 68 Q65 46 144 62" fill="none" stroke="#a6dce8" stroke-width="2.2" stroke-dasharray="10 7"/>
+        <path d="M12 52 Q58 28 148 44" fill="none" stroke="#5b8447" stroke-width="4" opacity="0.7"/>
+      </svg>`;
+  }
+
+  // 8. 赤脚农技试验田
+  if (tile.kind === 'research') {
+    return `
+      <svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="160" height="90" fill="#e4e6d2"/>
+        <rect x="0" y="64" width="160" height="26" fill="#6f8d58"/>
+        <rect x="34" y="34" width="92" height="34" rx="4" fill="#f7f2e3" stroke="#476c45" stroke-width="1.8"/>
+        <path d="M30 36 Q80 12 130 36 Z" fill="#5e8761"/>
+        <line x1="64" y1="36" x2="64" y2="68" stroke="#c3ccb5" stroke-width="1.5"/>
+        <line x1="96" y1="36" x2="96" y2="68" stroke="#c3ccb5" stroke-width="1.5"/>
+        <text x="80" y="56" text-anchor="middle" font-size="11.5" fill="#2e5232" font-family="serif" font-weight="700">良种育苗棚</text>
+      </svg>`;
+  }
+
+  // 9. 公社土路驿口
+  if (tile.kind === 'outpost') {
+    const hasWell = state.techs.includes('diesel_well');
+    const hasTractor = state.techs.includes('tractor');
+    return `
+      <svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="160" height="90" fill="#e7dcc2"/>
+        <path d="M0 72 Q70 54 160 60 L160 80 Q70 72 0 90 Z" fill="#bfa67e"/>
+        <rect x="26" y="30" width="44" height="30" fill="#f4ebda" stroke="#7c6548" stroke-width="1.5"/>
+        <polygon points="22,32 48,18 74,32" fill="#8b5a34"/>
+        ${hasWell ? `<circle cx="106" cy="46" r="10" fill="#3a7d96" stroke="#244f60" stroke-width="2"/>` : ''}
+        ${hasTractor ? `<rect x="122" y="42" width="22" height="14" rx="2" fill="#b53429"/><circle cx="127" cy="58" r="5" fill="#2a2016"/><circle cx="140" cy="58" r="6" fill="#2a2016"/>` : ''}
+      </svg>`;
+  }
+
+  // 10. 已开垦熟田 / 水田 / 梯田
+  const soilColor = tile.fertility >= 70
+    ? '#7a5230'
+    : tile.fertility >= 45
+    ? '#9a7147'
+    : '#bfa075';
+
+  const cropFill = tile.cropId === 'wheat' || tile.cropId === 'dwarf_wheat'
+    ? (tile.cropProgress >= 70 ? '#d29a2e' : '#658c44')
+    : tile.cropId === 'soybean'
+    ? '#5f9452'
+    : tile.cropId === 'hybrid_rice'
+    ? (tile.cropProgress >= 75 ? '#c79b2c' : '#3a7a38')
+    : (tile.cropProgress >= 75 ? '#c89b38' : '#588a42');
+
+  const sproutH = tile.cropId ? Math.max(5, Math.round((tile.cropProgress / 100) * 20)) : 0;
+  let cropStalks = '';
+  if (tile.cropId) {
+    for (let row = 0; row < 3; row++) {
+      const y = 36 + row * 19;
+      for (let col = 0; col < 6; col++) {
+        const x = 22 + col * 23 + (row % 2) * 5;
+        cropStalks += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y - sproutH}" stroke="${cropFill}" stroke-width="3" stroke-linecap="round"/>`;
+      }
+    }
+  }
+
+  const terraceLines = tile.soilType === 'terrace'
+    ? `<path d="M6 34 Q80 22 154 34 M6 54 Q80 42 154 54 M6 74 Q80 62 154 74" fill="none" stroke="#5d3f24" stroke-width="2" opacity="0.5"/>`
+    : '';
+
+  const waterStrip = tile.irrigated
+    ? `<rect x="0" y="79" width="160" height="11" fill="#3a7d96" opacity="0.85"/>
+       <line x1="12" y1="84" x2="148" y2="84" stroke="#a6dce8" stroke-width="1.5" stroke-dasharray="8 6"/>`
+    : '';
+
+  const droughtCracks = (tile.moisture < 30 || isDrought) && !tile.irrigated
+    ? `<path d="M24 24 L36 34 L30 48 M112 28 L124 40 L118 54" stroke="#57391e" stroke-width="1.2" opacity="0.55" fill="none"/>`
+    : '';
+
+  return `
+    <svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect width="160" height="90" fill="${soilColor}"/>
+      <line x1="8" y1="36" x2="152" y2="36" stroke="rgba(42,32,22,0.22)" stroke-width="1.5"/>
+      <line x1="8" y1="55" x2="152" y2="55" stroke="rgba(42,32,22,0.22)" stroke-width="1.5"/>
+      <line x1="8" y1="74" x2="152" y2="74" stroke="rgba(42,32,22,0.22)" stroke-width="1.5"/>
+      ${terraceLines}
+      ${droughtCracks}
+      ${cropStalks}
+      ${waterStrip}
+      ${!tile.cropId ? `<text x="80" y="50" text-anchor="middle" font-size="12" fill="#f7efe0" opacity="0.88" font-family="serif">休耕待播</text>` : ''}
+    </svg>`;
+}
+
+
+// ===== src/ui/app.js =====
+
+
+
+
+
+
+
+const SAVE_KEY = 'farm_chronicles_stage1_v1';
+
+let state = loadState();
+let activeTab = 'ledger'; // 'ledger' | 'contest' | 'tech' | 'chronicle'
+let tickTimer = null;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.tiles && parsed.villagers) return parsed;
+    }
+  } catch {
+    // ignore storage errors in restricted sandboxes
+  }
+  return createInitialState();
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore
+  }
+}
+
+function resetGame() {
+  state = createInitialState();
+  saveState();
+  render();
+}
+
+function startLoop() {
+  if (tickTimer) clearInterval(tickTimer);
+  tickTimer = setInterval(() => {
+    if (state.speed === 0 || state.activeModal) return;
+    const steps = state.speed === 2 ? 2 : 1;
+    for (let i = 0; i < steps; i++) {
+      if (state.activeModal) break;
+      tickDay(state);
+    }
+    if (state.dayInTerm === 1) saveState();
+    render();
+  }, 550);
+}
+
+function setSpeed(spd) {
+  state.speed = spd;
+  render();
+}
+
+function renderTopBar() {
+  const term = getSolarTerm(state.termIndex);
+  const termPct = Math.round(((state.dayInTerm - 1) / DAYS_PER_TERM) * 100);
+  const grainDanger = state.grain < state.grainWarningLine;
+  const grainPct = Math.min(100, Math.round((state.grain / state.grainCap) * 100));
+  const warnPos = Math.min(95, Math.round((state.grainWarningLine / state.grainCap) * 100));
+  const milestones = getMilestones(state);
+  const doneCount = milestones.filter((m) => m.done).length;
+  const idleCount = getIdleVillagers(state).length;
+  const weatherClass = state.droughtActive ? 'drought' : (state.weather === '喜雨' ? 'rain' : '');
+
+  return `
+    <header class="top-bar">
+      <div class="brand-block">
+        <div class="era-seal">青禾<br/>三队</div>
+        <div class="brand-titles">
+          <h1>青禾村编年史 · 生产队长</h1>
+          <div class="brand-sub">第一阶段（1965–1978）· 方案 A+C 集体工分池 & 劳动竞赛</div>
+        </div>
+      </div>
+
+      <div class="time-controls" aria-label="节气与时间控制">
+        <div class="term-display">
+          <div class="term-main tabular">
+            <span>${state.year}年 · ${term.name}</span>
+            <span class="weather-chip ${weatherClass}">${state.weather}</span>
+          </div>
+          <div class="term-progress-track" title="本节气进度：第 ${state.dayInTerm}/${DAYS_PER_TERM} 天">
+            <div class="term-progress-fill" style="width:${termPct}%"></div>
+          </div>
+        </div>
+        <div class="speed-group">
+          <button id="btn-speed-0" class="speed-btn ${state.speed === 0 ? 'active' : ''}" data-action="speed" data-val="0" title="暂停 (Space)">暂停</button>
+          <button id="btn-speed-1" class="speed-btn ${state.speed === 1 ? 'active' : ''}" data-action="speed" data-val="1" title="标准农时 (1)">1x</button>
+          <button id="btn-speed-2" class="speed-btn ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2" title="农忙加速 (2)">2x</button>
+        </div>
+      </div>
+
+      <div class="resource-strip">
+        <div class="res-pill ${grainDanger ? 'danger' : ''}" title="口粮警戒线：${state.grainWarningLine} 斤；仓库上限：${state.grainCap} 斤">
+          <div class="res-label"><span>集体口粮</span><span>底线 ${state.grainWarningLine}</span></div>
+          <div class="res-value tabular">${Math.floor(state.grain)} 斤</div>
+          <div class="grain-bar-wrap">
+            <div class="grain-bar-fill" style="width:${grainPct}%"></div>
+            <div class="grain-warn-mark" style="left:${warnPos}%"></div>
+          </div>
+        </div>
+
+        <div class="res-pill" title="累计集体工分（用于农技研发与赛季评先）">
+          <div class="res-label"><span>累计工分</span><span>闲置 ${idleCount}人</span></div>
+          <div class="res-value tabular">${Math.floor(state.workpoints)} 分</div>
+        </div>
+
+        <div class="res-pill" title="畜圈沤制农家肥，可直接给地块 +18 地力">
+          <div class="res-label"><span>农家肥</span><span>士气 ${Math.round(state.morale)}</span></div>
+          <div class="res-value tabular">${state.manure} 份</div>
+        </div>
+
+        <div class="res-pill" title="点击底栏「青禾村志」查看 4 项阶段跃迁条件">
+          <div class="res-label"><span>流动红旗</span><span>跃迁 ${doneCount}/4</span></div>
+          <div class="res-value tabular">${state.redFlags} 面</div>
+        </div>
+      </div>
+    </header>
+  `;
+}
+
+function renderGuideRibbon() {
+  const guide = getGuideStep(state);
+  return `
+    <div class="guide-ribbon">
+      <div class="guide-main">
+        <span class="guide-badge">${guide.title}</span>
+        <span class="guide-text">${guide.text}</span>
+        <button class="btn-sm" data-action="select-tile" data-tile="${guide.focusTileId}">定位地块</button>
+      </div>
+      <div class="proverb-toast" title="${state.lastToast}">${state.lastToast}</div>
+    </div>
+  `;
+}
+
+function renderMapPanel() {
+  const contestTile = state.contest.active
+    ? state.tiles.find((t) => t.id === state.contest.targetTileId)
+    : null;
+
+  const cards = state.tiles.map((tile) => {
+    const selected = state.selectedTileId === tile.id;
+    const workers = getTileWorkers(state, tile.id);
+    const isContestTarget = state.contest.active && state.contest.targetTileId === tile.id;
+
+    let statusText = '';
+    let statusClass = '';
+    let barsHtml = '';
+
+    if (tile.fog === 'shrouded') {
+      statusText = tile.requiresTile ? `需先通 ${tile.requiresTile}` : tile.requiresEvent ? '待修梯田事件' : `需熟田≥${tile.requiresUnlockedFields}`;
+    } else if (tile.fog === 'preview') {
+      const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
+      statusText = `工程 ${pct}%`;
+      barsHtml = `
+        <div class="tile-mini-bars">
+          <div class="mini-bar-row"><span>进度</span><div class="mini-track"><div class="mini-fill project" style="width:${pct}%"></div></div></div>
+        </div>`;
+    } else if (tile.kind === 'field') {
+      const crop = tile.cropId ? CROPS[tile.cropId] : null;
+      statusText = crop ? `${crop.shortName} ${Math.round(tile.cropProgress)}%` : '休耕待播';
+      if (tile.moisture < 32) {
+        statusText = '急缺水！';
+        statusClass = 'warn';
+      } else if (tile.fertility < 45) {
+        statusClass = 'warn';
+      } else if (crop) {
+        statusClass = 'good';
+      }
+      barsHtml = `
+        <div class="tile-mini-bars">
+          <div class="mini-bar-row"><span>地力</span><div class="mini-track"><div class="mini-fill fert" style="width:${Math.round(tile.fertility)}%"></div></div><span class="tabular">${Math.round(tile.fertility)}</span></div>
+          <div class="mini-bar-row"><span>墒情</span><div class="mini-track"><div class="mini-fill water" style="width:${Math.round(tile.moisture)}%"></div></div><span class="tabular">${Math.round(tile.moisture)}</span></div>
+        </div>`;
+    } else if (tile.kind === 'livestock') {
+      statusText = `积肥 ${Math.round(tile.manureProgress)}%`;
+      statusClass = 'good';
+    } else if (tile.kind === 'self_plot') {
+      statusText = state.selfPlotPausedTerms > 0 ? '抗旱暂停' : `收菜 ${Math.round(tile.harvestProgress)}%`;
+    } else if (tile.kind === 'canal') {
+      statusText = '灌溉生效中';
+      statusClass = 'good';
+    } else if (tile.kind === 'research') {
+      statusText = '可研良种';
+      statusClass = 'good';
+    } else if (tile.kind === 'outpost') {
+      statusText = '连通公社';
+      statusClass = 'good';
+    } else if (tile.kind === 'granary') {
+      statusText = `容量 ${state.grainCap}`;
+    } else {
+      statusText = `声望 ${state.reputation}`;
+    }
+
+    return `
+      <div class="tile-card fog-${tile.fog} ${selected ? 'selected' : ''} ${isContestTarget ? 'contest-active' : ''}"
+           id="tile-${tile.id}" data-action="select-tile" data-tile="${tile.id}" role="button" tabindex="0">
+        <div class="tile-svg-wrap">
+          ${renderTileSvg(tile, state)}
+          <span class="tile-code-tag">${tile.id}</span>
+          ${tile.maxWorkers > 0 && tile.fog !== 'shrouded'
+            ? `<span class="tile-worker-tag tabular">${workers.length}/${tile.maxWorkers}人</span>`
+            : ''}
+          ${isContestTarget ? `<span class="tile-flag-tag">竞赛中</span>` : ''}
+        </div>
+        <div class="tile-head">
+          <span class="tile-name">${tile.name}</span>
+          <span class="tile-status-chip ${statusClass} tabular">${statusText}</span>
+        </div>
+        ${barsHtml}
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <section class="map-panel" aria-label="青禾村活态沙盘大地图">
+      <div class="map-header">
+        <div class="map-title">
+          <span>红星三小队 · 活态地形沙盘（12节点）</span>
+          ${contestTile ? `<span class="contest-banner">红旗竞赛：${contestTile.name}（余 ${state.contest.remainingTerms} 节气）</span>` : ''}
+        </div>
+        <div class="map-legend">
+          <span>蓝边水带=已灌溉</span>
+          <span>虚线=待开荒/未勘探</span>
+        </div>
+      </div>
+      <div class="map-grid">${cards}</div>
+    </section>
+  `;
+}
+
+function renderDiaryPanel() {
+  const tile = state.tiles.find((t) => t.id === state.selectedTileId) || state.tiles[0];
+  const workers = getTileWorkers(state, tile.id);
+  const unlockedCrops = getUnlockedCrops(state.techs);
+  const term = getSolarTerm(state.termIndex);
+
+  const kicker = tile.kind === 'livestock'
+    ? '《饲养日志》 · 周老栓手记'
+    : tile.fog === 'preview'
+    ? '《勘探工程簿》 · 待建任务'
+    : '《农活日记页》 · 实时地块';
+
+  let bodyHtml = '';
+
+  if (tile.fog === 'shrouded') {
+    const cond = tile.requiresTile
+      ? `需先疏通/解锁地图节点「${tile.requiresTile}」`
+      : tile.requiresEvent
+      ? '开垦至 3 块熟田或步入 1966 年惊蛰触发「修梯田运动」后显露轮廓'
+      : `需累计拥有至少 ${tile.requiresUnlockedFields} 块已开垦熟田`;
+    bodyHtml = `
+      <div class="diary-section">
+        <div class="section-label"><span>驱雾前置条件</span></div>
+        <div class="stat-box">${cond}</div>
+      </div>`;
+  } else if (tile.fog === 'preview') {
+    const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
+    bodyHtml = `
+      <div class="diary-section">
+        <div class="section-label"><span>${tile.projectName}</span><span class="tabular">${pct}%</span></div>
+        <div class="mini-track" style="height:9px"><div class="mini-fill project" style="width:${pct}%"></div></div>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-box-head"><span>预计耗粮</span><span class="stat-box-val tabular">${tile.projectGrainCost} 斤</span></div></div>
+          <div class="stat-box"><div class="stat-box-head"><span>落成变为</span><span class="stat-box-val">${tile.unlockTargetName.replace(/（.*）/, '')}</span></div></div>
+        </div>
+      </div>`;
+  } else if (tile.kind === 'field') {
+    const crop = tile.cropId ? CROPS[tile.cropId] : null;
+    const cropButtons = unlockedCrops.map((c) => {
+      const active = tile.cropId === c.id;
+      return `
+        <button class="crop-btn ${active ? 'active' : ''}" data-action="plant" data-tile="${tile.id}" data-crop="${c.id}">
+          <span class="crop-btn-name">${c.shortName} ${active ? '· 生长中' : ''}</span>
+          <span class="crop-btn-meta">产${c.baseYield}斤 | 地力${c.fertilityDelta > 0 ? '+' + c.fertilityDelta : c.fertilityDelta}</span>
+        </button>`;
+    }).join('');
+
+    bodyHtml = `
+      <div class="stat-grid">
+        <div class="stat-box">
+          <div class="stat-box-head"><span>土壤地力</span><span class="stat-box-val tabular">${Math.round(tile.fertility)}/100</span></div>
+          <div class="mini-track"><div class="mini-fill fert" style="width:${Math.round(tile.fertility)}%"></div></div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-box-head"><span>土壤墒情 ${tile.irrigated ? '· 有水渠' : ''}</span><span class="stat-box-val tabular">${Math.round(tile.moisture)}/100</span></div>
+          <div class="mini-track"><div class="mini-fill water" style="width:${Math.round(tile.moisture)}%"></div></div>
+        </div>
+      </div>
+
+      <div class="diary-section">
+        <div class="section-label">
+          <span>当前作物：${crop ? crop.name : '休耕空地'}</span>
+          <span class="tabular">${crop ? Math.round(tile.cropProgress) + '%' : '点击下方播种'}</span>
+        </div>
+        ${crop ? `<div class="mini-track" style="height:8px"><div class="mini-fill crop" style="width:${Math.round(tile.cropProgress)}%"></div></div>` : ''}
+        <div class="crop-picker">${cropButtons}</div>
+      </div>
+
+      <div class="action-row">
+        <button class="btn-green btn-sm" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''}>施农家肥 (+18地力 / 剩${state.manure})</button>
+        <button class="btn-water btn-sm" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>挑水灌溉 (+24墒情)</button>
+      </div>`;
+  } else if (tile.kind === 'livestock') {
+    bodyHtml = `
+      <div class="stat-grid">
+        <div class="stat-box"><div class="stat-box-head"><span>老黄牛健康</span><span class="stat-box-val tabular">${tile.oxHealth}%</span></div></div>
+        <div class="stat-box"><div class="stat-box-head"><span>沤肥进度</span><span class="stat-box-val tabular">${Math.round(tile.manureProgress)}%</span></div></div>
+      </div>`;
+  } else if (tile.kind === 'self_plot') {
+    bodyHtml = `
+      <div class="stat-box">
+        <div class="stat-box-head"><span>自留地收成进度</span><span class="stat-box-val tabular">${Math.round(tile.harvestProgress)}%</span></div>
+        <div class="mini-track"><div class="mini-fill crop" style="width:${Math.round(tile.harvestProgress)}%"></div></div>
+      </div>`;
+  } else if (tile.kind === 'research') {
+    bodyHtml = `
+      <div class="stat-box">育种棚已就绪！点击底栏「<strong>土法农技</strong>」标签，消耗口粮与工分研发矮秆小麦与三系杂交水稻。</div>`;
+  } else if (tile.kind === 'hq') {
+    bodyHtml = `
+      <div class="stat-box">
+        <strong>节气农谚（${term.name}）：</strong>${term.proverb}
+      </div>
+      <div class="action-row">
+        <button class="btn-sm" data-action="toggle-autopause">事件自动暂停：${state.autoPause ? '开' : '关'}</button>
+        <button class="btn-sm" data-action="reset">重新开局（1965）</button>
+      </div>`;
+  }
+
+  // 劳力槽位分配模块（对所有可派工节点显示）
+  let laborHtml = '';
+  if (tile.fog !== 'shrouded' && tile.maxWorkers > 0) {
+    const canContest = !state.contest.active && state.contest.cooldownTerms === 0 && workers.length > 0;
+    const workerChips = workers.length > 0
+      ? workers.map((w) => `
+          <span class="worker-chip">
+            <span>${w.name}（体${Math.round(w.stamina)}）</span>
+            <button title="调回休整" data-action="unassign" data-villager="${w.id}">×</button>
+          </span>`).join('')
+      : `<span style="font-size:12px;color:var(--ink-muted)">暂未派驻社员</span>`;
+
+    laborHtml = `
+      <div class="diary-section" style="border-top:1px dashed var(--border-hairline);padding-top:10px;">
+        <div class="section-label">
+          <span>劳力派驻（工分池）</span>
+          <span class="tabular">${workers.length} / ${tile.maxWorkers} 人</span>
+        </div>
+        <div class="assigned-list">${workerChips}</div>
+        <div class="action-row">
+          <button id="btn-quick-assign" class="btn-primary btn-sm" data-action="quick-assign" data-tile="${tile.id}" ${workers.length >= tile.maxWorkers ? 'disabled' : ''}>+ 速派闲置社员</button>
+          <button class="btn-sm" data-action="quick-unassign" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>- 调回最累一人</button>
+          <button class="btn-sm" data-action="contest" data-tile="${tile.id}" ${canContest ? '' : 'disabled'}>
+            ${state.contest.active && state.contest.targetTileId === tile.id ? '红旗竞赛进行中' : state.contest.cooldownTerms > 0 ? `竞赛冷却(${state.contest.cooldownTerms}节气)` : '插红旗 · 劳动竞赛'}
+          </button>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <aside class="diary-panel" aria-label="地块农活日记与操作">
+      <div class="diary-header">
+        <div>
+          <div class="diary-kicker">${kicker}</div>
+          <h2 class="diary-title">${tile.id} · ${tile.name}</h2>
+        </div>
+        <span class="diary-stamp">${term.name}</span>
+      </div>
+      <div class="diary-quote">“${tile.diaryNote}”</div>
+      ${bodyHtml}
+      ${laborHtml}
+    </aside>
+  `;
+}
+
+function renderWorkbench() {
+  let content = '';
+  const selectedTile = state.tiles.find((t) => t.id === state.selectedTileId);
+
+  if (activeTab === 'ledger') {
+    const cards = state.villagers.map((v) => {
+      const assigned = v.assignedTileId ? state.tiles.find((t) => t.id === v.assignedTileId) : null;
+      const canAssignSelected = selectedTile && selectedTile.fog !== 'shrouded' && selectedTile.maxWorkers > 0 && v.sickTerms <= 0 && v.assignedTileId !== selectedTile.id;
+      return `
+        <div class="villager-card ${v.sickTerms > 0 ? 'sick' : ''}">
+          <div class="v-head">
+            <span class="v-name">${v.name}</span>
+            <span class="v-role">${v.role} · 效${Math.round(v.efficiency * 100)}%</span>
+          </div>
+          <div class="mini-bar-row">
+            <span>体力</span>
+            <div class="mini-track"><div class="mini-fill ${v.stamina < 30 ? 'project' : 'crop'}" style="width:${Math.round(v.stamina)}%"></div></div>
+            <span class="tabular">${Math.round(v.stamina)}</span>
+          </div>
+          <div class="v-meta">
+            <span>${v.sickTerms > 0 ? '生病休养中' : assigned ? `在岗：${assigned.id} ${assigned.name.replace(/（.*）/, '')}` : '村口闲置休整'}</span>
+            <span class="tabular">${Math.floor(v.workpoints)}分</span>
+          </div>
+          <div class="action-row">
+            ${canAssignSelected ? `<button class="btn-sm" data-action="assign" data-villager="${v.id}" data-tile="${selectedTile.id}">派往 ${selectedTile.id}</button>` : ''}
+            ${assigned ? `<button class="btn-sm" data-action="unassign" data-villager="${v.id}">调回休整</button>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+    content = `<div class="villager-grid">${cards}</div>`;
+  } else if (activeTab === 'contest') {
+    const eligibleTiles = state.tiles.filter((t) => t.fog !== 'shrouded' && t.maxWorkers > 0 && getTileWorkers(state, t.id).length > 0);
+    const canStart = !state.contest.active && state.contest.cooldownTerms === 0;
+    const targetButtons = eligibleTiles.length > 0
+      ? eligibleTiles.map((t) => `
+          <button class="btn-primary btn-sm" data-action="contest" data-tile="${t.id}" ${canStart ? '' : 'disabled'}>
+            向 ${t.id} ${t.name} 插红旗
+          </button>`).join('')
+      : `<span style="font-size:12px;color:var(--ink-muted)">请先向任意地块派驻社员，即可发起劳动竞赛。</span>`;
+
+    content = `
+      <div class="contest-layout">
+        <div class="contest-box">
+          <div class="section-label"><span>主动动员：全队劳动竞赛（方案 C）</span><span>${state.contest.active ? `进行中（余 ${state.contest.remainingTerms} 节气）` : state.contest.cooldownTerms > 0 ? `冷却中（余 ${state.contest.cooldownTerms} 节气）` : '就绪可发动'}</span></div>
+          <div style="font-size:12.5px;color:var(--ink-secondary)">
+            开启后，目标地块获得 <strong>作业效率 +35%、工分 +20%</strong>（持续 2 个节气），但参与社员体力消耗 +40%、全队口粮消耗 +15%。适合在<strong>芒种双抢、修梯田或抢修古渠</strong>时冲刺使用！
+          </div>
+          <div class="action-row">${targetButtons}</div>
+        </div>
+        <div class="contest-box">
+          <div class="section-label"><span>赛季评比：流动红旗条件（秋分 / 大寒结算）</span><span>已获 ${state.redFlags} 面</span></div>
+          <div style="font-size:12.5px;color:var(--ink-secondary);line-height:1.7">
+            • 结算时集体存粮 ≥ 警戒线（${Math.floor(state.grain)} / ${state.grainWarningLine} 斤）<br/>
+            • 本季累计集体工分 ≥ 160 分（当前 ${Math.floor(state.seasonWorkpoints)} 分）<br/>
+            • 本季无社员因过度劳累病倒（${state.hadSickThisSeason ? '本季已有病倒记录' : '全员健康'}）<br/>
+            <strong>奖励</strong>：士气 +12、声望 +8、获赠农家肥 +2 份，队部升起流动红旗！
+          </div>
+        </div>
+      </div>`;
+  } else if (activeTab === 'tech') {
+    const cards = STAGE1_TECHS.map((tech) => {
+      const done = hasTech(state, tech.id);
+      const reqTile = tech.requiresTile ? state.tiles.find((t) => t.id === tech.requiresTile) : null;
+      const tileOk = !reqTile || reqTile.fog === 'unlocked';
+      const techOk = !tech.requiresTech || hasTech(state, tech.requiresTech);
+      const canBuy = !done && tileOk && techOk && state.grain >= tech.costGrain && state.workpoints >= tech.costWorkpoints;
+      const lockMsg = !tileOk
+        ? `需先修缮 ${reqTile.id} ${reqTile.name}`
+        : !techOk
+        ? '需先完成前置良种/农具'
+        : '';
+
+      return `
+        <div class="tech-card ${done ? 'done' : ''}">
+          <div>
+            <div class="tech-era">${tech.branch} · ${tech.eraHint}</div>
+            <div class="tech-name">${tech.name}</div>
+            <div class="tech-desc">${tech.effectText}</div>
+          </div>
+          <div class="tech-foot">
+            <span class="tabular">${done ? '已掌握推广' : `耗粮 ${tech.costGrain}斤 · 工分 ${tech.costWorkpoints}`}</span>
+            ${done
+              ? `<span style="color:var(--crop-green);font-weight:700">✓ 已生效</span>`
+              : `<button class="btn-primary btn-sm" data-action="tech" data-tech="${tech.id}" ${canBuy ? '' : 'disabled'}>${lockMsg || '立项攻关'}</button>`}
+          </div>
+        </div>`;
+    }).join('');
+    content = `<div class="tech-grid">${cards}</div>`;
+  } else {
+    const milestones = getMilestones(state);
+    const mHtml = milestones.map((m) => `
+      <div class="milestone-card ${m.done ? 'done' : ''}">
+        <div style="font-weight:700;font-size:13px">${m.done ? '✓ ' : '○ '}${m.title}</div>
+        <div style="font-size:12px;color:var(--ink-secondary);margin-top:3px">${m.detail}</div>
+      </div>`).join('');
+
+    const logs = state.chronicle.map((c) => `
+      <div class="chronicle-item">
+        <div class="chronicle-stamp">${c.stamp} · ${c.title}</div>
+        <div>${c.text}</div>
+      </div>`).join('');
+
+    content = `
+      <div class="section-label" style="margin-bottom:6px"><span>跃迁至第二阶段（1979 联产承包动员）四项里程碑</span></div>
+      <div class="milestone-grid">${mHtml}</div>
+      <div class="section-label" style="margin-bottom:6px"><span>青禾村志 · 生产队大事记</span></div>
+      <div class="chronicle-list">${logs}</div>`;
+  }
+
+  return `
+    <section class="workbench" aria-label="时代核心工作台">
+      <nav class="workbench-tabs" role="tablist">
+        <button id="tab-ledger" class="tab-btn ${activeTab === 'ledger' ? 'active' : ''}" data-action="tab" data-tab="ledger">生产大队账本（10人）</button>
+        <button id="tab-contest" class="tab-btn ${activeTab === 'contest' ? 'active' : ''}" data-action="tab" data-tab="contest">劳动竞赛 & 流动红旗</button>
+        <button id="tab-tech" class="tab-btn ${activeTab === 'tech' ? 'active' : ''}" data-action="tab" data-tab="tech">土法农技（${state.techs.length}/${STAGE1_TECHS.length}）</button>
+        <button id="tab-chronicle" class="tab-btn ${activeTab === 'chronicle' ? 'active' : ''}" data-action="tab" data-tab="chronicle">青禾村志 & 跃迁里程碑</button>
+      </nav>
+      <div class="workbench-body">${content}</div>
+    </section>
+  `;
+}
+
+function renderModal() {
+  if (!state.activeModal) return '';
+  const { kind, payload } = state.activeModal;
+
+  if (kind === 'event') {
+    const ev = STAGE1_EVENTS[payload.eventId];
+    const choices = ev.choices.map((c) => `
+      <button class="choice-btn" data-action="resolve" data-choice="${c.id}">
+        <span class="choice-label">${c.label}</span>
+        <span class="choice-hint">${c.hint}</span>
+      </button>`).join('');
+    return `
+      <div class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-sheet">
+          <span class="modal-type">${ev.type}</span>
+          <h2 class="modal-title">${ev.title}</h2>
+          <div class="modal-speaker">汇报人：${ev.speaker}</div>
+          <div class="modal-body">${ev.desc}</div>
+          <div class="choice-list">${choices}</div>
+        </div>
+      </div>`;
+  }
+
+  if (kind === 'settlement') {
+    return `
+      <div class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-sheet">
+          <span class="modal-type">${payload.year}年 · ${payload.termName}工分结算</span>
+          <h2 class="modal-title">${payload.wonRedFlag ? '喜获「流动红旗」· 按工分粮！' : '生产大队季度工分盘点'}</h2>
+          <div class="settlement-stats">
+            <div class="stat-box"><div class="stat-box-head"><span>本季总收获</span><span class="stat-box-val tabular">${payload.seasonHarvested} 斤</span></div></div>
+            <div class="stat-box"><div class="stat-box-head"><span>当前粮仓存粮</span><span class="stat-box-val tabular">${payload.currentGrain} 斤</span></div></div>
+            <div class="stat-box"><div class="stat-box-head"><span>本季集体工分</span><span class="stat-box-val tabular">${payload.seasonWorkpoints} 分</span></div></div>
+            <div class="stat-box"><div class="stat-box-head"><span>每10工分折余粮</span><span class="stat-box-val tabular">${payload.workpointValue} 斤</span></div></div>
+          </div>
+          <div class="modal-body">
+            ${payload.wonRedFlag
+              ? '全队口粮稳固、出勤整齐且无一人病倒，公社授予「流动红旗」一面！全队士气 +12、声望 +8，并获赠 2 份优质农家肥。'
+              : '账本已核清，优先保障了社员基础口粮底线。下个周期保持存粮高于警戒线、多积工分并注意社员体力休整，力争流动红旗！'}
+          </div>
+          <button class="btn-primary" data-action="resolve" data-choice="ok">合上账本，继续生产</button>
+        </div>
+      </div>`;
+  }
+
+  if (kind === 'rescue') {
+    return `
+      <div class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-sheet">
+          <span class="modal-type">软失败兜底机制</span>
+          <h2 class="modal-title">上级紧急调拨「返销粮」</h2>
+          <div class="modal-body">
+            粮仓告罄，社员濒临断粮！公社紧急调拨 <strong>+${payload.grainAdded} 斤救命返销粮</strong> 渡过难关。<br/><br/>
+            代价：集体声望 -${payload.reputationLost}，连续安全丰收记录归零，且接下来一年口粮指标上浮 15%。抓紧派人照看自留地、抢收小麦并疏通古渠，一定能翻盘！
+          </div>
+          <button class="btn-primary" data-action="resolve" data-choice="ok">领粮救荒，重整旗鼓</button>
+        </div>
+      </div>`;
+  }
+
+  if (kind === 'victory') {
+    return `
+      <div class="modal-backdrop" role="dialog" aria-modal="true">
+        <div class="modal-sheet">
+          <span class="modal-type">阶段跃迁 · 1978–1979 时代转折</span>
+          <h2 class="modal-title">按下红手印 · 迈向联产承包新时代！</h2>
+          <div class="settlement-stats">
+            <div class="stat-box"><div class="stat-box-head"><span>历时年份</span><span class="stat-box-val tabular">${payload.yearsSpent} 年</span></div></div>
+            <div class="stat-box"><div class="stat-box-head"><span>集体存粮</span><span class="stat-box-val tabular">${payload.grain} 斤</span></div></div>
+            <div class="stat-box"><div class="stat-box-head"><span>流动红旗</span><span class="stat-box-val tabular">${payload.redFlags} 面</span></div></div>
+            <div class="stat-box"><div class="stat-box-head"><span>杂交稻丰收</span><span class="stat-box-val tabular">${payload.hybridRiceHarvested} 季</span></div></div>
+          </div>
+          <div class="modal-body">
+            老队长陈大柱合上泛黄的《生产大队账本》，看着新修通的古渠、梯田与金浪滚滚的杂交水稻，欣慰地把担子交给了儿子陈建国。<br/><br/>
+            第一阶段 MVP 全部里程碑已达成！第二阶段（1980s 单干农户 · 统购公粮、自由市择时交易与冬暖大棚）即将开启。
+          </div>
+          <div class="action-row">
+            <button class="btn-primary" data-action="resolve" data-choice="ok">继续留在第一阶段自由经营</button>
+            <button data-action="reset">重新开局（1965 惊蛰）</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  return '';
+}
+
+function render() {
+  const root = document.getElementById('app');
+  if (!root) return;
+  root.innerHTML = `
+    ${renderTopBar()}
+    ${renderGuideRibbon()}
+    <main class="main-stage">
+      ${renderMapPanel()}
+      ${renderDiaryPanel()}
+    </main>
+    ${renderWorkbench()}
+    ${renderModal()}
+  `;
+}
+
+function handleAction(el) {
+  const action = el.dataset.action;
+  if (!action) return;
+
+  switch (action) {
+    case 'speed':
+      setSpeed(Number(el.dataset.val));
+      return;
+    case 'select-tile':
+      state.selectedTileId = el.dataset.tile;
+      break;
+    case 'tab':
+      activeTab = el.dataset.tab;
+      break;
+    case 'quick-assign':
+      quickAssignToTile(state, el.dataset.tile);
+      break;
+    case 'quick-unassign':
+      quickUnassignFromTile(state, el.dataset.tile);
+      break;
+    case 'assign':
+      assignVillager(state, el.dataset.villager, el.dataset.tile);
+      break;
+    case 'unassign':
+      unassignVillager(state, el.dataset.villager);
+      break;
+    case 'plant':
+      plantCrop(state, el.dataset.tile, el.dataset.crop);
+      break;
+    case 'manure':
+      applyManure(state, el.dataset.tile);
+      break;
+    case 'water':
+      emergencyWater(state, el.dataset.tile);
+      break;
+    case 'contest':
+      startLaborContest(state, el.dataset.tile);
+      break;
+    case 'tech':
+      researchTech(state, el.dataset.tech);
+      break;
+    case 'resolve':
+      resolveEventChoice(state, el.dataset.choice);
+      break;
+    case 'toggle-autopause':
+      state.autoPause = !state.autoPause;
+      break;
+    case 'reset':
+      resetGame();
+      return;
+    default:
+      return;
+  }
+
+  saveState();
+  render();
+}
+
+document.addEventListener('click', (e) => {
+  const target = e.target.closest('[data-action]');
+  if (target && !target.disabled) {
+    handleAction(target);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    setSpeed(state.speed === 0 ? 1 : 0);
+  } else if (e.key === '1') {
+    setSpeed(1);
+  } else if (e.key === '2') {
+    setSpeed(2);
+  }
+});
+
+render();
+startLoop();
+
+})();
+  </script>
+</body>
+</html>

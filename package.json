@@ -1,0 +1,11 @@
+{
+  "name": "farm-chronicles",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "青禾村编年史（Farm Chronicles）——从1960年代人力拓荒到现代智慧农场的跨时代农业经营模拟游戏（第一阶段 MVP）",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build-singlefile.mjs",
+    "preview": "python3 -m http.server 4173"
+  }
+}
