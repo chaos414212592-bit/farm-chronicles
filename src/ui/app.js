@@ -15,6 +15,8 @@ import {
   unassignVillager,
   quickAssignToTile,
   quickUnassignFromTile,
+  fillTileWorkers,
+  autoAssignIdleVillagers,
   plantCrop,
   applyManure,
   emergencyWater,
@@ -33,13 +35,16 @@ const isMobileViewport = () => window.innerWidth <= 768;
 
 let state = loadState();
 let openDrawer = null;
-// 手机端默认先收起右侧详情卡，让玩家进场直接看到完整 3D 村庄；点击任意 3D 建筑再上弹底部卡片
-let inspectorOpen = !isMobileViewport();
+// 两级渐进式面板：'none'（全屏欣赏村庄） -> 'quick'（轻量底部快捷栏，1键派工/换种/进室内） -> 'detail'（按需展开完整卡片）
+let panelMode = 'none';
+let cropPickerOpen = false;
 let guideCollapsed = isMobileViewport();
 let touchMode = 'pan'; // 'pan' | 'orbit'（手机单指模式切换）
 let world3d = null;
 let worldDirty = true;
 let lastHudKey = '';
+
+const hasSelection = () => panelMode !== 'none';
 
 function haptic(ms = 10) {
   try {
@@ -83,7 +88,8 @@ function handleInteriorAction(act) {
   haptic(12);
   if (act.kind === 'open_drawer') {
     openDrawer = act.drawer;
-    inspectorOpen = false;
+    panelMode = 'none';
+    cropPickerOpen = false;
   } else if (act.kind === 'upgrade_building') {
     upgradeBuilding(state, act.tileId);
     markDirty();
@@ -101,16 +107,26 @@ function initThreeWorld() {
     onSelectTile(tileId) {
       haptic(8);
       state.selectedTileId = tileId;
-      inspectorOpen = true;
+      panelMode = 'quick';
+      cropPickerOpen = false;
       openDrawer = null;
       markDirty();
       renderHud(true);
+    },
+    onClearSelect() {
+      if (panelMode !== 'none' || openDrawer) {
+        panelMode = 'none';
+        cropPickerOpen = false;
+        openDrawer = null;
+        markDirty();
+        renderHud(true);
+      }
     },
     onInteriorAction(act) {
       handleInteriorAction(act);
     }
   });
-  world3d.syncWorld(state, inspectorOpen);
+  world3d.syncWorld(state, hasSelection());
   worldDirty = false;
 
   let prevTs = performance.now();
@@ -118,7 +134,7 @@ function initThreeWorld() {
     const dt = Math.min(0.05, (ts - prevTs) * 0.001);
     prevTs = ts;
     if (worldDirty) {
-      world3d.syncWorld(state, inspectorOpen);
+      world3d.syncWorld(state, hasSelection());
       worldDirty = false;
     }
     world3d.renderFrame(ts * 0.001, dt);
@@ -201,7 +217,7 @@ function updateFloatingLabels() {
     el.style.left = `${scr.x.toFixed(1)}px`;
     el.style.top = `${scr.y.toFixed(1)}px`;
 
-    const sel = state.selectedTileId === tile.id && inspectorOpen;
+    const sel = state.selectedTileId === tile.id && hasSelection();
     const workers = getTileWorkers(state, tile.id).length;
     const stat = getShortStatus(tile);
     const warn = tile.fog === 'unlocked' && tile.kind === 'field' && (tile.moisture < 32 || tile.fertility < 45);
@@ -211,13 +227,126 @@ function updateFloatingLabels() {
     if (el.dataset.sig !== sig) {
       el.dataset.sig = sig;
       el.className = `world-tag fog-${tile.fog} ${sel ? 'selected' : ''}`;
-      el.innerHTML = `<span class="wt-code">${tile.id}</span><span class="wt-name">${shortName}</span><span class="wt-stat ${warn ? 'warn' : ''}">${stat}</span>${canEnter ? `<span class="wt-enter">${mobile ? '进' : '可进入'}</span>` : ''}${tile.maxWorkers > 0 && tile.fog !== 'shrouded' ? `<span class="wt-workers">${workers}/${tile.maxWorkers}</span>` : ''}`;
+      el.innerHTML = `<span class="wt-code">${tile.id}</span><span class="wt-name">${shortName}</span><span class="wt-stat ${warn ? 'warn' : ''}">${stat}</span>${canEnter ? `<span class="wt-enter" data-action="enter-interior" data-tile="${tile.id}" title="一键进入室内">${mobile ? '进' : '可进入'}</span>` : ''}${tile.maxWorkers > 0 && tile.fog !== 'shrouded' ? `<span class="wt-workers">${workers}/${tile.maxWorkers}</span>` : ''}`;
     }
   }
 }
 
+function renderQuickBar() {
+  if (panelMode !== 'quick' || (world3d && world3d.mode === 'interior')) return '';
+  const tile = state.tiles.find((t) => t.id === state.selectedTileId);
+  if (!tile) return '';
+
+  const pos = NODE_WORLD_POS[tile.id];
+  const workers = getTileWorkers(state, tile.id);
+  const idleCount = getIdleVillagers(state).length;
+  const shortName = tile.name.replace(/（.*）/, '');
+  const canEnter = pos && pos.enterable && tile.fog === 'unlocked';
+  const nextUp = tile.fog === 'unlocked' ? getNextBuildingUpgrade(state, tile.id) : null;
+  const curLv = (state.buildingLevels && state.buildingLevels[tile.id]) || 1;
+  const unlockedCrops = getUnlockedCrops(state.techs);
+
+  // 顶行紧凑状态胶囊（一眼看懂核心数值，不弹大卡）
+  let metaHtml = '';
+  if (tile.fog === 'shrouded') {
+    metaHtml = `<span class="qb-pill">未探索</span>`;
+  } else if (tile.fog === 'preview') {
+    const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
+    metaHtml = `<span class="qb-pill accent">${tile.projectName} ${pct}%</span><span class="qb-pill">耗粮${tile.projectGrainCost}</span>`;
+  } else if (tile.kind === 'field') {
+    const fertWarn = tile.fertility < 48 ? 'warn' : '';
+    const waterWarn = tile.moisture < 36 ? 'warn' : '';
+    metaHtml = `<span class="qb-pill ${fertWarn}">地力 ${Math.round(tile.fertility)}</span><span class="qb-pill ${waterWarn}">墒情 ${Math.round(tile.moisture)}${tile.irrigated ? '·渠' : ''}</span>`;
+  } else if (tile.kind === 'livestock') {
+    metaHtml = `<span class="qb-pill">Lv.${curLv}</span><span class="qb-pill">牛${tile.oxHealth}% · 肥${Math.round(tile.manureProgress)}%</span>`;
+  } else if (tile.kind === 'self_plot') {
+    metaHtml = `<span class="qb-pill">自留收成 ${Math.round(tile.harvestProgress)}%</span>`;
+  } else if (tile.kind === 'granary') {
+    metaHtml = `<span class="qb-pill">Lv.${curLv}</span><span class="qb-pill">存粮 ${Math.floor(state.grain)}斤</span>`;
+  } else if (tile.kind === 'research' || tile.kind === 'hq') {
+    metaHtml = `<span class="qb-pill">Lv.${curLv}</span>`;
+  }
+
+  // 主操作行：左「劳力 - / 人数 / + / 满」，右「该地块最高频 1-2 个直达按钮」
+  let laborCtrl = '';
+  if (tile.fog !== 'shrouded' && tile.maxWorkers > 0) {
+    const full = workers.length >= tile.maxWorkers;
+    const canFill = !full && idleCount > 0;
+    laborCtrl = `
+      <div class="qb-stepper" aria-label="快捷派工">
+        <button id="qb-minus" class="qb-step-btn" data-action="quick-unassign" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''} title="调回一人">－</button>
+        <span class="qb-step-val tabular">${workers.length}/${tile.maxWorkers}人</span>
+        <button id="qb-plus" class="qb-step-btn ${canFill ? 'primary' : ''}" data-action="quick-assign" data-tile="${tile.id}" ${full || idleCount === 0 ? 'disabled' : ''} title="派驻一人">＋</button>
+        ${canFill && tile.maxWorkers - workers.length > 1 ? `<button id="qb-fill" class="qb-chip-btn" data-action="fill-tile" data-tile="${tile.id}" title="一键派满">满员</button>` : ''}
+      </div>`;
+  }
+
+  let extraOps = '';
+  let cropPop = '';
+  if (tile.fog === 'shrouded') {
+    const cond = tile.requiresTile
+      ? `需先完成节点「${tile.requiresTile}」解锁`
+      : tile.requiresEvent
+      ? '开垦至 3 块熟田或 1966 年惊蛰后显露'
+      : `需累计拥有至少 ${tile.requiresUnlockedFields} 块熟田`;
+    extraOps = `<span class="qb-hint">${cond}</span>`;
+  } else if (tile.fog === 'unlocked' && tile.kind === 'field') {
+    const crop = tile.cropId ? CROPS[tile.cropId] : null;
+    const cropLabel = crop ? `${crop.shortName} ${Math.round(tile.cropProgress)}%` : '选种';
+    const fertHot = tile.fertility < 55 && state.manure > 0;
+    const waterHot = tile.moisture < 42 && workers.length > 0;
+    extraOps = `
+      <button id="qb-crop-toggle" class="qb-act-btn ${cropPickerOpen ? 'active' : ''}" data-action="toggle-crop-picker" title="快捷换种">${cropLabel} ▾</button>
+      <button id="qb-manure" class="qb-act-btn ${fertHot ? 'btn-green' : ''}" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''}>肥(${state.manure})</button>
+      <button id="qb-water" class="qb-act-btn ${waterHot ? 'btn-water' : ''}" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>浇水</button>`;
+
+    if (cropPickerOpen) {
+      cropPop = `
+        <div class="quick-crop-pop" aria-label="快捷换种">
+          ${unlockedCrops.map((c) => `
+            <button class="qcrop-btn ${tile.cropId === c.id ? 'active' : ''}" data-action="plant" data-tile="${tile.id}" data-crop="${c.id}">
+              <span>${c.shortName}</span>
+              <small>产${c.baseYield} · 力${c.fertilityDelta > 0 ? '+' + c.fertilityDelta : c.fertilityDelta}</small>
+            </button>`).join('')}
+        </div>`;
+    }
+  } else {
+    const ops = [];
+    if (canEnter) {
+      ops.push(`<button id="btn-enter-interior" class="qb-act-btn btn-water" data-action="enter-interior" data-tile="${tile.id}">进室内</button>`);
+    }
+    if (nextUp) {
+      const canAfford = state.grain >= nextUp.costGrain && state.workpoints >= nextUp.costWorkpoints;
+      ops.push(`<button id="btn-upgrade-building" class="qb-act-btn btn-primary" data-action="upgrade-building" data-tile="${tile.id}" ${canAfford ? '' : 'disabled'} title="需粮${nextUp.costGrain}·分${nextUp.costWorkpoints}">升Lv.${nextUp.nextLevel}</button>`);
+    }
+    if (tile.kind === 'hq' && idleCount > 0) {
+      ops.push(`<button class="qb-act-btn btn-primary" data-action="auto-assign">全队派工(${idleCount})</button>`);
+    }
+    extraOps = ops.join('');
+  }
+
+  return `
+    <div id="quick-bar" class="quick-bar" aria-label="地块快捷操控">
+      ${cropPop}
+      <div class="qb-head">
+        <div class="qb-title-group">
+          <span class="qb-name">${shortName}</span>
+          ${metaHtml}
+        </div>
+        <div class="qb-head-btns">
+          <button id="qb-detail-btn" class="qb-link-btn" data-action="open-detail">详情</button>
+          <button class="qb-close-btn" data-action="close-panel" title="关闭">×</button>
+        </div>
+      </div>
+      <div class="qb-actions">
+        ${laborCtrl}
+        <div class="qb-extra">${extraOps}</div>
+      </div>
+    </div>`;
+}
+
 function renderInspector() {
-  if (!inspectorOpen || (world3d && world3d.mode === 'interior')) return '';
+  if (panelMode !== 'detail' || (world3d && world3d.mode === 'interior')) return '';
   const tile = state.tiles.find((t) => t.id === state.selectedTileId) || state.tiles[0];
   const pos = NODE_WORLD_POS[tile.id];
   const workers = getTileWorkers(state, tile.id);
@@ -325,7 +454,10 @@ function renderInspector() {
           <div class="insp-kicker">${kicker} · ${term.name}</div>
           <h2 class="insp-title">${tile.id} · ${tile.name}</h2>
         </div>
-        <button class="insp-close" data-action="close-inspector" title="收起面板">×</button>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button class="qb-link-btn" data-action="back-quick" title="切回快捷条">精简</button>
+          <button class="insp-close" data-action="close-panel" title="收起面板">×</button>
+        </div>
       </div>
       <div class="diary-note">“${tile.diaryNote}”</div>
       ${buildingOps}
@@ -445,14 +577,16 @@ function renderHud(force = false) {
   const inMode = world3d ? world3d.mode : 'outdoor';
   const inTileId = world3d ? world3d.interiorTileId : '';
   const mobile = isMobileViewport();
-  const key = `${mobile}|${touchMode}|${guideCollapsed}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.speed}|${Math.floor(state.grain)}|${Math.floor(state.workpoints)}|${state.manure}|${state.selectedTileId}|${inspectorOpen}|${openDrawer}|${Boolean(state.activeModal)}|${state.lastToast}|${JSON.stringify(state.buildingLevels)}`;
+  const idleCount = getIdleVillagers(state).length;
+  const selTile = state.tiles.find((t) => t.id === state.selectedTileId);
+  const selSig = selTile ? `${selTile.fog}|${selTile.cropId}|${Math.round(selTile.cropProgress || 0)}|${Math.round(selTile.fertility || 0)}|${Math.round(selTile.moisture || 0)}|${getTileWorkers(state, selTile.id).length}` : '';
+  const key = `${mobile}|${touchMode}|${guideCollapsed}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.speed}|${Math.floor(state.grain)}|${Math.floor(state.workpoints)}|${state.manure}|${idleCount}|${state.selectedTileId}|${panelMode}|${cropPickerOpen}|${selSig}|${openDrawer}|${Boolean(state.activeModal)}|${state.lastToast}|${JSON.stringify(state.buildingLevels)}`;
   if (!force && key === lastHudKey) return;
   lastHudKey = key;
 
   const tp = Math.round(((state.dayInTerm - 1) / DAYS_PER_TERM) * 100);
   const gd = state.grain < state.grainWarningLine;
   const msDone = getMilestones(state).filter((m) => m.done).length;
-  const idleCount = getIdleVillagers(state).length;
   const wc = state.droughtActive ? 'drought' : state.weather === '喜雨' ? 'rain' : '';
   const guide = getGuideStep(state);
   const inTile = inTileId ? state.tiles.find((t) => t.id === inTileId) : null;
@@ -482,8 +616,8 @@ function renderHud(force = false) {
             <span class="res-k">${mobile ? '口粮' : `集体口粮 (底线${state.grainWarningLine})`}</span>
             <span class="res-val tabular">${Math.floor(state.grain)}斤</span>
           </div>
-          <div class="res-item">
-            <span class="res-k">${mobile ? `工分·闲${idleCount}` : `工分 (闲置${idleCount}人)`}</span>
+          <div class="res-item ${idleCount > 0 ? 'clickable' : ''}" ${idleCount > 0 ? 'id="btn-auto-assign" data-action="auto-assign" title="点击一键智能派工"' : ''}>
+            <span class="res-k">${mobile ? `工分·闲${idleCount}` : `工分 (闲置${idleCount}人)`}${idleCount > 0 ? '<em class="idle-cta">派</em>' : ''}</span>
             <span class="res-val tabular">${Math.floor(state.workpoints)}分</span>
           </div>
           <div class="res-item">
@@ -520,12 +654,12 @@ function renderHud(force = false) {
           <button class="btn-sm" data-action="cam-reset" title="重置视角">全景</button>
           <span>${inMode === 'interior' ? '拖拽旋转室内 · 滚轮缩放' : '左键拖动地图 · 右键绕屏幕中心旋转 · WASD'}</span>
         </div>
-        ${state.lastToast && (!mobile || (!inspectorOpen && !openDrawer)) ? `<div class="toast-float">${state.lastToast}</div>` : ''}
+        ${state.lastToast && (!mobile || (panelMode !== 'detail' && !openDrawer)) ? `<div class="toast-float">${state.lastToast}</div>` : ''}
       </div>
     </div>
 
-    ${!inspectorOpen && !openDrawer ? `
-      <div class="mobile-thumb-pad" aria-label="手机单手镜头操控">
+    ${panelMode !== 'detail' && !openDrawer ? `
+      <div class="mobile-thumb-pad ${panelMode === 'quick' ? 'with-quick-bar' : ''}" aria-label="手机单手镜头操控">
         ${inMode === 'outdoor' ? `
           <button id="btn-touch-mode" class="thumb-btn ${touchMode === 'orbit' ? 'mode-orbit' : ''}" data-action="toggle-touch-mode" title="切换单指平移或绕屏心旋转">
             <span class="thumb-btn-icon">${touchMode === 'orbit' ? '⟳' : '✥'}</span>
@@ -543,6 +677,7 @@ function renderHud(force = false) {
       </div>
     ` : ''}
 
+    ${renderQuickBar()}
     ${renderInspector()}
     ${renderDrawer()}
 
@@ -581,23 +716,47 @@ document.addEventListener('click', (e) => {
     case 'select-tile':
       haptic(8);
       state.selectedTileId = el.dataset.tile;
-      inspectorOpen = true;
+      panelMode = 'quick';
+      cropPickerOpen = false;
       openDrawer = null;
       markDirty();
       break;
     case 'focus-tile':
       haptic(8);
       state.selectedTileId = el.dataset.tile;
-      inspectorOpen = !isMobileViewport();
+      panelMode = 'quick';
+      cropPickerOpen = false;
       openDrawer = null;
       if (world3d) world3d.focusTile(el.dataset.tile);
       markDirty();
       break;
+    case 'open-detail':
+      haptic(8);
+      panelMode = 'detail';
+      cropPickerOpen = false;
+      openDrawer = null;
+      break;
+    case 'back-quick':
+      haptic(6);
+      panelMode = 'quick';
+      cropPickerOpen = false;
+      break;
+    case 'close-panel':
+      panelMode = 'none';
+      cropPickerOpen = false;
+      markDirty();
+      break;
+    case 'toggle-crop-picker':
+      haptic(6);
+      cropPickerOpen = !cropPickerOpen;
+      renderHud(true);
+      return;
     case 'enter-interior':
       haptic(14);
       if (world3d) {
         openDrawer = null;
-        inspectorOpen = false;
+        panelMode = 'none';
+        cropPickerOpen = false;
         world3d.enterInterior(el.dataset.tile, state);
       }
       break;
@@ -607,7 +766,8 @@ document.addEventListener('click', (e) => {
         const prevTile = world3d.interiorTileId;
         world3d.exitInterior();
         if (prevTile) state.selectedTileId = prevTile;
-        inspectorOpen = !isMobileViewport();
+        panelMode = 'quick';
+        cropPickerOpen = false;
         openDrawer = null;
         markDirty();
       }
@@ -623,15 +783,12 @@ document.addEventListener('click', (e) => {
       upgradeBuilding(state, el.dataset.tile);
       markDirty();
       break;
-    case 'close-inspector':
-      inspectorOpen = false;
-      markDirty();
-      break;
     case 'drawer':
       haptic(8);
       openDrawer = openDrawer === el.dataset.drawer ? null : el.dataset.drawer;
       if (openDrawer) {
-        inspectorOpen = false;
+        panelMode = 'none';
+        cropPickerOpen = false;
         markDirty();
       }
       break;
@@ -659,7 +816,18 @@ document.addEventListener('click', (e) => {
       markDirty();
       break;
     case 'quick-unassign':
+      haptic(8);
       quickUnassignFromTile(state, el.dataset.tile);
+      markDirty();
+      break;
+    case 'fill-tile':
+      haptic(14);
+      fillTileWorkers(state, el.dataset.tile);
+      markDirty();
+      break;
+    case 'auto-assign':
+      haptic(14);
+      autoAssignIdleVillagers(state);
       markDirty();
       break;
     case 'assign':
@@ -674,6 +842,7 @@ document.addEventListener('click', (e) => {
     case 'plant':
       haptic(10);
       plantCrop(state, el.dataset.tile, el.dataset.crop);
+      cropPickerOpen = false;
       markDirty();
       break;
     case 'manure':
@@ -707,7 +876,8 @@ document.addEventListener('click', (e) => {
     case 'reset':
       state = createInitialState();
       openDrawer = null;
-      inspectorOpen = !isMobileViewport();
+      panelMode = 'none';
+      cropPickerOpen = false;
       if (world3d) {
         world3d.exitInterior();
         world3d.resetCamera();
@@ -736,11 +906,19 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === '2') {
     state.speed = 2;
     renderHud(true);
-  } else if (e.code === 'Escape' && world3d && world3d.mode === 'interior') {
-    world3d.exitInterior();
-    inspectorOpen = !isMobileViewport();
-    markDirty();
-    renderHud(true);
+  } else if (e.code === 'Escape') {
+    if (world3d && world3d.mode === 'interior') {
+      world3d.exitInterior();
+      panelMode = 'quick';
+      markDirty();
+      renderHud(true);
+    } else if (panelMode !== 'none' || openDrawer) {
+      panelMode = 'none';
+      cropPickerOpen = false;
+      openDrawer = null;
+      markDirty();
+      renderHud(true);
+    }
   }
 });
 

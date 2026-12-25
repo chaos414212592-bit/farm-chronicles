@@ -249,6 +249,27 @@ button:disabled { opacity: 0.44; cursor: not-allowed; }
 
 .res-group { display: flex; align-items: center; gap: 14px; }
 .res-item { display: flex; flex-direction: column; line-height: 1.15; }
+.res-item.clickable {
+  cursor: pointer;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border-radius: 8px;
+  transition: background 0.14s ease;
+}
+.res-item.clickable:hover { background: rgba(182, 53, 42, 0.08); }
+.res-item.clickable:active { transform: scale(0.97); }
+.idle-cta {
+  display: inline-block;
+  font-style: normal;
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fffaf3;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
 .res-item.danger .res-val { color: var(--red); }
 .res-k { font-size: 10.5px; color: var(--ink-muted); white-space: nowrap; }
 .res-val { font-size: 14px; font-weight: 800; white-space: nowrap; }
@@ -329,6 +350,11 @@ button:disabled { opacity: 0.44; cursor: not-allowed; }
   flex-direction: column;
   gap: 6px;
   z-index: 24;
+  transition: bottom 0.16s ease;
+}
+
+.mobile-thumb-pad.with-quick-bar {
+  bottom: calc(174px + var(--safe-bottom));
 }
 
 .thumb-btn {
@@ -351,6 +377,198 @@ button:disabled { opacity: 0.44; cursor: not-allowed; }
 
 .thumb-btn-icon { font-size: 16px; line-height: 1; }
 .thumb-btn.mode-orbit { background: var(--red); border-color: #8f2219; color: #fffaf3; }
+
+/* ===== 轻量级「底部快捷操控条」（替代繁琐大卡片弹窗，1 键派工/换种/进室内）===== */
+.quick-bar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(72px + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 24px));
+  background: var(--glass-strong);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  padding: 8px 11px 9px;
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  z-index: 27;
+}
+
+.qb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qb-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.qb-name {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.qb-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(36, 28, 20, 0.07);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.qb-pill.accent { background: rgba(189, 131, 34, 0.16); color: #82530d; }
+.qb-pill.warn { background: #fbe5d8; color: var(--red); font-weight: 700; }
+
+.qb-head-btns { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+
+.qb-link-btn {
+  padding: 3px 8px;
+  font-size: 11.5px;
+  border-radius: 7px;
+  background: rgba(36, 28, 20, 0.06);
+  border: 1px solid rgba(154, 134, 102, 0.35);
+  color: var(--ink-2);
+}
+
+.qb-close-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: rgba(36, 28, 20, 0.08);
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+}
+
+.qb-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qb-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(244, 236, 219, 0.85);
+  border: 1px solid rgba(154, 134, 102, 0.35);
+  border-radius: 10px;
+  padding: 3px;
+}
+
+.qb-step-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.qb-step-btn.primary {
+  background: var(--red);
+  border-color: #93251c;
+  color: #fffaf3;
+}
+
+.qb-step-val {
+  min-width: 44px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.qb-chip-btn {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(182, 53, 42, 0.12);
+  border-color: rgba(182, 53, 42, 0.38);
+  color: var(--red);
+}
+
+.qb-extra {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.qb-act-btn {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.qb-act-btn.active {
+  background: var(--ink);
+  color: #faf4e6;
+  border-color: var(--ink);
+}
+
+.qb-hint {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.quick-crop-pop {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--glass-border);
+}
+
+.qcrop-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.qcrop-btn small {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.qcrop-btn.active {
+  background: rgba(63, 114, 57, 0.14);
+  border-color: var(--green);
+  color: var(--green);
+}
 
 /* ===== 右侧悬浮详情卡（桌面） / 底部弹出卡片（手机）===== */
 .inspector-card {
@@ -621,6 +839,26 @@ button:disabled { opacity: 0.44; cursor: not-allowed; }
     font-size: 12.5px;
     text-align: center;
   }
+
+  /* 轻量底部快捷操控条（紧贴底栏上方，80%+ 屏幕仍露出完整 3D 村庄） */
+  .quick-bar {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(66px + var(--safe-bottom));
+    transform: none;
+    width: auto;
+    padding: 8px 10px;
+    gap: 6px;
+    border-radius: 14px;
+  }
+
+  .qb-actions { gap: 6px; }
+  .qb-step-btn { width: 34px; height: 34px; }
+  .qb-step-val { min-width: 38px; font-size: 12px; }
+  .qb-chip-btn { height: 34px; padding: 0 7px; }
+  .qb-act-btn { height: 36px; padding: 0 8px; font-size: 12px; }
+  .qb-extra { justify-content: flex-start; }
 
   /* 详情卡片 & 抽屉改为原生手游「底部抽屉 Bottom Sheet」 */
   .inspector-card,

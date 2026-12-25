@@ -291,6 +291,8 @@ export class FarmWorld3D {
     const hit = hits.find((h) => h.object.userData.tileId);
     if (hit && this.callbacks.onSelectTile) {
       this.callbacks.onSelectTile(hit.object.userData.tileId);
+    } else if (!hit && this.callbacks.onClearSelect) {
+      this.callbacks.onClearSelect();
     }
   }
 

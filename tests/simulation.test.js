@@ -5,6 +5,10 @@ import { createInitialState } from '../src/data/initialState.js';
 import {
   tickDay,
   quickAssignToTile,
+  fillTileWorkers,
+  autoAssignIdleVillagers,
+  getTileWorkers,
+  getIdleVillagers,
   plantCrop,
   applyManure,
   startLaborContest,
@@ -161,4 +165,18 @@ test('indoor scene interactive actions award bonuses and enforce per-term cooldo
   assert.equal(performIndoorAction(s, 'indoor_manure', 'A3').ok, true);
   assert.equal(s.manure, prevManure + 1);
   assert.equal(performIndoorAction(s, 'indoor_manure', 'A3').ok, false);
+});
+
+test('fillTileWorkers and autoAssignIdleVillagers dispatch idle labor in 1 tap', () => {
+  const s = createInitialState();
+  const resFill = fillTileWorkers(s, 'B1');
+  assert.equal(resFill.ok, true);
+  assert.equal(getTileWorkers(s, 'B1').length, 3);
+
+  const idleBefore = getIdleVillagers(s).length;
+  assert.ok(idleBefore > 0);
+  const resAuto = autoAssignIdleVillagers(s);
+  assert.equal(resAuto.ok, true);
+  assert.equal(resAuto.assigned, idleBefore);
+  assert.equal(getIdleVillagers(s).length, 0);
 });

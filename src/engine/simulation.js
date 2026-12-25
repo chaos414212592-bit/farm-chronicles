@@ -190,6 +190,70 @@ export function quickUnassignFromTile(state, tileId) {
   return unassignVillager(state, workers[0].id);
 }
 
+export function fillTileWorkers(state, tileId) {
+  const tile = state.tiles.find((t) => t.id === tileId);
+  if (!tile || tile.fog === 'shrouded' || tile.maxWorkers <= 0) {
+    return { ok: false, assigned: 0, msg: '当前地块无法派工' };
+  }
+  let assigned = 0;
+  while (getTileWorkers(state, tileId).length < tile.maxWorkers && getIdleVillagers(state).length > 0) {
+    const res = quickAssignToTile(state, tileId);
+    if (!res.ok) break;
+    assigned += 1;
+  }
+  if (assigned === 0) {
+    const cur = getTileWorkers(state, tileId).length;
+    state.lastToast = cur >= tile.maxWorkers ? '该地块劳力已满员' : '暂无闲置社员可增派';
+    return { ok: false, assigned: 0, msg: state.lastToast };
+  }
+  state.lastToast = `已为「${tile.name.replace(/（.*）/, '')}」一键增派 ${assigned} 名社员！`;
+  return { ok: true, assigned, msg: state.lastToast };
+}
+
+export function autoAssignIdleVillagers(state) {
+  const idleStart = getIdleVillagers(state).length;
+  if (idleStart === 0) {
+    state.lastToast = '当前全员均已上岗或休整，无闲置社员';
+    return { ok: false, assigned: 0, msg: state.lastToast };
+  }
+
+  const eligible = state.tiles.filter((t) => t.fog !== 'shrouded' && t.maxWorkers > 0);
+  const priorityOrder = [
+    // 第一轮：优先给空岗熟田、在建工程、畜圈各派 1 人保证不停工
+    ...eligible.filter((t) => t.fog === 'unlocked' && t.kind === 'field'),
+    ...eligible.filter((t) => t.fog === 'preview'),
+    ...eligible.filter((t) => t.fog === 'unlocked' && (t.kind === 'livestock' || t.kind === 'research' || t.kind === 'self_plot'))
+  ];
+
+  let assigned = 0;
+  for (const tile of priorityOrder) {
+    if (getIdleVillagers(state).length === 0) break;
+    if (getTileWorkers(state, tile.id).length === 0) {
+      if (quickAssignToTile(state, tile.id).ok) assigned += 1;
+    }
+  }
+
+  // 第二轮：将剩余闲置劳力依次补满在建工程与熟田
+  const fillOrder = [
+    ...eligible.filter((t) => t.fog === 'preview'),
+    ...eligible.filter((t) => t.fog === 'unlocked' && t.kind === 'field'),
+    ...eligible.filter((t) => t.fog === 'unlocked' && t.kind !== 'field')
+  ];
+  for (const tile of fillOrder) {
+    while (getTileWorkers(state, tile.id).length < tile.maxWorkers && getIdleVillagers(state).length > 0) {
+      if (quickAssignToTile(state, tile.id).ok) assigned += 1;
+      else break;
+    }
+  }
+
+  if (assigned === 0) {
+    state.lastToast = '所有可派工地块均已满员';
+    return { ok: false, assigned: 0, msg: state.lastToast };
+  }
+  state.lastToast = `智能派工完成：已将 ${assigned} 名闲置社员分配至农田与在建工程！`;
+  return { ok: true, assigned, msg: state.lastToast };
+}
+
 export function plantCrop(state, tileId, cropId) {
   const tile = state.tiles.find((t) => t.id === tileId);
   const crop = CROPS[cropId];
