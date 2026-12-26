@@ -46,25 +46,25 @@ const BURST_PALETTES = {
 
 const SEASON_THEMES = {
   '春': {
-    bg: 0xe2eef2, fogDens: 0.0080,
+    bg: 0xe2eef2, fogDens: 0.0022,
     hemiSky: 0xf4f9ff, hemiGround: 0x837252, hemiInt: 0.96,
     sunCol: 0xfff3dc, sunInt: 2.02,
     grass: 0xdff5be, foliageDeep: 0x457539, foliageMid: 0x629648, foliageWillow: 0x8cc25a
   },
   '夏': {
-    bg: 0xcce4f5, fogDens: 0.0074,
+    bg: 0xcce4f5, fogDens: 0.0021,
     hemiSky: 0xe6f4ff, hemiGround: 0x726845, hemiInt: 0.95,
     sunCol: 0xfff6e0, sunInt: 2.15,
     grass: 0xf4fce8, foliageDeep: 0x3b6633, foliageMid: 0x527f3f, foliageWillow: 0x6f994d
   },
   '秋': {
-    bg: 0xecdcc4, fogDens: 0.0086,
+    bg: 0xecdcc4, fogDens: 0.0024,
     hemiSky: 0xfff1dc, hemiGround: 0x8c6e46, hemiInt: 0.92,
     sunCol: 0xffe0a8, sunInt: 1.98,
     grass: 0xead096, foliageDeep: 0x9c6a2b, foliageMid: 0xd28b2c, foliageWillow: 0xd9a83c
   },
   '冬': {
-    bg: 0xd8e3ec, fogDens: 0.0098,
+    bg: 0xd8e3ec, fogDens: 0.0027,
     hemiSky: 0xe6eff8, hemiGround: 0x82898f, hemiInt: 0.88,
     sunCol: 0xf0f5ff, sunInt: 1.65,
     grass: 0xdce6ee, foliageDeep: 0x556b58, foliageMid: 0x758578, foliageWillow: 0x9aa49c
@@ -157,24 +157,26 @@ export class FarmWorld3D {
     // ===== 室外大世界场景 =====
     this.outdoorScene = new THREE.Scene();
     this.outdoorScene.background = new THREE.Color(0xdbe8ef);
-    this.outdoorScene.fog = new THREE.FogExp2(0xdbe8ef, 0.0085);
+    this.outdoorScene.fog = new THREE.FogExp2(0xdbe8ef, 0.0022);
 
     this.hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x7c6a4d, 0.92);
     this.outdoorScene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(0xfff1d6, 2.0);
-    this.sunLight.position.set(32, 46, 26);
+    this.sunLight.position.set(56, 78, 42);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1024, 1024);
-    this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 140;
-    const sd = 40;
+    this.sunLight.shadow.camera.near = 10;
+    this.sunLight.shadow.camera.far = 260;
+    const sd = 62;
     this.sunLight.shadow.camera.left = -sd;
     this.sunLight.shadow.camera.right = sd;
     this.sunLight.shadow.camera.top = sd;
     this.sunLight.shadow.camera.bottom = -sd;
-    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.bias = -0.0005;
     this.outdoorScene.add(this.sunLight);
+    this.outdoorScene.add(this.sunLight.target);
+    this._lastShadowCenter = { x: 0, z: 0 };
 
     this.worldRoot = new THREE.Group();
     this.outdoorScene.add(this.worldRoot);
@@ -218,7 +220,7 @@ export class FarmWorld3D {
     this._initChimneySmoke();
     this._initBuildOverlay();
 
-    this.camera = new THREE.PerspectiveCamera(40, 1.6, 0.4, 240);
+    this.camera = new THREE.PerspectiveCamera(40, 1.6, 0.4, 650);
 
     // 手机单指操作模式：'pan'（单指拖动大地图）| 'orbit'（单指绕屏幕中心旋转）
     this.touchOneFingerMode = 'pan';
@@ -227,9 +229,9 @@ export class FarmWorld3D {
     this.outdoorCam = {
       yaw: 0.42, targetYaw: 0.42,
       pitch: 0.62, targetPitch: 0.62,
-      dist: isPortrait ? 40 : 34, targetDist: isPortrait ? 40 : 34,
-      tx: -6, ty: 0.2, tz: 4,
-      targetTx: -6, targetTy: 0.2, targetTz: 4
+      dist: isPortrait ? 44 : 36, targetDist: isPortrait ? 44 : 36,
+      tx: -6, ty: 0.2, tz: 2,
+      targetTx: -6, targetTy: 0.2, targetTz: 2
     };
 
     // 惯性滑行速度与指针状态
@@ -429,9 +431,9 @@ export class FarmWorld3D {
     const positions = new Float32Array(WEATHER_COUNT * 3);
     this.weatherMeta = [];
     for (let i = 0; i < WEATHER_COUNT; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 76;
+      positions[i * 3] = (Math.random() - 0.5) * 110;
       positions[i * 3 + 1] = 0.8 + Math.random() * 25;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 58;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 110;
       this.weatherMeta.push({
         phase: Math.random() * Math.PI * 2,
         speed: 0.8 + Math.random() * 0.45,
@@ -489,6 +491,32 @@ export class FarmWorld3D {
     return this.mode === 'build' || this.mode === 'move' || this.mode === 'road_erase';
   }
 
+  _recenterBuildGrid(worldX, worldZ, force = false) {
+    if (!this.gridPlane || !this.gridPlane.geometry) return;
+    if (
+      !force &&
+      this._gridInitialized &&
+      Math.hypot(worldX - this._gridCenter.x, worldZ - this._gridCenter.z) <= 12
+    ) {
+      return;
+    }
+    const snapX = Math.round(worldX / GRID_CELL) * GRID_CELL;
+    const snapZ = Math.round(worldZ / GRID_CELL) * GRID_CELL;
+    this._gridCenter.x = snapX;
+    this._gridCenter.z = snapZ;
+    this._gridInitialized = true;
+
+    this.gridPlane.position.set(snapX, 0, snapZ);
+    const posAttr = this.gridPlane.geometry.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+      const lx = posAttr.getX(i);
+      const lz = posAttr.getZ(i);
+      posAttr.setY(i, getTerrainHeight(snapX + lx, snapZ + lz) + 0.10);
+    }
+    posAttr.needsUpdate = true;
+    this.gridPlane.geometry.computeBoundingSphere();
+  }
+
   _initBuildOverlay() {
     // 虚影共享材质（优先采用 TextureFactory 提供的标准材质）
     this._ghostValidMat = this.mats.ghostValid || new THREE.MeshStandardMaterial({
@@ -506,14 +534,14 @@ export class FarmWorld3D {
     this.sharedMaterials.add(this._ghostValidMat);
     this.sharedMaterials.add(this._ghostInvalidMat);
 
-    // 1. 贴合 72m×52m 可建盆地的 2m 微网格底图（36×26 格，轻微贴合北岭山坡与盆地）
+    // 1. 局部跟随式 64m×64m（32×32 格）2m 微网格光环，自动吸附 2m 格线并贴合全图任意地形起伏
     let gridMat;
     if (this.mats.gridOverlay && this.mats.gridOverlay.isMaterial) {
       gridMat = this.mats.gridOverlay;
       if (gridMat.map) {
         gridMat.map.wrapS = THREE.RepeatWrapping;
         gridMat.map.wrapT = THREE.RepeatWrapping;
-        gridMat.map.repeat.set(36, 26);
+        gridMat.map.repeat.set(32, 32);
         gridMat.map.needsUpdate = true;
       }
       gridMat.transparent = true;
@@ -529,7 +557,7 @@ export class FarmWorld3D {
         : (this.mats.textures && this.mats.textures.gridOverlay) || createFallbackGridTexture();
       gridTex.wrapS = THREE.RepeatWrapping;
       gridTex.wrapT = THREE.RepeatWrapping;
-      gridTex.repeat.set(36, 26);
+      gridTex.repeat.set(32, 32);
       gridTex.needsUpdate = true;
       gridMat = new THREE.MeshBasicMaterial({
         map: gridTex,
@@ -544,21 +572,18 @@ export class FarmWorld3D {
     }
     this.sharedMaterials.add(gridMat);
 
-    const gridGeo = new THREE.PlaneGeometry(72, 52, 36, 26);
+    const gridGeo = new THREE.PlaneGeometry(64, 64, 32, 32);
     gridGeo.rotateX(-Math.PI / 2);
-    const posAttr = gridGeo.attributes.position;
-    for (let i = 0; i < posAttr.count; i++) {
-      const vx = posAttr.getX(i);
-      const vz = posAttr.getZ(i);
-      posAttr.setY(i, getTerrainHeight(vx, vz) + 0.08);
-    }
-    posAttr.needsUpdate = true;
 
     this.gridPlane = new THREE.Mesh(gridGeo, gridMat);
     this.gridPlane.renderOrder = 2;
     this.gridPlane.castShadow = false;
     this.gridPlane.receiveShadow = false;
     this.buildOverlayRoot.add(this.gridPlane);
+
+    this._gridCenter = { x: 0, z: 0 };
+    this._gridInitialized = false;
+    this._recenterBuildGrid(0, 0, true);
 
     // 2. 3D 建造虚影容器（外层定世界坐标与朝向，内层轻柔悬浮动画）
     this.ghostGroup = new THREE.Group();
@@ -764,6 +789,7 @@ export class FarmWorld3D {
       p.terrainTags = [];
       p.auraLabel = '';
 
+      this._recenterBuildGrid(world.x, world.z, false);
       this.ghostGroup.position.set(world.x, baseY, world.z);
       this.ghostGroup.rotation.y = 0;
       this._applyGhostTint(false, true);
@@ -783,6 +809,7 @@ export class FarmWorld3D {
       const aura = (res && res.auraPreview) || catalogItem.aura || null;
       p.auraLabel = aura && aura.label ? aura.label : '';
 
+      this._recenterBuildGrid(world.x, world.z, false);
       this.ghostGroup.position.set(world.x, baseY, world.z);
       this.ghostGroup.rotation.y = world.rotY || 0;
       this._applyGhostTint(p.valid, false);
@@ -888,6 +915,7 @@ export class FarmWorld3D {
     };
 
     this._buildPreviewMesh(catalogItem, false);
+    this._gridInitialized = false;
     this.buildOverlayRoot.visible = true;
     this.canvas.style.cursor = 'crosshair';
     const info = this._refreshPlacementPreview({ notify: true });
@@ -959,6 +987,7 @@ export class FarmWorld3D {
     };
 
     this._buildPreviewMesh(catalogItem, false);
+    this._gridInitialized = false;
     this.buildOverlayRoot.visible = true;
     this.canvas.style.cursor = 'crosshair';
     const info = this._refreshPlacementPreview({ notify: true });
@@ -1008,6 +1037,7 @@ export class FarmWorld3D {
     };
 
     this._buildPreviewMesh(null, true);
+    this._gridInitialized = false;
     this.buildOverlayRoot.visible = true;
     this.canvas.style.cursor = 'crosshair';
     return this._refreshPlacementPreview({ notify: true });
@@ -1197,8 +1227,9 @@ export class FarmWorld3D {
     cam.targetTy = Math.max(0, getTerrainHeight(clampedX, clampedZ));
 
     if (instDt > 0) {
-      const vx = clamp(moveX / instDt, -85, 85);
-      const vz = clamp(moveZ / instDt, -85, 85);
+      const maxVel = Math.max(85, cam.dist * 2.4);
+      const vx = clamp(moveX / instDt, -maxVel, maxVel);
+      const vz = clamp(moveZ / instDt, -maxVel, maxVel);
       this.vel.tx = this.vel.tx * 0.45 + vx * 0.55;
       this.vel.tz = this.vel.tz * 0.45 + vz * 0.55;
     }
@@ -1356,7 +1387,7 @@ export class FarmWorld3D {
         const isInterior = this.mode === 'interior';
         const cam = isInterior ? this.interiorCam : this.outdoorCam;
         const minD = isInterior ? 8.5 : 11;
-        const maxD = isInterior ? 26 : 62;
+        const maxD = isInterior ? 26 : 155;
 
         // 等比双指捏合缩放
         if (prevPinchDist > 12 && dist > 12) {
@@ -1531,7 +1562,7 @@ export class FarmWorld3D {
       const isInterior = this.mode === 'interior';
       const cam = isInterior ? this.interiorCam : this.outdoorCam;
       const minD = isInterior ? 8.5 : 11;
-      const maxD = isInterior ? 26 : 62;
+      const maxD = isInterior ? 26 : 155;
       const raw = e.deltaMode === 1 ? e.deltaY * 28 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
       const norm = clamp(raw, -140, 140);
       cam.targetDist = clamp(cam.targetDist * Math.exp(norm * 0.0014), minD, maxD);
@@ -1581,7 +1612,7 @@ export class FarmWorld3D {
         const h = getTerrainHeight(outVec.x, outVec.z);
         if (Math.abs(h - outVec.y) < 0.04) break;
         const t = (h - ray.origin.y) / ray.direction.y;
-        if (t > 0 && t < 260) {
+        if (t > 0 && t < 650) {
           outVec.copy(ray.origin).addScaledVector(ray.direction, t);
         }
       }
@@ -1819,6 +1850,21 @@ export class FarmWorld3D {
     }
 
     this._applyWeatherLighting(state);
+    this._updateShadowCenter(this.outdoorCam.tx, this.outdoorCam.tz, true);
+  }
+
+  _updateShadowCenter(cx, cz, force = false) {
+    if (!this.sunLight) return;
+    const dx = cx - this._lastShadowCenter.x;
+    const dz = cz - this._lastShadowCenter.z;
+    if (!force && Math.hypot(dx, dz) <= 26) return;
+    const sx = Math.round(cx / 8) * 8;
+    const sz = Math.round(cz / 8) * 8;
+    this._lastShadowCenter.x = sx;
+    this._lastShadowCenter.z = sz;
+    this.sunLight.position.set(sx + 56, 78, sz + 42);
+    this.sunLight.target.position.set(sx, 0, sz);
+    this.sunLight.target.updateMatrixWorld();
     this.renderer.shadowMap.needsUpdate = true;
   }
 
@@ -1839,7 +1885,7 @@ export class FarmWorld3D {
 
     if (state.droughtActive) {
       bg = 0xebd8b8;
-      fogDens = 0.0095;
+      fogDens = 0.0028;
       hemiSky = 0xfff0d4;
       hemiGround = 0x99794c;
       hemiInt = 0.92;
@@ -1848,7 +1894,7 @@ export class FarmWorld3D {
       grassCol = 0xdcc088;
     } else if (state.weather === '喜雨') {
       bg = 0xc0d2dc;
-      fogDens = 0.0112;
+      fogDens = 0.0033;
       hemiSky = 0xd6e4ec;
       hemiGround = 0x626b64;
       hemiInt = 0.86;
@@ -2075,8 +2121,9 @@ export class FarmWorld3D {
     const isInterior = this.mode === 'interior';
     const cam = isInterior ? this.interiorCam : this.outdoorCam;
     const minD = isInterior ? 8.5 : 11;
-    const maxD = isInterior ? 26 : 62;
-    cam.targetDist = clamp(cam.targetDist + deltaDist, minD, maxD);
+    const maxD = isInterior ? 26 : 155;
+    const scale = isInterior ? 1 : Math.max(0.65, cam.targetDist / 34);
+    cam.targetDist = clamp(cam.targetDist + deltaDist * scale, minD, maxD);
   }
 
   resetCamera() {
@@ -2088,8 +2135,8 @@ export class FarmWorld3D {
       this.interiorCam.targetDist = isPortrait ? 19.5 : 15.5;
     } else {
       Object.assign(this.outdoorCam, {
-        targetYaw: 0.42, targetPitch: 0.62, targetDist: isPortrait ? 40 : 34,
-        targetTx: -6, targetTy: 0.2, targetTz: 4
+        targetYaw: 0.42, targetPitch: 0.62, targetDist: isPortrait ? 44 : 36,
+        targetTx: -6, targetTy: 0.2, targetTz: 2
       });
     }
   }
@@ -2106,7 +2153,7 @@ export class FarmWorld3D {
   _updateKeyboard(dt) {
     if (this.mode === 'interior') return;
     const cam = this.outdoorCam;
-    const speed = cam.dist * 0.85 * dt;
+    const speed = (cam.dist * 0.95 + 4.0) * dt;
     const cosY = Math.cos(cam.yaw), sinY = Math.sin(cam.yaw);
     let forward = 0, right = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
@@ -2143,6 +2190,11 @@ export class FarmWorld3D {
     const posAttr = this.weatherPoints.geometry.attributes.position;
     const arr = posAttr.array;
     const mode = this.weatherMode;
+    const cx = this.outdoorCam.tx;
+    const cz = this.outdoorCam.tz;
+    const baseY = Math.max(0, this.outdoorCam.ty);
+    const halfSpan = 55;
+    const fullSpan = 110;
 
     for (let i = 0; i < WEATHER_COUNT; i++) {
       const m = this.weatherMeta[i];
@@ -2170,17 +2222,24 @@ export class FarmWorld3D {
         z += Math.cos(timeSec * 1.0 + m.phase) * 0.85 * dt;
       }
 
-      if (y < 0.3) {
-        y = mode === 'dust' ? 1.5 + Math.random() * 11 : 21 + Math.random() * 6;
-        x = (Math.random() - 0.5) * 76;
-        z = (Math.random() - 0.5) * 58;
-      } else if (y > 27) {
-        y = 1.0 + Math.random() * 4;
+      if (y < baseY + 0.3) {
+        y = baseY + (mode === 'dust' ? 1.5 + Math.random() * 11 : 21 + Math.random() * 6);
+        x = cx + (Math.random() - 0.5) * fullSpan;
+        z = cz + (Math.random() - 0.5) * fullSpan;
+      } else if (y > baseY + 28) {
+        y = baseY + 1.0 + Math.random() * 4;
       }
-      if (x < -40) x += 80;
-      else if (x > 40) x -= 80;
-      if (z < -30) z += 60;
-      else if (z > 30) z -= 60;
+
+      let dx = x - cx;
+      if (dx < -halfSpan || dx > halfSpan) {
+        dx = ((((dx + halfSpan) % fullSpan) + fullSpan) % fullSpan) - halfSpan;
+        x = cx + dx;
+      }
+      let dz = z - cz;
+      if (dz < -halfSpan || dz > halfSpan) {
+        dz = ((((dz + halfSpan) % fullSpan) + fullSpan) % fullSpan) - halfSpan;
+        z = cz + dz;
+      }
 
       arr[i3] = x;
       arr[i3 + 1] = y;
@@ -2398,7 +2457,8 @@ export class FarmWorld3D {
     if (isInterior) {
       this._updateInteriorHoverPulse(timeSec, safeDt);
     } else {
-      // 室外动态生态与季节氛围更新
+      // 室外动态生态、相机跟随阴影与季节氛围更新
+      this._updateShadowCenter(cam.tx, cam.tz, false);
       this._updateLightingLerp(safeDt);
 
       if (this.mats.windUniform) {

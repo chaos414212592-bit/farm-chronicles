@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  MAP_SIZE,
   WORLD_BOUNDS,
   GRID_CELL,
   GRID_BOUNDS,
+  CANAL_POINTS_2D,
+  CANAL_SAMPLES_2D,
   distToCanal2D,
   getTerrainHeight,
   getTerrainZone,
@@ -58,30 +61,54 @@ import {
 
 const fixedRng = () => 0.5;
 
-test('terrainMath pure-JS bounds, canal distance, elevation, zones, and grid<->world roundtrip', () => {
-  assert.deepEqual(WORLD_BOUNDS, { minX: -40, maxX: 40, minZ: -29, maxZ: 29 });
+test('terrainMath pure-JS 10x bounds, canal distance, elevation, zones, and grid<->world roundtrip', () => {
+  assert.deepEqual(MAP_SIZE, { width: 300, depth: 228 });
+  assert.equal(MAP_SIZE.width * MAP_SIZE.depth, 68400);
+  assert.deepEqual(WORLD_BOUNDS, { minX: -136, maxX: 136, minZ: -102, maxZ: 102 });
   assert.equal(GRID_CELL, 2);
-  assert.deepEqual(GRID_BOUNDS, { minGx: -18, maxGx: 17, minGz: -13, maxGz: 12 });
+  assert.deepEqual(GRID_BOUNDS, { minGx: -64, maxGx: 63, minGz: -48, maxGz: 47 });
+  const gridW = GRID_BOUNDS.maxGx - GRID_BOUNDS.minGx + 1;
+  const gridD = GRID_BOUNDS.maxGz - GRID_BOUNDS.minGz + 1;
+  assert.equal(gridW, 128);
+  assert.equal(gridD, 96);
+  assert.equal(gridW * gridD, 12288);
 
-  // Canal passes right through (9, 2)
-  assert.ok(distToCanal2D(9, 2) < 0.2);
-  assert.equal(getTerrainZone(9, 2), 'canal');
-  assert.ok(getTerrainHeight(9, 2) < -0.5, 'canal bed should be cut below 0');
+  // Grand meandering canal passes right through starter village points (15, -4), (9, 2), (2, 8)
+  assert.equal(CANAL_POINTS_2D.length, 13);
+  assert.ok(CANAL_SAMPLES_2D.length >= 200, 'canal should have dense Catmull-Rom samples (~220)');
+  for (const [cx, cz] of [[15, -4], [9, 2], [2, 8]]) {
+    assert.ok(distToCanal2D(cx, cz) < 0.2, `canal should pass through (${cx}, ${cz})`);
+    assert.equal(getTerrainZone(cx, cz), 'canal');
+  }
+  const minCanalH = Math.min(getTerrainHeight(9, 2), getTerrainHeight(2, 8), getTerrainHeight(15, -4));
+  assert.ok(minCanalH <= -1.9, `deepened U-shaped canal floor should reach <= -1.9m (got ${minCanalH})`);
 
-  // North hillside (z < -11)
-  assert.equal(getTerrainZone(-10, -18), 'hillside');
-  assert.ok(getTerrainHeight(-10, -18) > 0.4, 'north hill should rise above basin');
+  // Starter B2 center (-6, 8) stays cleanly outside the 4.0m canal bank
+  assert.ok(distToCanal2D(-6, 8) > 4.0, 'B2 center must be > 4.0m away from canal');
+  assert.equal(getTerrainZone(-6, 8), 'flat');
 
-  // East wetland (x >= 13 && -11 <= z <= 7, outside canal)
-  assert.equal(getTerrainZone(24, 0), 'wetland');
+  // Central village dry knoll around (-10, -4)
+  assert.ok(getTerrainHeight(-10, -4) > 0.3, 'central village knoll should sit slightly proud of fields');
+
+  // North hillside (z < -14) rising to dramatic northern mountains
+  assert.equal(getTerrainZone(-10, -24), 'hillside');
+  assert.ok(getTerrainHeight(-10, -30) > 0.5, 'north hillside should rise above basin');
+  assert.ok(getTerrainHeight(0, -100) > 10.5, 'northern mountain edge should exceed cliff height threshold');
+
+  // Vast eastern wetland basin (x in [16..88], z in [-14..24], outside canal)
+  assert.equal(getTerrainZone(40, 0), 'wetland');
+  assert.equal(getTerrainZone(70, 12), 'wetland');
+  assert.ok(getTerrainHeight(40, 0) < -0.25, 'eastern wetland should form a gentle moist depression');
 
   // Flat basin
   assert.equal(getTerrainZone(-10, 0), 'flat');
+  assert.equal(getTerrainZone(-80, 40), 'flat');
 
-  // Cliff boundaries
-  assert.equal(getTerrainZone(38, 0), 'cliff');
-  assert.equal(getTerrainZone(0, -26), 'cliff');
-  assert.equal(getTerrainZone(0, 26), 'cliff');
+  // Cliff boundaries (outer frame & high mountain crests)
+  assert.equal(getTerrainZone(130, 0), 'cliff');
+  assert.equal(getTerrainZone(-130, 0), 'cliff');
+  assert.equal(getTerrainZone(0, -98), 'cliff');
+  assert.equal(getTerrainZone(0, 98), 'cliff');
 
   // Oriented footprint & grid <-> world roundtrip
   assert.deepEqual(getOrientedFootprint(4, 3, 0), { w: 4, d: 3 });
@@ -96,7 +123,7 @@ test('terrainMath pure-JS bounds, canal distance, elevation, zones, and grid<->w
   }
 });
 
-test('initial state matches simplified 5-unit starter village (5 tiles, 14 roads, 10 villagers with 7 idle)', () => {
+test('initial state matches simplified 5-unit starter village (5 tiles, 14 roads, 10 villagers with 7 idle) and 10x building caps', () => {
   const s = createInitialState();
   assert.equal(s.year, 1965);
   assert.equal(s.termIndex, 2);
@@ -115,13 +142,33 @@ test('initial state matches simplified 5-unit starter village (5 tiles, 14 roads
   assert.equal(BUILDING_CATEGORIES.length, 5);
   assert.equal(BUILDABLE_IDS.length, 13);
   assert.ok(BUILDING_CATALOG.hq && BUILDING_CATALOG.canal_sluice && BUILDING_CATALOG.well);
+
+  // Raised 10x map building caps
+  const expectedCaps = {
+    field: 28,
+    paddy_field: 12,
+    terrace: 10,
+    livestock: 6,
+    self_plot: 6,
+    granary: 8,
+    research: 3,
+    well: 12,
+    outpost: 3,
+    dorm: 12,
+    threshing: 8,
+    road_dirt: 600,
+    road_stone: 600
+  };
+  for (const [id, cap] of Object.entries(expectedCaps)) {
+    assert.equal(BUILDING_CATALOG[id].maxCount, cap, `${id} maxCount should be ${cap}`);
+  }
 });
 
 test('validatePlacement enforces bounds, canal, hillside, wetland, overlap, and road rules', () => {
   const s = createInitialState();
 
-  // Out of bounds
-  const oob = validatePlacement(s, 'field', -20, 0, 0);
+  // Out of bounds (outside minGx: -64)
+  const oob = validatePlacement(s, 'field', -66, 0, 0);
   assert.equal(oob.ok, false);
   assert.match(oob.reason, /边界/);
 
@@ -135,7 +182,7 @@ test('validatePlacement enforces bounds, canal, hillside, wetland, overlap, and 
   assert.equal(flatOnHill.ok, false);
   assert.match(flatOnHill.reason, /坡地/);
 
-  // Terrace requires hillside
+  // Terrace requires hillside (z < -14)
   const terraceFlat = validatePlacement(s, 'terrace', -16, 2, 0);
   assert.equal(terraceFlat.ok, false);
   assert.match(terraceFlat.reason, /北岭山坡/);
@@ -143,10 +190,10 @@ test('validatePlacement enforces bounds, canal, hillside, wetland, overlap, and 
   assert.equal(terraceHill.ok, true);
 
   // Paddy field requires wetland or <=12m of canal
-  const paddyFarDry = validatePlacement(s, 'paddy_field', -17, -4, 0);
+  const paddyFarDry = validatePlacement(s, 'paddy_field', -24, -4, 0);
   assert.equal(paddyFarDry.ok, false);
   assert.match(paddyFarDry.reason, /东洼湿滩|古渠/);
-  const paddyWetland = validatePlacement(s, 'paddy_field', 10, -3, 0);
+  const paddyWetland = validatePlacement(s, 'paddy_field', 14, 0, 0);
   assert.equal(paddyWetland.ok, true);
 
   // Overlap with A1 (-7..-4, -4..-2) rejected, unless ignoring A1
@@ -168,10 +215,18 @@ test('validatePlacement enforces bounds, canal, hillside, wetland, overlap, and 
   const stoneOverDirt = validatePlacement(s, 'road_stone', -10, 0, 0);
   assert.equal(stoneOverDirt.ok, true);
 
-  // findNearestValidSpot finds a clean valid spot near center
+  // findNearestValidSpot finds clean valid spots from starter village for field, terrace, and paddy_field
   const spot = findNearestValidSpot(s, 'field', -10, 0, 0);
   assert.equal(spot.ok, true);
   assert.equal(validatePlacement(s, 'field', spot.gx, spot.gz, 0).ok, true);
+
+  const terraceSpot = findNearestValidSpot(s, 'terrace', -10, -5, 0);
+  assert.equal(terraceSpot.ok, true);
+  assert.equal(getTerrainZone(terraceSpot.world.x, terraceSpot.world.z), 'hillside');
+
+  const paddySpot = findNearestValidSpot(s, 'paddy_field', 26, 0, 0);
+  assert.equal(paddySpot.ok, true);
+  assert.equal(getTerrainZone(paddySpot.world.x, paddySpot.world.z), 'wetland');
 });
 
 test('placeBuilding supports construct vs instant modes, auto-clears roads, unlocks gated blueprints, and completes construction', () => {

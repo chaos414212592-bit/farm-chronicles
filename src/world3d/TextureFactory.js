@@ -264,25 +264,31 @@ function createGrassPair(seed) {
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, w, h);
 
-  // 柔和自然斑驳草甸
+  // 柔和自然斑驳草甸（边缘无缝平铺，适配 300×228 宏大微缩沙盘）
   for (let i = 0; i < 420; i++) {
     const x = rng() * w, y = rng() * h, rad = 14 + rng() * 44;
-    const g = ctx.createRadialGradient(x, y, 2, x, y, rad);
     const c = rng() > 0.45 ? 'rgba(92,120,56,0.22)' : rng() > 0.5 ? 'rgba(148,158,86,0.18)' : 'rgba(136,118,74,0.12)';
-    g.addColorStop(0, c);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    for (const ox of [-w, 0, w]) {
+      if (x + ox + rad < 0 || x + ox - rad > w) continue;
+      for (const oy of [-h, 0, h]) {
+        if (y + oy + rad < 0 || y + oy - rad > h) continue;
+        const g = ctx.createRadialGradient(x + ox, y + oy, 2, x + ox, y + oy, rad);
+        g.addColorStop(0, c);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+      }
+    }
   }
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < 2600; i++) {
     const x = rng() * w, y = rng() * h;
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(65,92,38,0.35)' : 'rgba(170,185,105,0.28)';
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(65,92,38,0.34)' : 'rgba(170,185,105,0.26)';
     ctx.fillRect(x, y, 2, 5);
     const v = Math.floor(95 + rng() * 90);
     bctx.fillStyle = `rgb(${v},${v},${v})`;
     bctx.fillRect(x, y, 2, 4);
   }
-  return { map: toTex(colC, 10, 8, true), bumpMap: toTex(bmpC, 10, 8, false) };
+  return { map: toTex(colC, 38, 29, true), bumpMap: toTex(bmpC, 38, 29, false) };
 }
 
 function createDirtRoadPair(seed) {
@@ -489,6 +495,243 @@ function createParticleSprite() {
   return tex;
 }
 
+function createWalnutWoodPair(seed) {
+  const w = 256, h = 256;
+  const colC = makeCanvas(w, h), ctx = colC.getContext('2d');
+  const bmpC = makeCanvas(w, h), bctx = bmpC.getContext('2d');
+  const rng = seededRand(seed);
+
+  // 深胡桃木温润漆面底色
+  ctx.fillStyle = '#3e2718';
+  ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#848484';
+  bctx.fillRect(0, 0, w, h);
+
+  // 波浪状深浅胡桃木纹
+  for (let y = 0; y < h; y += 2) {
+    const wave = Math.sin(y * 0.09) * 14 + Math.cos(y * 0.21) * 6;
+    const tone = rng();
+    ctx.strokeStyle =
+      tone < 0.42
+        ? 'rgba(28, 15, 7, 0.36)'
+        : tone < 0.78
+        ? 'rgba(84, 52, 30, 0.28)'
+        : 'rgba(116, 74, 42, 0.16)';
+    ctx.lineWidth = 1.4 + rng() * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(w * 0.33, y + wave * 0.35, w * 0.66, y - wave * 0.35, w, y);
+    ctx.stroke();
+
+    const bv = Math.floor(110 + rng() * 44);
+    bctx.strokeStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.lineWidth = 1.2;
+    bctx.beginPath();
+    bctx.moveTo(0, y);
+    bctx.lineTo(w, y);
+    bctx.stroke();
+  }
+
+  // 细微漆面导管孔隙
+  for (let i = 0; i < 420; i++) {
+    const x = rng() * w, y = rng() * h, len = 6 + rng() * 18;
+    ctx.fillStyle = 'rgba(20, 10, 4, 0.24)';
+    ctx.fillRect(x, y, len, 1);
+  }
+  return { map: toTex(colC, 12, 1, true), bumpMap: toTex(bmpC, 12, 1, false) };
+}
+
+function createGeologySkirtPair(seed) {
+  const w = 256, h = 256;
+  const colC = makeCanvas(w, h), ctx = colC.getContext('2d');
+  const bmpC = makeCanvas(w, h), bctx = bmpC.getContext('2d');
+  const rng = seededRand(seed);
+
+  // 浅中性沉积岩土基底（配合 vertexColors 实现三层清晰地质剖面）
+  ctx.fillStyle = '#d6d2cb';
+  ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, w, h);
+
+  // 水平沉积层理条纹
+  for (let y = 0; y < h; y += 4) {
+    const shade = Math.floor(188 + rng() * 48);
+    ctx.fillStyle = `rgba(${shade},${shade - 3},${shade - 8},0.34)`;
+    ctx.fillRect(0, y, w, 2 + rng() * 3);
+
+    const bv = Math.floor(72 + rng() * 112);
+    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.fillRect(0, y, w, 2 + rng() * 2);
+  }
+
+  // 细砾颗粒与岩层断隙
+  for (let i = 0; i < 950; i++) {
+    const x = rng() * w, y = rng() * h, rw = 2 + rng() * 8, rh = 1.5 + rng() * 3.5;
+    ctx.fillStyle = rng() > 0.45 ? 'rgba(60,54,48,0.22)' : 'rgba(255,250,242,0.18)';
+    ctx.fillRect(x, y, rw, rh);
+    const bv = rng() > 0.5 ? 195 : 55;
+    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.fillRect(x, y, rw * 0.7, rh);
+  }
+  return { map: toTex(colC, 1, 1, true), bumpMap: toTex(bmpC, 1, 1, false) };
+}
+
+function createDryRiverbedPair(seed) {
+  const w = 256, h = 256;
+  const colC = makeCanvas(w, h), ctx = colC.getContext('2d');
+  const bmpC = makeCanvas(w, h), bctx = bmpC.getContext('2d');
+  const rng = seededRand(seed);
+
+  // 枯水期沙泥干裂河床底色（#8e7c63）
+  ctx.fillStyle = '#8e7c63';
+  ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#9e9e9e';
+  bctx.fillRect(0, 0, w, h);
+
+  // 柔和沙洲冲积浅纹
+  for (let i = 0; i < 90; i++) {
+    const x = rng() * w, y = rng() * h, rad = 12 + rng() * 30;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, rad);
+    g.addColorStop(0, rng() > 0.5 ? 'rgba(168,150,120,0.26)' : 'rgba(104,88,66,0.24)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+
+  // 龟裂泥缝网络（多边形网状裂纹 + 凹陷凹凸）
+  const cols = 6, rows = 6;
+  const pts = [];
+  for (let r = 0; r <= rows; r++) {
+    const row = [];
+    for (let c = 0; c <= cols; c++) {
+      const px = (c / cols) * w + (c > 0 && c < cols ? (rng() - 0.5) * 20 : 0);
+      const py = (r / rows) * h + (r > 0 && r < rows ? (rng() - 0.5) * 20 : 0);
+      row.push([px, py]);
+    }
+    pts.push(row);
+  }
+  ctx.strokeStyle = 'rgba(66, 52, 36, 0.62)';
+  ctx.lineWidth = 2.0;
+  bctx.strokeStyle = '#242424';
+  bctx.lineWidth = 2.6;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const p0 = pts[r][c], p1 = pts[r][c + 1], p2 = pts[r + 1][c];
+      for (const target of [p1, p2]) {
+        ctx.beginPath();
+        ctx.moveTo(p0[0], p0[1]);
+        ctx.lineTo(target[0], target[1]);
+        ctx.stroke();
+        bctx.beginPath();
+        bctx.moveTo(p0[0], p0[1]);
+        bctx.lineTo(target[0], target[1]);
+        bctx.stroke();
+      }
+    }
+  }
+
+  // 细砾砂石斑点
+  const pebbles = ['#a89b87', '#756857', '#b9ad97', '#675e52'];
+  for (let i = 0; i < 620; i++) {
+    const x = rng() * w, y = rng() * h, sz = 1.5 + rng() * 3.5;
+    ctx.fillStyle = pebbles[Math.floor(rng() * pebbles.length)];
+    ctx.fillRect(x, y, sz, sz * 0.8);
+    const v = Math.floor(135 + rng() * 95);
+    bctx.fillStyle = `rgb(${v},${v},${v})`;
+    bctx.fillRect(x, y, sz, sz * 0.8);
+  }
+  return { map: toTex(colC, 1, 1, true), bumpMap: toTex(bmpC, 1, 1, false) };
+}
+
+function createCanalStonePair(seed) {
+  const w = 256, h = 256;
+  const colC = makeCanvas(w, h), ctx = colC.getContext('2d');
+  const bmpC = makeCanvas(w, h), bctx = bmpC.getContext('2d');
+  const rng = seededRand(seed);
+
+  // 江淮风化青石驳岸灰缝底色
+  ctx.fillStyle = '#474f4c';
+  ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#222222';
+  bctx.fillRect(0, 0, w, h);
+
+  const stonePalette = ['#767c78', '#6b7370', '#818782', '#646c69', '#7b827d'];
+  const rows = 5;
+  const rh = h / rows;
+  for (let r = 0; r < rows; r++) {
+    let x = -(rng() * 18);
+    while (x < w) {
+      const sw = 36 + rng() * 36;
+      ctx.fillStyle = stonePalette[Math.floor(rng() * stonePalette.length)];
+      ctx.fillRect(x + 2, r * rh + 2, sw - 4, rh - 4);
+
+      // 块石表面风化明暗与水渍
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(220,230,226,0.08)' : 'rgba(24,32,30,0.12)';
+      ctx.fillRect(x + 3, r * rh + 3, sw - 6, (rh - 6) * 0.45);
+
+      const bv = Math.floor(155 + rng() * 75);
+      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bctx.fillRect(x + 2, r * rh + 2, sw - 4, rh - 4);
+      x += sw;
+    }
+  }
+
+  // 临水驳岸青苔与水痕
+  for (let i = 0; i < 360; i++) {
+    const x = rng() * w, y = rng() * h;
+    const isMoss = rng() > 0.45;
+    ctx.fillStyle = isMoss ? 'rgba(66, 98, 56, 0.34)' : 'rgba(35, 42, 40, 0.22)';
+    ctx.fillRect(x, y, 2 + rng() * 6, 2 + rng() * 4);
+  }
+  return { map: toTex(colC, 1, 1, true), bumpMap: toTex(bmpC, 1, 1, false) };
+}
+
+function createLimestonePair(seed) {
+  const w = 256, h = 256;
+  const colC = makeCanvas(w, h), ctx = colC.getContext('2d');
+  const bmpC = makeCanvas(w, h), bctx = bmpC.getContext('2d');
+  const rng = seededRand(seed);
+
+  // 北岭青灰石灰岩（#7b8286）
+  ctx.fillStyle = '#7b8286';
+  ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#848484';
+  bctx.fillRect(0, 0, w, h);
+
+  // 岩体斜向节理色斑
+  for (let i = 0; i < 240; i++) {
+    const x = rng() * w, y = rng() * h, rw = 10 + rng() * 34, rh = 5 + rng() * 16;
+    ctx.fillStyle =
+      rng() > 0.55
+        ? 'rgba(150, 158, 162, 0.24)'
+        : rng() > 0.22
+        ? 'rgba(72, 78, 84, 0.26)'
+        : 'rgba(84, 102, 74, 0.22)';
+    ctx.fillRect(x, y, rw, rh);
+    const bv = Math.floor(65 + rng() * 140);
+    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.fillRect(x, y, rw * 0.8, rh * 0.7);
+  }
+
+  // 锐利岩石微裂隙
+  ctx.strokeStyle = 'rgba(42, 47, 52, 0.42)';
+  ctx.lineWidth = 1.4;
+  bctx.strokeStyle = '#2c2c2c';
+  bctx.lineWidth = 1.8;
+  for (let i = 0; i < 36; i++) {
+    const x = rng() * w, y = rng() * h, len = 18 + rng() * 48, ang = (rng() - 0.5) * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ctx.stroke();
+    bctx.beginPath();
+    bctx.moveTo(x, y);
+    bctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    bctx.stroke();
+  }
+  return { map: toTex(colC, 2, 2, true), bumpMap: toTex(bmpC, 2, 2, false) };
+}
+
 function applyCropWind(mat, windUniform) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = windUniform;
@@ -529,6 +772,11 @@ export function createMaterialLibrary() {
   const cloudSprite = createCloudSprite();
   const particleSprite = createParticleSprite();
   const gridOverlayTex = createGridOverlayTexture();
+  const walnutWood = createWalnutWoodPair(79);
+  const geologySkirt = createGeologySkirtPair(83);
+  const dryRiverbed = createDryRiverbedPair(89);
+  const canalStone = createCanalStonePair(97);
+  const limestone = createLimestonePair(101);
 
   const windUniform = { value: 0 };
   const plowedSoil = new THREE.MeshStandardMaterial({ map: soil.map, bumpMap: soil.bumpMap, bumpScale: 0.22, roughness: 0.94 });
@@ -537,6 +785,20 @@ export function createMaterialLibrary() {
     windUniform,
     textures: { waterBump, cloudSprite, particleSprite, gridOverlayTex },
     grass: new THREE.MeshStandardMaterial({ map: grass.map, bumpMap: grass.bumpMap, bumpScale: 0.14, roughness: 0.92, metalness: 0.0, vertexColors: true }),
+    walnutWood: new THREE.MeshStandardMaterial({ map: walnutWood.map, bumpMap: walnutWood.bumpMap, bumpScale: 0.06, roughness: 0.55, metalness: 0.06 }),
+    strataTop: new THREE.MeshStandardMaterial({ color: 0x5a422b, bumpMap: geologySkirt.bumpMap, bumpScale: 0.14, roughness: 0.95 }),
+    strataClay: new THREE.MeshStandardMaterial({ color: 0x866544, bumpMap: geologySkirt.bumpMap, bumpScale: 0.14, roughness: 0.94 }),
+    strataRock: new THREE.MeshStandardMaterial({ color: 0x4e4b47, bumpMap: geologySkirt.bumpMap, bumpScale: 0.18, roughness: 0.92 }),
+    geologySkirt: new THREE.MeshStandardMaterial({ map: geologySkirt.map, bumpMap: geologySkirt.bumpMap, bumpScale: 0.18, vertexColors: true, roughness: 0.94, metalness: 0.0 }),
+    dryRiverbed: new THREE.MeshStandardMaterial({ map: dryRiverbed.map, bumpMap: dryRiverbed.bumpMap, bumpScale: 0.18, roughness: 0.95, metalness: 0.0 }),
+    canalStone: new THREE.MeshStandardMaterial({ map: canalStone.map, bumpMap: canalStone.bumpMap, bumpScale: 0.16, roughness: 0.88, metalness: 0.04 }),
+    limestone: new THREE.MeshStandardMaterial({ map: limestone.map, bumpMap: limestone.bumpMap, bumpScale: 0.18, roughness: 0.90, metalness: 0.03 }),
+    riverCobble: new THREE.MeshStandardMaterial({ color: 0x918b80, bumpMap: limestone.bumpMap, bumpScale: 0.08, roughness: 0.84, metalness: 0.03 }),
+    bambooCulm: new THREE.MeshStandardMaterial({ color: 0x5c8a47, roughness: 0.62, metalness: 0.04 }),
+    shrubDark: new THREE.MeshStandardMaterial({ color: 0x466d39, roughness: 0.88 }),
+    distantHill: new THREE.MeshStandardMaterial({ color: 0x9eb3bc, roughness: 1.0, metalness: 0.0, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
+    wetlandPuddle: new THREE.MeshStandardMaterial({ color: 0x5d8d8a, bumpMap: waterBump, bumpScale: 0.05, roughness: 0.15, metalness: 0.14, transparent: true, opacity: 0.72, depthWrite: false }),
+    dryReed: new THREE.MeshStandardMaterial({ color: 0x9e8a5b, roughness: 0.92 }),
     dirtRoad: new THREE.MeshStandardMaterial({ map: dirtRoad.map, bumpMap: dirtRoad.bumpMap, bumpScale: 0.12, roughness: 0.95, metalness: 0.0 }),
     stoneRoad: new THREE.MeshStandardMaterial({ map: stoneRoad.map, bumpMap: stoneRoad.bumpMap, bumpScale: 0.14, roughness: 0.86, metalness: 0.04 }),
     ghostValid: new THREE.MeshStandardMaterial({ color: 0x38b86a, emissive: 0x165c32, emissiveIntensity: 0.22, roughness: 0.52, transparent: true, opacity: 0.56, depthWrite: false }),
@@ -562,7 +824,7 @@ export function createMaterialLibrary() {
     darkMetal: new THREE.MeshStandardMaterial({ color: 0x3b4248, roughness: 0.45, metalness: 0.7 }),
     water: new THREE.MeshStandardMaterial({ color: 0x2d7b98, bumpMap: waterBump, bumpScale: 0.14, roughness: 0.14, metalness: 0.18, transparent: true, opacity: 0.84 }),
     paddyWater: new THREE.MeshStandardMaterial({ color: 0x457d72, bumpMap: waterBump, bumpScale: 0.08, roughness: 0.18, metalness: 0.12, transparent: true, opacity: 0.76 }),
-    dryCanal: new THREE.MeshStandardMaterial({ color: 0x8e7959, bumpMap: soil.bumpMap, bumpScale: 0.16, roughness: 0.96 }),
+    dryCanal: new THREE.MeshStandardMaterial({ map: dryRiverbed.map, bumpMap: dryRiverbed.bumpMap, bumpScale: 0.18, roughness: 0.95 }),
     redFlag: new THREE.MeshStandardMaterial({ color: 0xc92c22, roughness: 0.6, side: THREE.DoubleSide }),
     gold: new THREE.MeshStandardMaterial({ color: 0xd9a133, roughness: 0.55, metalness: 0.15 }),
     biogasGreen: new THREE.MeshStandardMaterial({ color: 0x3b7a57, roughness: 0.55, metalness: 0.15 }),

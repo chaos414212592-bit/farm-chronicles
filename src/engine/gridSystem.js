@@ -151,7 +151,7 @@ export function validatePlacement(state, typeId, gx, gz, rotStep = 0, ignoreEnti
     }
   } else if (rule === 'hillside') {
     if (hasFlat || hasWetland || !hasHillside) {
-      return { ok: false, reason: '需建于北岭山坡（z < -11）', world, terrainTags: [], auraPreview };
+      return { ok: false, reason: '需建于北岭山坡（z < -14）', world, terrainTags: [], auraPreview };
     }
   }
   // 'any_land': cliff & canal already rejected above
@@ -299,7 +299,12 @@ export function findNearestValidSpot(state, typeId, prefWorldX = 0, prefWorldZ =
   const clampGz = (gz) => Math.max(GRID_BOUNDS.minGz, Math.min(GRID_BOUNDS.maxGz - fd + 1, gz));
 
   const startGx = clampGx(raw.gx);
-  const startGz = clampGz(raw.gz);
+  let startGz = clampGz(raw.gz);
+
+  // For hillside-only blueprints (e.g. terrace), start search at the north hillside border (z < -14 -> iz <= -8)
+  if (item.placementRule === 'hillside') {
+    startGz = clampGz(Math.min(startGz, -7 - fd));
+  }
 
   // Quick check at starting spot
   const v0 = validatePlacement(state, typeId, startGx, startGz, rotStep);
@@ -309,32 +314,38 @@ export function findNearestValidSpot(state, typeId, prefWorldX = 0, prefWorldZ =
     GRID_BOUNDS.maxGx - GRID_BOUNDS.minGx,
     GRID_BOUNDS.maxGz - GRID_BOUNDS.minGz
   );
+  const fineRadius = 36;
 
-  for (let r = 1; r <= maxRadius; r++) {
+  for (let r = 1; r <= maxRadius; r += r < fineRadius ? 1 : 2) {
     let best = null;
     let bestDistSq = Infinity;
+    const step = r <= fineRadius ? 1 : 2;
 
-    for (let dx = -r; dx <= r; dx++) {
-      for (let dz = -r; dz <= r; dz++) {
-        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
-        const gx = startGx + dx;
-        const gz = startGz + dz;
-        if (
-          gx < GRID_BOUNDS.minGx ||
-          gx + fw - 1 > GRID_BOUNDS.maxGx ||
-          gz < GRID_BOUNDS.minGz ||
-          gz + fd - 1 > GRID_BOUNDS.maxGz
-        ) {
-          continue;
-        }
-        const res = validatePlacement(state, typeId, gx, gz, rotStep);
-        if (!res.ok) continue;
-        const distSq = (res.world.x - prefWorldX) ** 2 + (res.world.z - prefWorldZ) ** 2;
-        if (distSq < bestDistSq) {
-          bestDistSq = distSq;
-          best = { gx, gz, rotStep, ...res };
-        }
+    const tryCell = (gx, gz) => {
+      if (
+        gx < GRID_BOUNDS.minGx ||
+        gx + fw - 1 > GRID_BOUNDS.maxGx ||
+        gz < GRID_BOUNDS.minGz ||
+        gz + fd - 1 > GRID_BOUNDS.maxGz
+      ) {
+        return;
       }
+      const res = validatePlacement(state, typeId, gx, gz, rotStep);
+      if (!res.ok) return;
+      const distSq = (res.world.x - prefWorldX) ** 2 + (res.world.z - prefWorldZ) ** 2;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        best = { gx, gz, rotStep, ...res };
+      }
+    };
+
+    for (let dx = -r; dx <= r; dx += step) {
+      tryCell(startGx + dx, startGz - r);
+      tryCell(startGx + dx, startGz + r);
+    }
+    for (let dz = -r + step; dz <= r - step; dz += step) {
+      tryCell(startGx - r, startGz + dz);
+      tryCell(startGx + r, startGz + dz);
     }
     if (best) return best;
   }
