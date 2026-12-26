@@ -989,14 +989,19 @@ function buildWell(mats, fp = {}) {
   return g;
 }
 
-// 6B. 社员砖瓦院（3×2 = 6m×4m）：江淮青砖白墙农舍 + 青瓦人字顶 + 暖光木格窗 + 砖烟囱（冒炊烟！）+ 院前小竹篱
-function buildDorm(mats, animRefs, fp = {}) {
+// 6B. 社员民居 / 新村住宅（3×2 = 6m×4m，Lv.1 土坯民房 → Lv.2 青砖瓦房院 → Lv.3 二层新村小楼）
+function buildDorm(mats, level = 1, animRefs, fp = {}) {
   const g = new THREE.Group();
   const { worldX = 0, worldZ = 0, rotY = 0, baseY = 0 } = fp;
-  const topH = 0.38;
-  const deltaY = topH - 0.20;
+  const lvl = level >= 3 ? 3 : level === 2 ? 2 : 1;
+  const earthMat = mats.earthWall || mats.adobe;
+  const terracottaTile = mats.redTile || mats.greyTile;
+  const lanternMat = mats.lanternGlow || mats.windowWarm;
+  const bambooMat = mats.bambooCulm || mats.woodLight;
 
-  // 3×2 深埋青石院基 + 压顶线脚 + 院门石阶
+  const topH = lvl === 1 ? 0.34 : lvl === 2 ? 0.38 : 0.42;
+
+  // 3×2 自适应深埋挡土台基 + 压顶线脚 + 入口石阶（坡地零悬空角）
   buildAdaptiveFoundation(g, {
     w: 5.65,
     d: 3.65,
@@ -1005,71 +1010,212 @@ function buildDorm(mats, animRefs, fp = {}) {
     worldX,
     worldZ,
     rotY,
-    topMat: mats.stoneWall,
+    topMat: lvl === 1 ? mats.dirtRoad : mats.stoneWall,
     skirtMat: mats.stoneWall,
-    corniceMat: mats.stoneRoad || mats.stoneWall,
-    steps: { x: 0, z: 3.65 / 2 + 0.30, width: 1.45 }
+    corniceMat: lvl === 1 ? mats.stoneWall : (mats.stoneRoad || mats.stoneWall),
+    steps: {
+      x: 0,
+      z: 3.65 / 2 + (lvl === 1 ? 0.28 : 0.30),
+      width: lvl === 1 ? 1.35 : lvl === 2 ? 1.48 : 1.65
+    }
   });
 
   const upper = new THREE.Group();
-  upper.position.y = deltaY;
+  upper.position.y = topH;
   g.add(upper);
 
-  // 主屋：青砖墙裙 + 白粉墙体
-  addShadowMesh(upper, new THREE.BoxGeometry(4.78, 0.72, 2.02), mats.greyBrick, 0, 0.54, -0.58);
-  addShadowMesh(upper, new THREE.BoxGeometry(4.72, 1.32, 1.96), mats.whiteWall, 0, 1.54, -0.58);
-
-  // 江淮青瓦双坡人字屋顶
-  const roof = createGableRoof(5.26, 1.08, 2.34, mats.greyTile, mats.whiteWall);
-  roof.position.set(0, 2.18, -0.58);
-  upper.add(roof);
-
-  // 木门、石门槛与喜庆红春联
-  addShadowMesh(upper, new THREE.BoxGeometry(0.82, 1.38, 0.12), mats.wood, 0, 0.88, 0.44);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(1.06, 0.12, 0.34), mats.stoneWall, 0, 0.24, 0.56);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(0.09, 0.92, 0.04), mats.redFlag, -0.49, 1.02, 0.46);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(0.09, 0.92, 0.04), mats.redFlag, 0.49, 1.02, 0.46);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(0.76, 0.1, 0.04), mats.redFlag, 0, 1.64, 0.46);
-
-  // 两侧暖光木格窗（mats.windowWarm）
-  for (const wx of [-1.48, 1.48]) {
-    addNoShadowMesh(upper, new THREE.BoxGeometry(0.92, 0.72, 0.09), mats.wood, wx, 1.34, 0.43);
-    addNoShadowMesh(upper, new THREE.BoxGeometry(0.78, 0.58, 0.11), mats.windowWarm, wx, 1.34, 0.44);
-    addNoShadowMesh(upper, new THREE.BoxGeometry(0.05, 0.58, 0.13), mats.wood, wx, 1.34, 0.45);
-    addNoShadowMesh(upper, new THREE.BoxGeometry(0.78, 0.05, 0.13), mats.wood, wx, 1.34, 0.45);
-  }
-
-  // 屋顶红砖炊烟囱（注册至 animRefs.chimneys）
-  addShadowMesh(upper, new THREE.BoxGeometry(0.38, 1.25, 0.38), mats.redBrick, 1.72, 2.95, -1.12);
-  addShadowMesh(upper, new THREE.BoxGeometry(0.48, 0.12, 0.48), mats.stoneWall, 1.72, 3.62, -1.12);
-  if (animRefs && animRefs.chimneys) {
+  const registerChimney = (lx, ly, lz) => {
+    if (!animRefs || !animRefs.chimneys) return;
     const cosR = Math.cos(rotY);
     const sinR = Math.sin(rotY);
-    const lx = 1.72, ly = 3.74 + deltaY, lz = -1.12;
     animRefs.chimneys.push({
       x: worldX + lx * cosR + lz * sinR,
-      y: baseY + ly,
+      y: baseY + topH + ly,
       z: worldZ - lx * sinR + lz * cosR
     });
-  }
+  };
 
-  // 院前小竹篱（左右两段留出院门入口）+ 院角修竹绿丛
-  for (const seg of [[-1.65, 1.95], [1.65, 1.95]]) {
-    const [cx, len] = seg;
-    addNoShadowMesh(upper, new THREE.BoxGeometry(len, 0.06, 0.06), mats.woodLight, cx, 0.62, 1.56);
-    addNoShadowMesh(upper, new THREE.BoxGeometry(len, 0.06, 0.06), mats.woodLight, cx, 0.38, 1.56);
-    for (let i = -2; i <= 2; i++) {
-      addNoShadowMesh(upper, new THREE.CylinderGeometry(0.035, 0.04, 0.62, 5), mats.woodLight, cx + i * 0.44, 0.48, 1.56);
+  if (lvl === 1) {
+    // Lv.1「土坯民房」：60 年代夯土墙 + 乱石墙裙 + 金黄茅草双坡顶 + 木百叶暖窗 + 红砖灶烟囱 + 竹篱菜畦
+    addShadowMesh(upper, new THREE.BoxGeometry(4.46, 0.44, 1.94), mats.stoneWall, -0.15, 0.22, -0.58);
+    addShadowMesh(upper, new THREE.BoxGeometry(4.40, 1.34, 1.88), earthMat, -0.15, 1.11, -0.58);
+
+    // 横脊茅草双坡屋顶（前檐朝向小院）
+    const roof = createGableRoof(1.98, 1.02, 4.46, mats.thatch, earthMat);
+    roof.rotation.y = Math.PI / 2;
+    roof.position.set(-0.15, 1.76, -0.58);
+    upper.add(roof);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(4.56, 0.09, 0.11), mats.wood, -0.15, 1.74, 0.38);
+
+    // 简朴木板门与石门槛
+    addShadowMesh(upper, new THREE.BoxGeometry(0.78, 1.28, 0.10), mats.wood, -0.15, 0.64, 0.40);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(0.96, 0.10, 0.14), mats.wood, -0.15, 1.32, 0.40);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(0.98, 0.10, 0.28), mats.stoneWall, -0.15, 0.05, 0.50);
+
+    // 两侧小暖窗 + 敞开木窗扇
+    for (const wx of [-1.48, 1.18]) {
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.72, 0.56, 0.08), mats.wood, wx, 1.06, 0.38);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.58, 0.44, 0.10), mats.windowWarm, wx, 1.06, 0.39);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.22, 0.52, 0.05), mats.woodLight, wx - 0.44, 1.06, 0.41);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.22, 0.52, 0.05), mats.woodLight, wx + 0.44, 1.06, 0.41);
+    }
+
+    // 屋顶红砖灶台烟囱（冒炊烟）
+    addShadowMesh(upper, new THREE.BoxGeometry(0.36, 1.16, 0.36), mats.redBrick, 1.55, 2.40, -1.02);
+    addShadowMesh(upper, new THREE.BoxGeometry(0.44, 0.09, 0.44), mats.stoneWall, 1.55, 3.01, -1.02);
+    registerChimney(1.55, 3.12, -1.02);
+
+    // 屋侧柴垛
+    addShadowMesh(upper, new THREE.BoxGeometry(0.48, 0.46, 0.96), mats.wood, 2.34, 0.23, -0.58);
+
+    // 院前简易竹篱（左右两段留出院口）
+    for (const cx of [-1.68, 1.68]) {
+      addNoShadowMesh(upper, new THREE.BoxGeometry(1.88, 0.05, 0.05), mats.woodLight, cx, 0.52, 1.58);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(1.88, 0.05, 0.05), mats.woodLight, cx, 0.28, 1.58);
+      for (const ox of [-0.84, 0, 0.84]) {
+        addNoShadowMesh(upper, new THREE.CylinderGeometry(0.035, 0.04, 0.60, 5), bambooMat, cx + ox, 0.30, 1.58);
+      }
+    }
+    for (const sx of [-2.62, 2.62]) {
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.05, 0.05, 1.12), mats.woodLight, sx, 0.46, 1.02);
+    }
+
+    // 院角小菜畦与零阶低模绿丛
+    addNoShadowMesh(upper, new THREE.BoxGeometry(1.20, 0.08, 0.58), mats.soilNormal, -1.82, 0.04, 1.02);
+    addNoShadowMesh(upper, new THREE.DodecahedronGeometry(0.20, 0), mats.foliageMid, -2.10, 0.20, 1.02);
+    addNoShadowMesh(upper, new THREE.DodecahedronGeometry(0.18, 0), mats.foliageBamboo, -1.56, 0.18, 1.04);
+    addNoShadowMesh(upper, new THREE.DodecahedronGeometry(0.26, 0), mats.foliageMid, 2.18, 0.22, 1.10);
+  } else if (lvl === 2) {
+    // Lv.2「青砖瓦房院」：江淮青砖墙裙 + 白粉墙 + 青瓦双坡顶 + 红春联 + 大木格暖窗 + 院门双灯笼 + 修竹
+    addShadowMesh(upper, new THREE.BoxGeometry(4.82, 0.72, 2.04), mats.greyBrick, 0, 0.36, -0.58);
+    addShadowMesh(upper, new THREE.BoxGeometry(4.76, 1.36, 1.98), mats.whiteWall, 0, 1.40, -0.58);
+
+    // 横脊江淮青瓦屋顶
+    const roof = createGableRoof(2.04, 1.12, 4.82, mats.greyTile, mats.whiteWall);
+    roof.rotation.y = Math.PI / 2;
+    roof.position.set(0, 2.08, -0.58);
+    upper.add(roof);
+
+    // 实木大门、青石门槛与喜庆红春联
+    addShadowMesh(upper, new THREE.BoxGeometry(0.84, 1.40, 0.10), mats.wood, 0, 0.70, 0.45);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(1.08, 0.10, 0.30), mats.stoneWall, 0, 0.05, 0.56);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(0.09, 0.94, 0.04), mats.redFlag, -0.51, 0.86, 0.47);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(0.09, 0.94, 0.04), mats.redFlag, 0.51, 0.86, 0.47);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(0.82, 0.10, 0.04), mats.redFlag, 0, 1.48, 0.47);
+
+    // 两侧加大暖光木格窗
+    for (const wx of [-1.48, 1.48]) {
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.98, 0.76, 0.09), mats.wood, wx, 1.24, 0.43);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.84, 0.62, 0.11), mats.windowWarm, wx, 1.24, 0.445);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.05, 0.62, 0.13), mats.wood, wx, 1.24, 0.455);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.84, 0.05, 0.13), mats.wood, wx, 1.24, 0.455);
+    }
+
+    // 红砖烟囱与青石烟帽
+    addShadowMesh(upper, new THREE.BoxGeometry(0.40, 1.28, 0.40), mats.redBrick, 1.72, 2.86, -1.06);
+    addShadowMesh(upper, new THREE.BoxGeometry(0.52, 0.12, 0.52), mats.stoneWall, 1.72, 3.56, -1.06);
+    registerChimney(1.72, 3.68, -1.06);
+
+    // 矮青砖木压顶围院与院门砖墩双灯笼
+    for (const cx of [-1.82, 1.82]) {
+      addShadowMesh(upper, new THREE.BoxGeometry(1.72, 0.54, 0.18), mats.greyBrick, cx, 0.27, 1.62);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(1.78, 0.08, 0.24), mats.greyTile, cx, 0.57, 1.62);
+    }
+    for (const sx of [-2.64, 2.64]) {
+      addShadowMesh(upper, new THREE.BoxGeometry(0.18, 0.54, 1.32), mats.greyBrick, sx, 0.27, 0.98);
+    }
+    for (const px of [-0.82, 0.82]) {
+      addShadowMesh(upper, new THREE.BoxGeometry(0.32, 1.12, 0.32), mats.greyBrick, px, 0.56, 1.62);
+      addShadowMesh(upper, new THREE.BoxGeometry(0.42, 0.10, 0.42), mats.greyTile, px, 1.16, 1.62);
+      const lantern = addNoShadowMesh(upper, new THREE.SphereGeometry(0.14, 8, 6), lanternMat, px, 1.36, 1.62);
+      lantern.scale.set(0.95, 1.22, 0.95);
+    }
+
+    // 院角翠竹与零阶低模绿灌木
+    addNoShadowMesh(upper, new THREE.CylinderGeometry(0.035, 0.045, 1.35, 5), bambooMat, -2.22, 0.68, 1.10);
+    addNoShadowMesh(upper, new THREE.DodecahedronGeometry(0.34, 0), mats.foliageBamboo, -2.18, 1.24, 1.08);
+    addNoShadowMesh(upper, new THREE.DodecahedronGeometry(0.26, 0), mats.foliageMid, -2.14, 0.30, 1.14);
+    addNoShadowMesh(upper, new THREE.DodecahedronGeometry(0.32, 0), mats.foliageMid, 2.18, 0.28, 1.12);
+  } else {
+    // Lv.3「二层新村小楼」：一层红砖 + 白色腰线 + 二层粉墙 + 红瓦坡顶老虎窗 + 二楼悬挑阳台红灯笼 + 门廊雨棚
+    addShadowMesh(upper, new THREE.BoxGeometry(4.90, 1.56, 2.14), mats.redBrick, 0, 0.78, -0.56);
+    addShadowMesh(upper, new THREE.BoxGeometry(5.08, 0.14, 2.30), mats.whiteWall, 0, 1.58, -0.56);
+    addShadowMesh(upper, new THREE.BoxGeometry(4.84, 1.34, 2.08), mats.whiteWall, 0, 2.30, -0.56);
+
+    // 二层横脊红瓦坡顶 + 正面阁楼老虎窗山花
+    const roof = createGableRoof(2.14, 0.96, 4.90, terracottaTile, mats.whiteWall);
+    roof.rotation.y = Math.PI / 2;
+    roof.position.set(0, 2.96, -0.56);
+    upper.add(roof);
+
+    addShadowMesh(upper, new THREE.BoxGeometry(1.44, 0.56, 0.72), mats.whiteWall, 0, 3.22, 0.14);
+    const dormerRoof = createGableRoof(1.66, 0.42, 0.84, terracottaTile, mats.whiteWall);
+    dormerRoof.position.set(0, 3.48, 0.16);
+    upper.add(dormerRoof);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(0.54, 0.28, 0.09), mats.windowWarm, 0, 3.26, 0.52);
+
+    // 二层正面悬挑阳台 + 栏杆 + 喜庆吊挂大红灯笼
+    addShadowMesh(upper, new THREE.BoxGeometry(2.86, 0.12, 0.76), mats.stoneWall, 0, 1.60, 0.84);
+    for (const bx of [-1.36, 1.36]) {
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.10, 0.56, 0.10), mats.stoneWall, bx, 1.92, 1.17);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.09, 0.07, 0.72), mats.wood, bx, 2.20, 0.82);
+    }
+    addNoShadowMesh(upper, new THREE.BoxGeometry(2.86, 0.07, 0.10), mats.wood, 0, 2.20, 1.17);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(2.68, 0.24, 0.06), mats.woodLight, 0, 1.88, 1.17);
+
+    // 阳台悬吊红灯笼（金穗灯绳 + 暖红灯笼 + 金盖）
+    addNoShadowMesh(upper, new THREE.CylinderGeometry(0.02, 0.02, 0.30, 5), mats.gold, 0, 2.84, 1.00);
+    const hangingLantern = addNoShadowMesh(upper, new THREE.SphereGeometry(0.16, 8, 6), lanternMat, 0, 2.58, 1.00);
+    hangingLantern.scale.set(1.0, 1.24, 1.0);
+    addNoShadowMesh(upper, new THREE.CylinderGeometry(0.07, 0.08, 0.05, 6), mats.gold, 0, 2.76, 1.00);
+
+    // 二层阳台玻璃门与左右暖光窗
+    addNoShadowMesh(upper, new THREE.BoxGeometry(0.86, 1.12, 0.09), mats.wood, 0, 2.22, 0.49);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(0.70, 0.96, 0.11), mats.windowWarm, 0, 2.22, 0.50);
+    for (const wx of [-1.68, 1.68]) {
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.94, 0.70, 0.09), mats.wood, wx, 2.30, 0.49);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.80, 0.56, 0.11), mats.windowWarm, wx, 2.30, 0.50);
+    }
+
+    // 一层入户门廊柱、红瓦小雨棚、双开木门与红春联
+    for (const px of [-0.94, 0.94]) {
+      addShadowMesh(upper, new THREE.BoxGeometry(0.11, 1.54, 0.11), mats.wood, px, 0.77, 1.14);
+    }
+    addShadowMesh(upper, new THREE.BoxGeometry(2.12, 0.10, 0.54), terracottaTile, 0, 1.48, 1.18, 0.28, 0, 0);
+    addShadowMesh(upper, new THREE.BoxGeometry(0.92, 1.34, 0.10), mats.wood, 0, 0.67, 0.53);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(0.09, 0.94, 0.04), mats.redFlag, -0.56, 0.78, 0.54);
+    addNoShadowMesh(upper, new THREE.BoxGeometry(0.09, 0.94, 0.04), mats.redFlag, 0.56, 0.78, 0.54);
+
+    // 一层左右暖光大窗与石窗台
+    for (const wx of [-1.68, 1.68]) {
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.98, 0.72, 0.09), mats.wood, wx, 0.86, 0.52);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.84, 0.58, 0.11), mats.windowWarm, wx, 0.86, 0.53);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(1.04, 0.08, 0.16), mats.stoneWall, wx, 0.47, 0.55);
+    }
+
+    // 穿透二层坡顶的高挑红砖烟囱（精确注册屋顶炊烟坐标）
+    addShadowMesh(upper, new THREE.BoxGeometry(0.40, 1.30, 0.40), mats.redBrick, 1.82, 3.74, -1.10);
+    addShadowMesh(upper, new THREE.BoxGeometry(0.52, 0.12, 0.52), mats.stoneWall, 1.82, 4.44, -1.10);
+    registerChimney(1.82, 4.56, -1.10);
+
+    // 整齐新村庭院矮砖墙、白色门柱球灯与花池绿植
+    for (const cx of [-1.88, 1.88]) {
+      addShadowMesh(upper, new THREE.BoxGeometry(1.60, 0.56, 0.18), mats.redBrick, cx, 0.28, 1.64);
+      addNoShadowMesh(upper, new THREE.BoxGeometry(1.66, 0.08, 0.24), mats.whiteWall, cx, 0.59, 1.64);
+    }
+    for (const sx of [-2.66, 2.66]) {
+      addShadowMesh(upper, new THREE.BoxGeometry(0.18, 0.56, 1.28), mats.redBrick, sx, 0.28, 1.02);
+    }
+    for (const px of [-0.94, 0.94]) {
+      addShadowMesh(upper, new THREE.BoxGeometry(0.34, 1.20, 0.34), mats.whiteWall, px, 0.60, 1.64);
+      addShadowMesh(upper, new THREE.BoxGeometry(0.46, 0.10, 0.46), terracottaTile, px, 1.24, 1.64);
+      addNoShadowMesh(upper, new THREE.SphereGeometry(0.11, 8, 6), mats.windowWarm, px, 1.38, 1.64);
+    }
+    for (const gx of [-2.18, 2.18]) {
+      addNoShadowMesh(upper, new THREE.BoxGeometry(0.74, 0.24, 0.58), mats.stoneWall, gx, 0.12, 1.20);
+      addNoShadowMesh(upper, new THREE.DodecahedronGeometry(0.32, 0), mats.foliageMid, gx, 0.40, 1.20);
     }
   }
-  // 侧边矮竹篱
-  for (const sx of [-2.65, 2.65]) {
-    addNoShadowMesh(upper, new THREE.BoxGeometry(0.06, 0.06, 1.22), mats.woodLight, sx, 0.56, 0.98);
-    addNoShadowMesh(upper, new THREE.CylinderGeometry(0.04, 0.045, 0.66, 5), mats.wood, sx, 0.5, 1.56);
-  }
-  // 院角小小青葱绿丛
-  addNoShadowMesh(upper, new THREE.DodecahedronGeometry(0.32, 1), mats.foliageBamboo, -2.18, 0.46, 1.05);
-  addNoShadowMesh(upper, new THREE.DodecahedronGeometry(0.26, 1), mats.foliageMid, 2.18, 0.42, 1.08);
 
   return g;
 }
@@ -1451,18 +1597,22 @@ export function buildGhostGroup(catalogItem, mats) {
     addGhost(new THREE.TorusGeometry(0.34, 0.06, 8, 14), 0.72, 1.12, -0.32);
     addGhost(new THREE.BoxGeometry(2.15, 0.5, 1.15), -0.15, 0.45, 0.88);
   } else if (kind === 'dorm') {
-    addGhost(new THREE.BoxGeometry(5.65, 0.28, 3.65), 0, 0.14, 0);
-    addGhost(new THREE.BoxGeometry(4.78, 2.0, 2.02), 0, 1.18, -0.58);
-    // 简洁斜坡屋顶剪影
+    addGhost(new THREE.BoxGeometry(5.65, 0.34, 3.65), 0, 0.17, 0);
+    addGhost(new THREE.BoxGeometry(1.35, 0.22, 0.44), 0, 0.11, 2.04);
+    addGhost(new THREE.BoxGeometry(4.46, 1.78, 1.94), -0.15, 1.23, -0.58);
+    // 横脊双坡民居屋顶剪影（前檐朝向院落）
     const roofShape = new THREE.Shape();
-    roofShape.moveTo(-2.6, 0);
-    roofShape.lineTo(2.6, 0);
-    roofShape.lineTo(0, 1.08);
+    roofShape.moveTo(-1.14, 0);
+    roofShape.lineTo(1.14, 0);
+    roofShape.lineTo(0, 1.02);
     roofShape.closePath();
-    const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 2.34, bevelEnabled: false });
-    roofGeo.translate(0, 0, -1.17);
-    addGhost(roofGeo, 0, 2.18, -0.58);
-    addGhost(new THREE.BoxGeometry(0.4, 1.2, 0.4), 1.72, 2.95, -1.12);
+    const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 4.90, bevelEnabled: false });
+    roofGeo.translate(0, 0, -2.45);
+    roofGeo.rotateY(Math.PI / 2);
+    addGhost(roofGeo, -0.15, 2.10, -0.58);
+    addGhost(new THREE.BoxGeometry(0.38, 1.16, 0.38), 1.55, 2.74, -1.02);
+    addGhost(new THREE.BoxGeometry(1.85, 0.46, 0.08), -1.68, 0.57, 1.58);
+    addGhost(new THREE.BoxGeometry(1.85, 0.46, 0.08), 1.68, 0.57, 1.58);
   } else if (kind === 'threshing') {
     addGhost(new THREE.CylinderGeometry(1.82, 1.9, 0.26, 20), 0, 0.13, 0);
     addGhost(new THREE.CylinderGeometry(0.66, 0.72, 0.45, 14), -0.68, 0.46, -0.35);
@@ -1533,8 +1683,8 @@ export function buildNodeGroup(tile, state, mats, isSelected, animRefs) {
     body = buildWell(mats, fp);
     workerBaseY = 0.36;
   } else if (tile.kind === 'dorm') {
-    body = buildDorm(mats, animRefs, fp);
-    workerBaseY = 0.38;
+    body = buildDorm(mats, level, animRefs, fp);
+    workerBaseY = level >= 3 ? 0.42 : level === 2 ? 0.38 : 0.34;
   } else if (tile.kind === 'threshing') {
     body = buildThreshing(mats, fp);
     workerBaseY = 0.28;

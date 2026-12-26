@@ -63,12 +63,229 @@ export function restTiredVillagers(state) {
   return { ok: true, count: tired.length, msg };
 }
 
+// ===== 人口与可升级民房系统 =====
+
+export const POP_GRAIN_PER_TERM = 9;
+export const HQ_POP_CAP = 2;
+export const RECRUIT_COST_GRAIN = 55;
+export const DORM_LEVEL_STATS = {
+  1: { cap: 4, restBonus: 0.10, title: '土坯民房' },
+  2: { cap: 7, restBonus: 0.18, title: '青砖瓦房院' },
+  3: { cap: 12, restBonus: 0.28, title: '二层新村小楼' }
+};
+
+const RECRUIT_NAME_POOL = [
+  '吴大强', '郑春生', '冯秀英', '陈建国', '杨铁牛', '朱翠花',
+  '徐志强', '何玉兰', '高胜利', '马翠莲', '罗二娃', '梁红霞',
+  '宋援朝', '唐淑芬', '许大勇', '韩梅花', '曹国强', '邓小芳',
+  '彭满仓', '曾巧云', '肖跃进', '田大妮', '董庆丰', '袁秀珍',
+  '潘长顺', '于金凤', '蒋石头', '蔡玉梅'
+];
+
+const RECRUIT_ROLE_POOL = [
+  { role: '青壮劳力', tier: 'strong', efficiency: 1.04 },
+  { role: '铁姑娘队', tier: 'strong', efficiency: 1.06 },
+  { role: '返乡知青', tier: 'tech', efficiency: 1.08 },
+  { role: '半劳力', tier: 'half', efficiency: 0.84 },
+  { role: '农机学徒', tier: 'tech', efficiency: 1.10 },
+  { role: '老把式', tier: 'elder', efficiency: 0.94 }
+];
+
+export function getDormStats(level = 1) {
+  const lv = Math.max(1, Math.min(3, Math.floor(Number(level) || 1)));
+  return DORM_LEVEL_STATS[lv];
+}
+
+export function getPopulationCap(state) {
+  const tiles = (state && state.tiles) || [];
+  let cap = 0;
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    if (t.fog !== 'unlocked') continue;
+    if (t.kind === 'hq') {
+      cap += HQ_POP_CAP;
+    } else if (t.kind === 'dorm') {
+      const lv = (state.buildingLevels && state.buildingLevels[t.id]) || t.level || 1;
+      cap += getDormStats(lv).cap;
+    }
+  }
+  return cap;
+}
+
+export function getDormRestBonus(state) {
+  const tiles = (state && state.tiles) || [];
+  let bonus = 0;
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    if (t.fog !== 'unlocked' || t.kind !== 'dorm') continue;
+    const lv = (state.buildingLevels && state.buildingLevels[t.id]) || t.level || 1;
+    bonus += getDormStats(lv).restBonus;
+  }
+  return Math.min(1.5, +bonus.toFixed(4));
+}
+
 export function getGrainForecast(state) {
+  const pop = Math.max(1, (state.villagers && state.villagers.length) || 0);
   const contestMult = state.contest && state.contest.active ? 1.15 : 1.0;
   const quotaMult = state.quotaMultiplier || 1.0;
-  const burnPerTerm = Math.round(90 * contestMult * quotaMult);
+  const burnPerTerm = Math.round(pop * POP_GRAIN_PER_TERM * contestMult * quotaMult);
   const runwayTerms = +(state.grain / Math.max(1, burnPerTerm)).toFixed(1);
   return { burnPerTerm, runwayTerms };
+}
+
+export function getPopulationSummary(state) {
+  const villagers = (state && state.villagers) || [];
+  const count = villagers.length;
+  const cap = getPopulationCap(state);
+  const vacant = Math.max(0, cap - count);
+  const idle = getIdleVillagers(state).length;
+  const sick = villagers.filter((v) => v.sickTerms > 0).length;
+  const hasDorm = ((state && state.tiles) || []).some((t) => t.kind === 'dorm' && t.fog === 'unlocked');
+  const burnPerTerm = getGrainForecast(state).burnPerTerm;
+  const lastRecruitTerm = typeof state.lastRecruitTerm === 'number' ? state.lastRecruitTerm : -99;
+  const totalTermsElapsed = typeof state.totalTermsElapsed === 'number' ? state.totalTermsElapsed : 0;
+  const recruitOnCooldown = lastRecruitTerm >= totalTermsElapsed;
+  const canRecruitNow = hasDorm && vacant > 0 && !recruitOnCooldown && state.grain >= RECRUIT_COST_GRAIN;
+
+  const migrationGrainThreshold = Math.max(state.grainWarningLine || 300, burnPerTerm * 2);
+  const migrationReady =
+    hasDorm &&
+    vacant > 0 &&
+    state.grain >= migrationGrainThreshold &&
+    state.morale >= 60;
+
+  let migrationChance = 0;
+  if (migrationReady) {
+    migrationChance = Math.min(
+      0.85,
+      +(
+        0.35 +
+        (state.morale >= 75 ? 0.20 : 0) +
+        (state.morale >= 88 ? 0.15 : 0) +
+        (state.grain >= burnPerTerm * 4 ? 0.15 : 0)
+      ).toFixed(4)
+    );
+  }
+
+  let migrationReason = '';
+  if (!hasDorm) {
+    migrationReason = '无可用民房';
+  } else if (vacant <= 0) {
+    migrationReason = '床位已满，建/升民房扩员';
+  } else if (state.grain < migrationGrainThreshold) {
+    migrationReason = `存粮需 ≥ ${migrationGrainThreshold} 斤`;
+  } else if (state.morale < 60) {
+    migrationReason = '全队士气需 ≥ 60';
+  } else {
+    migrationReason = `满足迁入条件（节气概率 ${Math.round(migrationChance * 100)}%）`;
+  }
+
+  return {
+    count,
+    cap,
+    vacant,
+    idle,
+    sick,
+    hasDorm,
+    burnPerTerm,
+    canRecruitNow,
+    recruitCostGrain: RECRUIT_COST_GRAIN,
+    recruitOnCooldown,
+    migrationReady,
+    migrationChance,
+    migrationReason
+  };
+}
+
+export function createRecruitVillager(state, rng = Math.random) {
+  const villagers = state.villagers || [];
+  const existingMax = villagers.reduce((maxId, v) => {
+    const match = /^v(\d+)$/.exec(v.id || '');
+    return match ? Math.max(maxId, Number(match[1])) : maxId;
+  }, 0);
+  const seq = Math.max(state.nextVillagerSeq || 11, existingMax + 1);
+  state.nextVillagerSeq = seq + 1;
+
+  const usedNames = new Set(villagers.map((v) => v.name));
+  const availableNames = RECRUIT_NAME_POOL.filter((n) => !usedNames.has(n));
+  let name;
+  if (availableNames.length > 0) {
+    const idx = Math.max(0, Math.min(availableNames.length - 1, Math.floor(rng() * availableNames.length)));
+    name = availableNames[idx];
+  } else {
+    const base = RECRUIT_NAME_POOL[seq % RECRUIT_NAME_POOL.length];
+    name = `${base}${seq}`;
+  }
+
+  const roleIdx = Math.max(0, Math.min(RECRUIT_ROLE_POOL.length - 1, Math.floor(rng() * RECRUIT_ROLE_POOL.length)));
+  const tpl = RECRUIT_ROLE_POOL[roleIdx];
+  const jitter = (rng() - 0.5) * 0.04;
+  const efficiency = +Math.max(0.82, Math.min(1.12, tpl.efficiency + jitter)).toFixed(2);
+
+  return {
+    id: `v${seq}`,
+    name,
+    role: tpl.role,
+    tier: tpl.tier,
+    efficiency,
+    stamina: 92,
+    assignedTileId: null,
+    workpoints: 0,
+    sickTerms: 0
+  };
+}
+
+export function recruitVillager(state, tileId = null, rng = Math.random) {
+  let targetDorm = null;
+  if (tileId) {
+    const t = state.tiles.find((x) => x.id === tileId);
+    if (!t || t.kind !== 'dorm' || t.fog !== 'unlocked') {
+      const msg = '需选择已落成的社员民房才能招募社员';
+      state.lastToast = msg;
+      return { ok: false, msg };
+    }
+    targetDorm = t;
+  } else {
+    targetDorm = state.tiles.find((x) => x.kind === 'dorm' && x.fog === 'unlocked') || null;
+    if (!targetDorm) {
+      const msg = '村内尚无可用社员民房，请先在「营造」中建造民房';
+      state.lastToast = msg;
+      return { ok: false, msg };
+    }
+  }
+
+  const summary = getPopulationSummary(state);
+  if (summary.vacant <= 0) {
+    const msg = '全村床位已满，请先新建或升级社员民房腾出空床位';
+    state.lastToast = msg;
+    return { ok: false, msg };
+  }
+  if (summary.recruitOnCooldown) {
+    const msg = '本节气已招募过新社员，下个节气再来吧';
+    state.lastToast = msg;
+    return { ok: false, msg };
+  }
+  if (state.grain < RECRUIT_COST_GRAIN) {
+    const msg = `集体口粮不足（招募需 ${RECRUIT_COST_GRAIN} 斤）`;
+    state.lastToast = msg;
+    return { ok: false, msg };
+  }
+
+  state.grain -= RECRUIT_COST_GRAIN;
+  state.lastRecruitTerm = state.totalTermsElapsed;
+  const villager = createRecruitVillager(state, rng);
+  state.villagers.push(villager);
+
+  const dormLabel = targetDorm.name.replace(/（.*）/, '');
+  const msg = `招募成功！新社员「${villager.name}」（${villager.role}）已入住${dormLabel}（人口 ${state.villagers.length}/${summary.cap}）！`;
+  state.lastToast = msg;
+  addChronicle(
+    state,
+    `喜迎新社员：${villager.name}`,
+    `集体备粮 ${RECRUIT_COST_GRAIN} 斤安家落户，「${villager.name}」（${villager.role}，效率 ${villager.efficiency}）正式加入第三小队！`
+  );
+  pushFeedback(state, { type: 'recruit', tileId: targetDorm.id, text: '+1 新社员', tone: 'gold' });
+  return { ok: true, villager, tileId: targetDorm.id, msg };
 }
 
 export function isIndoorActionReady(state, kind, tileId) {
@@ -456,6 +673,15 @@ export function demolishBuilding(state, tileId) {
     state.lastToast = msg;
     return { ok: false, msg };
   }
+  if (tile.kind === 'dorm' && tile.fog === 'unlocked') {
+    const lv = (state.buildingLevels && state.buildingLevels[tileId]) || tile.level || 1;
+    const capAfter = getPopulationCap(state) - getDormStats(lv).cap;
+    if (capAfter < state.villagers.length) {
+      const msg = '该民房仍有社员居住，请先新建或升级其他民房腾出床位后再拆除';
+      state.lastToast = msg;
+      return { ok: false, msg };
+    }
+  }
 
   // 释放驻守社员
   state.villagers.forEach((v) => {
@@ -787,6 +1013,11 @@ export const BUILDING_UPGRADES = {
     null,
     { name: '青砖钢架玻璃农业科技屋', costGrain: 220, costWorkpoints: 240, desc: '竹木拱棚升级为钢架玻璃温室与气象百叶箱：全队作物单产 +12%！' },
     { name: '物联网数字农业中枢（配无人机坪）', costGrain: 400, costWorkpoints: 460, desc: '蜕变为光伏智慧温室与屋顶无人机起降中枢：全队单产 +25%，全局抗旱保墒！' }
+  ],
+  dorm: [
+    null,
+    { name: '青砖瓦房院', costGrain: 110, costWorkpoints: 95, desc: '土坯民房升级为青砖黛瓦合院：床位增至 7 人（+3），休整体力恢复提升至 +18%，士气 +2！' },
+    { name: '二层新村小楼', costGrain: 220, costWorkpoints: 200, desc: '蜕变为敞亮二层新村小楼：床位增至 12 人（+5），休整体力恢复提升至 +28%，士气 +4！' }
   ]
 };
 
@@ -828,6 +1059,8 @@ export function upgradeBuilding(state, tileId) {
     }
   } else if (tile.kind === 'research' && info.nextLevel === 3) {
     recomputeSpatialSynergies(state);
+  } else if (tile.kind === 'dorm') {
+    state.morale = Math.min(100, state.morale + (info.nextLevel === 3 ? 4 : 2));
   }
 
   addChronicle(state, `建筑形态蜕变：${info.name}`, info.desc);
@@ -1005,13 +1238,13 @@ export function tickDay(state, rng = Math.random) {
   const globalMult = getGlobalEfficiencyMultiplier(state);
   const staminaCostScale = hasTech(state, 'iron_tools') ? 0.85 : 1.0;
 
-  // 每座已落成社员砖瓦院提升闲置休整体力恢复 +25%
-  const dormCount = state.tiles.filter((t) => t.kind === 'dorm' && t.fog === 'unlocked').length;
-  const idleStaminaRecovery = 5.5 * (1 + 0.25 * dormCount);
+  // 已落成社员民房按等级累计休整体力恢复加成（上限 +150%）
+  const idleStaminaRecovery = 5.5 * (1 + getDormRestBonus(state));
 
-  // 1. 每日基础口粮消耗（全队10人基准：90 斤/节气 = 6 斤/日）
+  // 1. 每日按人口消耗口粮（每人 9 斤/节气；10 人基准 90 斤/节气 = 6 斤/日）
+  const pop = Math.max(1, state.villagers.length);
   const contestGrainMult = state.contest.active ? 1.15 : 1.0;
-  const dailyGrainEat = (90 / DAYS_PER_TERM) * contestGrainMult * state.quotaMultiplier;
+  const dailyGrainEat = ((pop * POP_GRAIN_PER_TERM) / DAYS_PER_TERM) * contestGrainMult * state.quotaMultiplier;
   state.grain = Math.max(0, state.grain - dailyGrainEat);
 
   // 预检缺粮停工工程
@@ -1409,6 +1642,26 @@ function advanceTerm(state, rng) {
       state.morale = Math.max(25, state.morale - 3);
     } else if (state.grain > state.grainWarningLine * 2) {
       state.morale = Math.min(100, state.morale + 2);
+    }
+  }
+
+  // 自然迁入：存粮充裕、士气良好且有空床位时，节气交替概率吸引新社员迁入
+  if (state.grain > 0 && !state.activeModal) {
+    const popSummary = getPopulationSummary(state);
+    if (popSummary.migrationReady && rng() < popSummary.migrationChance) {
+      const targetDorm = state.tiles.find((t) => t.kind === 'dorm' && t.fog === 'unlocked');
+      const newcomer = createRecruitVillager(state, rng);
+      state.villagers.push(newcomer);
+      const dormName = targetDorm ? targetDorm.name.replace(/（.*）/, '') : '社员民房';
+      state.lastToast = `喜报：新社员「${newcomer.name}」（${newcomer.role}）慕名迁入${dormName}（人口 ${state.villagers.length}/${popSummary.cap}）！`;
+      addChronicle(
+        state,
+        `新户迁入：${newcomer.name}`,
+        `青禾村粮足人和、新房宽敞，邻村「${newcomer.name}」（${newcomer.role}）主动申请落户加入生产队！`
+      );
+      if (targetDorm) {
+        pushFeedback(state, { type: 'recruit', tileId: targetDorm.id, text: '+1 新户迁入', tone: 'gold' });
+      }
     }
   }
 

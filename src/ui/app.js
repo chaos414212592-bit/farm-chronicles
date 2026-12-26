@@ -36,7 +36,10 @@ import {
   placeBuilding,
   moveBuilding,
   demolishBuilding,
-  removeRoadAt
+  removeRoadAt,
+  getPopulationSummary,
+  getDormStats,
+  recruitVillager
 } from '../engine/simulation.js';
 import { FarmWorld3D } from '../world3d/Engine3D.js';
 import { getEntityWorldPos, getTerrainHeight } from '../world3d/TerrainAndFoliage.js';
@@ -95,11 +98,12 @@ let lastPanelKind = 'none';
 // 资源脉冲反馈与自动消失独立 Toast
 let prevRes = {
   grain: Math.floor(state.grain),
+  pop: state.villagers.length,
   workpoints: Math.floor(state.workpoints),
   manure: state.manure,
   redFlags: state.redFlags
 };
-const resBump = { grain: '', workpoints: '', manure: '', redFlags: '' };
+const resBump = { grain: '', pop: '', workpoints: '', manure: '', redFlags: '' };
 const resBumpTimers = {};
 
 let lastFeedbackId = getMaxFeedbackId(state);
@@ -149,6 +153,8 @@ function loadState() {
         if (!Array.isArray(p.recentFeedback)) p.recentFeedback = [];
         if (!Array.isArray(p.roads)) p.roads = [];
         if (typeof p.nextEntitySeq !== 'number') p.nextEntitySeq = 20;
+        if (typeof p.lastRecruitTerm !== 'number') p.lastRecruitTerm = -99;
+        if (typeof p.nextVillagerSeq !== 'number') p.nextVillagerSeq = p.villagers.length + 1;
         return p;
       }
     }
@@ -209,6 +215,7 @@ function triggerResBump(key, cls) {
 function trackResourceChanges() {
   const cur = {
     grain: Math.floor(state.grain),
+    pop: state.villagers.length,
     workpoints: Math.floor(state.workpoints),
     manure: state.manure,
     redFlags: state.redFlags
@@ -216,6 +223,10 @@ function trackResourceChanges() {
   const dGrain = cur.grain - prevRes.grain;
   if (dGrain >= 1) triggerResBump('grain', 'bump-up');
   else if (dGrain <= -15) triggerResBump('grain', 'bump-down');
+
+  const dPop = cur.pop - prevRes.pop;
+  if (dPop > 0) triggerResBump('pop', 'bump-up');
+  else if (dPop < 0) triggerResBump('pop', 'bump-down');
 
   const dWp = cur.workpoints - prevRes.workpoints;
   if (dWp >= 8) triggerResBump('workpoints', 'bump-up');
@@ -235,6 +246,7 @@ function trackResourceChanges() {
 function resetResourceSnapshot() {
   prevRes = {
     grain: Math.floor(state.grain),
+    pop: state.villagers.length,
     workpoints: Math.floor(state.workpoints),
     manure: state.manure,
     redFlags: state.redFlags
@@ -447,6 +459,20 @@ function exitBuildFlow() {
     world3d.cancelBuildMode();
   }
   placementInfo = null;
+}
+
+function startBuildPlacement(typeId) {
+  const item = BUILDING_CATALOG[typeId];
+  if (!item) return false;
+  haptic(10);
+  sfx.tap();
+  openDrawer = null;
+  panelMode = 'none';
+  cropPickerOpen = false;
+  if (world3d) {
+    world3d.enterBuildMode(typeId, state);
+  }
+  return true;
 }
 
 function handleConfirmPlacement(info) {
@@ -710,7 +736,7 @@ function getShortStatus(tile) {
   if (tile.kind === 'research') return `Lv.${lv}`;
   if (tile.kind === 'outpost') return '农机';
   if (tile.kind === 'well') return '灌溉12m';
-  if (tile.kind === 'dorm') return '休养+25%';
+  if (tile.kind === 'dorm') return `Lv.${lv} · +${getDormStats(lv).cap}床`;
   if (tile.kind === 'threshing') return '工分+15%';
   if (tile.kind === 'granary') return `${Math.floor(state.grain)}斤`;
   return `Lv.${lv}`;
@@ -861,6 +887,7 @@ function renderHud() {
   const guide = getGuideStep(state);
   const inTile = inTileId ? getTileById(inTileId) : null;
   const fc = getGrainForecast(state);
+  const popSummary = getPopulationSummary(state);
   const muted = sfx.isMuted();
   const grainFloor = Math.floor(state.grain);
   const wpFloor = Math.floor(state.workpoints);
@@ -876,8 +903,8 @@ function renderHud() {
     mounts.vignette.className = vigCls;
   }
 
-  // 2. 顶部主控条与四列资源条
-  const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${grainFloor}|${fc.runwayTerms}|${gd}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}`;
+  // 2. 顶部主控条与五列资源条
+  const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${grainFloor}|${fc.runwayTerms}|${gd}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.burnPerTerm}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.pop}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}`;
   if (topKey !== mountKeys.top) {
     mountKeys.top = topKey;
     mounts.top.innerHTML = renderTopHudHtml({
@@ -889,6 +916,7 @@ function renderHud() {
       idleCount,
       msDone,
       forecast: fc,
+      popSummary,
       muted,
       grainDanger: gd,
       weatherClass: wc,
@@ -969,7 +997,7 @@ function renderHud() {
     if (openDrawer === 'build') {
       panelKey = `drawer|build|${mobile}|${buildCategory}|${grainFloor}|${wpFloor}|${state.tiles.length}|${state.roads.length}|${state.techs.join(',')}|${Boolean(state.terraceUnlocked)}|${state.tiles.map((t) => `${t.id}:${t.type}:${t.fog}`).join(',')}`;
     } else if (openDrawer === 'ledger') {
-      panelKey = `drawer|ledger|${mobile}|${state.selectedTileId}|${selTile ? selTile.fog : ''}|${idleCount}|${tired.length}|${state.villagers.map((v) => `${v.id}:${v.assignedTileId || ''}:${Math.round(v.stamina)}:${Math.floor(v.workpoints)}:${v.sickTerms}`).join(',')}`;
+      panelKey = `drawer|ledger|${mobile}|${state.selectedTileId}|${selTile ? selTile.fog : ''}|${grainFloor}|${idleCount}|${tired.length}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.hasDorm}|${popSummary.canRecruitNow}|${popSummary.recruitOnCooldown}|${popSummary.migrationReady}|${popSummary.migrationReason || ''}|${state.lastRecruitTerm ?? -1}|${state.villagers.map((v) => `${v.id}:${v.assignedTileId || ''}:${Math.round(v.stamina)}:${Math.floor(v.workpoints)}:${v.sickTerms}`).join(',')}`;
     } else if (openDrawer === 'contest') {
       panelKey = `drawer|contest|${state.contest.active}|${state.contest.targetTileId}|${state.contest.remainingTerms}|${state.contest.cooldownTerms}|${state.redFlags}|${grainFloor}|${Math.floor(state.seasonWorkpoints)}|${state.hadSickThisSeason}|${state.tiles.map((t) => `${t.id}:${t.fog}:${getTileWorkers(state, t.id).length}`).join(',')}`;
     } else if (openDrawer === 'tech') {
@@ -1009,6 +1037,14 @@ function renderHud() {
       state.contest.cooldownTerms,
       state.autoPause,
       curLv,
+      popSummary.count,
+      popSummary.cap,
+      popSummary.vacant,
+      popSummary.canRecruitNow,
+      popSummary.recruitOnCooldown,
+      popSummary.migrationReady,
+      popSummary.migrationReason || '',
+      state.lastRecruitTerm ?? -1,
       workers.map((w) => `${w.id}:${Math.round(w.stamina)}`).join(',')
     ].join('|');
   }
@@ -1032,6 +1068,7 @@ function renderHud() {
         selectedTile: selTile,
         enterAnim,
         buildCategory,
+        popSummary,
         isBlueprintUnlocked,
         getPlacedCount,
         getTileWorkers,
@@ -1047,6 +1084,7 @@ function renderHud() {
       const canEnter = Boolean(pos && pos.enterable && selTile.fog === 'unlocked');
       const nextUp = selTile.fog === 'unlocked' ? getNextBuildingUpgrade(state, selTile.id) : null;
       const curLv = (state.buildingLevels && state.buildingLevels[selTile.id]) || selTile.level || 1;
+      const dormStats = selTile.kind === 'dorm' ? getDormStats(curLv) : null;
       if (panelMode === 'quick') {
         html = renderQuickBarHtml({
           state,
@@ -1061,6 +1099,8 @@ function renderHud() {
           enterAnim,
           nextUp,
           curLv,
+          popSummary,
+          dormStats,
           computeCropYieldBreakdown
         });
       } else if (panelMode === 'detail') {
@@ -1075,6 +1115,8 @@ function renderHud() {
           nextUp,
           curLv,
           enterAnim,
+          popSummary,
+          dormStats,
           computeCropYieldBreakdown
         });
       }
@@ -1092,7 +1134,7 @@ function renderHud() {
   const ledgerAlert = tired.length > 0 || sickCount > 0;
   const techReady = hasAffordableTech();
   const contestActive = Boolean(state.contest.active);
-  const dockKey = `${mobile}|${openDrawer || ''}|${placementActive}|${state.techs.length}|${msDone}|${ledgerAlert}|${contestActive}|${techReady}`;
+  const dockKey = `${mobile}|${openDrawer || ''}|${placementActive}|${state.techs.length}|${msDone}|${popSummary.count}|${popSummary.cap}|${ledgerAlert}|${contestActive}|${techReady}`;
   if (dockKey !== mountKeys.dock) {
     mountKeys.dock = dockKey;
     mounts.dock.innerHTML = renderDockHtml({
@@ -1101,6 +1143,8 @@ function renderHud() {
       techCount: state.techs.length,
       techTotal: STAGE1_TECHS.length,
       msDone,
+      villagerCount: popSummary.count,
+      popSummary,
       ledgerAlert,
       contestActive,
       techReady,
@@ -1205,17 +1249,12 @@ document.addEventListener('click', (e) => {
       renderHud();
       return;
     case 'start-build': {
-      const typeId = el.dataset.type;
-      const item = BUILDING_CATALOG[typeId];
-      if (!item) return;
-      haptic(10);
-      sfx.tap();
-      openDrawer = null;
-      panelMode = 'none';
-      cropPickerOpen = false;
-      if (world3d) {
-        world3d.enterBuildMode(typeId, state);
-      }
+      if (!startBuildPlacement(el.dataset.type)) return;
+      renderHud();
+      return;
+    }
+    case 'open-build-dorm': {
+      if (!startBuildPlacement('dorm')) return;
       renderHud();
       return;
     }
@@ -1315,6 +1354,32 @@ document.addEventListener('click', (e) => {
       })) {
         markDirty();
       }
+      break;
+    }
+    case 'recruit-villager': {
+      haptic(14);
+      const targetTileId = el.dataset.tile || null;
+      const res = recruitVillager(state, targetTileId);
+      if (handleSimAction(res, {
+        onOk: () => sfx.assign(2),
+        burstTileId: res?.tileId || targetTileId,
+        burstKind: 'upgrade',
+        popupTileId: res?.tileId || targetTileId,
+        popupText: '+1 新社员',
+        popupTone: 'gold'
+      })) {
+        markDirty();
+      }
+      break;
+    }
+    case 'open-drawer': {
+      haptic(8);
+      sfx.tap();
+      exitBuildFlow();
+      openDrawer = el.dataset.drawer || 'ledger';
+      panelMode = 'none';
+      cropPickerOpen = false;
+      world3d?.setSelectedTile?.(null);
       break;
     }
     case 'drawer':

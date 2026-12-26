@@ -27,7 +27,7 @@ export const BUILDING_CATALOG = {
     costGrain: 0,
     costWorkpoints: 0,
     icon: 'hq',
-    desc: '红星生产大队第三小队队部，可免费搬迁、可进 3D 室内、可升 Lv.3。'
+    desc: '红星生产大队第三小队队部，自带 2 个床位，可免费搬迁、可进 3D 室内、可升 Lv.3。'
   },
   canal_sluice: {
     id: 'canal_sluice',
@@ -280,7 +280,7 @@ export const BUILDING_CATALOG = {
   },
   dorm: {
     id: 'dorm',
-    name: '社员砖瓦院',
+    name: '社员民房',
     kind: 'dorm',
     category: 'village',
     w: 3,
@@ -296,15 +296,15 @@ export const BUILDING_CATALOG = {
     placementRule: 'flat',
     unlock: { kind: 'always' },
     maxWorkers: 0,
-    labelY: 3.6,
+    labelY: 4.2,
     icon: 'workers',
     aura: {
       radius: 0,
       kind: 'dorm',
       color: '#b53126',
-      label: '全队休整体力恢复 +25%'
+      label: '人口上限 +4 · 休整 +10%（可升Lv.3）'
     },
-    desc: '改善社员居住条件，每座提升休整体力恢复 +25%；瞬间落成'
+    desc: '增加人口上限并可招募社员（Lv.1 +4人 / Lv.2 +7人 / Lv.3 +12人），兼顾休整体力恢复；瞬间落成'
   },
   threshing: {
     id: 'threshing',

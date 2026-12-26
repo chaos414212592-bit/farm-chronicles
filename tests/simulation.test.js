@@ -56,7 +56,18 @@ import {
   placeBuilding,
   moveBuilding,
   demolishBuilding,
-  removeRoadAt
+  removeRoadAt,
+  POP_GRAIN_PER_TERM,
+  HQ_POP_CAP,
+  RECRUIT_COST_GRAIN,
+  DORM_LEVEL_STATS,
+  getDormStats,
+  getPopulationCap,
+  getDormRestBonus,
+  getPopulationSummary,
+  createRecruitVillager,
+  recruitVillager,
+  getNextBuildingUpgrade
 } from '../src/engine/simulation.js';
 
 const fixedRng = () => 0.5;
@@ -123,17 +134,45 @@ test('terrainMath pure-JS 10x bounds, canal distance, elevation, zones, and grid
   }
 });
 
-test('initial state matches simplified 5-unit starter village (5 tiles, 14 roads, 10 villagers with 7 idle) and 10x building caps', () => {
+test('initial state matches 7-unit starter village (7 tiles incl. D1/D2 dorms, 14 roads, 10/10 villagers) and 10x building caps', () => {
   const s = createInitialState();
   assert.equal(s.year, 1965);
   assert.equal(s.termIndex, 2);
   assert.equal(s.grain, 460);
-  assert.equal(s.tiles.length, 5);
-  assert.deepEqual(s.tiles.map((t) => t.id), ['A1', 'A2', 'B1', 'B2', 'C2']);
+  assert.equal(s.tiles.length, 7);
+  assert.deepEqual(s.tiles.map((t) => t.id), ['A1', 'A2', 'D1', 'D2', 'B1', 'B2', 'C2']);
   assert.equal(s.villagers.length, 10);
   assert.equal(getIdleVillagers(s).length, 7);
   assert.equal(s.roads.length, 14);
   assert.equal(s.nextEntitySeq, 10);
+  assert.equal(s.nextVillagerSeq, 11);
+  assert.equal(s.lastRecruitTerm, -99);
+  assert.equal(s.buildingLevels.D1, 1);
+  assert.equal(s.buildingLevels.D2, 1);
+
+  // Starter housing cap = HQ (2) + D1 (4) + D2 (4) = 10, rest bonus = 0.10 + 0.10 = 0.20
+  assert.equal(HQ_POP_CAP, 2);
+  assert.equal(POP_GRAIN_PER_TERM, 9);
+  assert.equal(RECRUIT_COST_GRAIN, 55);
+  assert.equal(getPopulationCap(s), 10);
+  assert.equal(getDormRestBonus(s), 0.2);
+
+  // Verify D1 & D2 sit cleanly on flat land, outside canal, with ZERO overlap with buildings or starter roads
+  for (const dormId of ['D1', 'D2']) {
+    const d = s.tiles.find((t) => t.id === dormId);
+    assert.ok(d && d.kind === 'dorm' && d.fog === 'unlocked');
+    const v = validatePlacement(s, 'dorm', d.gx, d.gz, d.rotStep, dormId);
+    assert.equal(v.ok, true, `${dormId} placement must be valid: ${v.reason}`);
+    for (let ix = d.gx; ix < d.gx + d.w; ix++) {
+      for (let iz = d.gz; iz < d.gz + d.d; iz++) {
+        assert.equal(
+          s.roads.some((r) => r.gx === ix && r.gz === iz),
+          false,
+          `${dormId} cell (${ix},${iz}) must not overlap any starter road`
+        );
+      }
+    }
+  }
 
   const b1 = s.tiles.find((t) => t.id === 'B1');
   assert.equal(b1.cropProgress, 38);
@@ -142,6 +181,9 @@ test('initial state matches simplified 5-unit starter village (5 tiles, 14 roads
   assert.equal(BUILDING_CATEGORIES.length, 5);
   assert.equal(BUILDABLE_IDS.length, 13);
   assert.ok(BUILDING_CATALOG.hq && BUILDING_CATALOG.canal_sluice && BUILDING_CATALOG.well);
+  assert.equal(BUILDING_CATALOG.dorm.name, '社员民房');
+  assert.equal(BUILDING_CATALOG.dorm.labelY, 4.2);
+  assert.match(BUILDING_CATALOG.hq.desc, /2 个床位/);
 
   // Raised 10x map building caps
   const expectedCaps = {
@@ -473,7 +515,8 @@ test('well 12m irrigation aura and all 5 spatial synergies (granary, livestock, 
   sRes.workpoints = 200;
   sRes.villagers.forEach((v) => { v.assignedTileId = null; });
   // Unlock 3rd field far away so research blueprint unlocks
-  const f3 = placeBuilding(sRes, 'field', -17, -4, 0);
+  const f3 = placeBuilding(sRes, 'field', -21, -4, 0);
+  assert.equal(f3.ok, true);
   f3.tile.fog = 'unlocked';
   // Place research next to B1 at (-15, 2) -> world (-27, 7), dist to B1 (-18, 8) = 9.05m <= 14m
   const rBuild = placeBuilding(sRes, 'research', -15, 2, 0);
@@ -495,26 +538,26 @@ test('well 12m irrigation aura and all 5 spatial synergies (granary, livestock, 
     'research aura should boost crop growth by exactly +10%'
   );
 
-  // 5. Dorm (+25% idle stamina recovery per active dorm)
+  // 5. Dorm (starter 2×Lv.1 = +20%, +1 Lv.1 = +30%, upgrading one to Lv.2 = +38%)
   const sDorm = createInitialState();
   sDorm.grain = 600;
-  sDorm.workpoints = 200;
+  sDorm.workpoints = 300;
   const idleV = sDorm.villagers.find((v) => v.id === 'v3');
   idleV.stamina = 50;
   tickDay(sDorm, fixedRng);
-  assert.equal(idleV.stamina, 55.5, '0 dorms -> +5.5 idle recovery');
+  assert.ok(Math.abs(idleV.stamina - 56.6) < 1e-6, '2 starter Lv.1 dorms -> +20% (+6.6) idle recovery');
 
-  const dormSpot1 = findNearestValidSpot(sDorm, 'dorm', -16, -2, 0);
-  assert.equal(placeBuilding(sDorm, 'dorm', dormSpot1.gx, dormSpot1.gz, 0).ok, true);
+  const dormSpot1 = findNearestValidSpot(sDorm, 'dorm', -20, -2, 0);
+  const newDorm = placeBuilding(sDorm, 'dorm', dormSpot1.gx, dormSpot1.gz, 0);
+  assert.equal(newDorm.ok, true);
   idleV.stamina = 50;
   tickDay(sDorm, fixedRng);
-  assert.ok(Math.abs(idleV.stamina - 56.875) < 1e-6, '1 dorm -> +6.875 (+25%) idle recovery');
+  assert.ok(Math.abs(idleV.stamina - 57.15) < 1e-6, '3 Lv.1 dorms -> +30% (+7.15) idle recovery');
 
-  const dormSpot2 = findNearestValidSpot(sDorm, 'dorm', -16, -2, 0);
-  assert.equal(placeBuilding(sDorm, 'dorm', dormSpot2.gx, dormSpot2.gz, 0).ok, true);
+  assert.equal(upgradeBuilding(sDorm, newDorm.tile.id).ok, true);
   idleV.stamina = 50;
   tickDay(sDorm, fixedRng);
-  assert.ok(Math.abs(idleV.stamina - 58.25) < 1e-6, '2 dorms -> +8.25 (+50%) idle recovery');
+  assert.ok(Math.abs(idleV.stamina - 57.59) < 1e-6, '2 Lv.1 + 1 Lv.2 dorms -> +38% (+7.59) idle recovery');
 });
 
 test('soybean green manure and organic manure restore soil fertility', () => {
@@ -623,11 +666,16 @@ test('dynamic kind-based upgrades (granary, research, livestock) + indoor action
   s.workpoints = 2600;
 
   // Build 3rd field + research + livestock
-  const f3 = placeBuilding(s, 'field', -17, -2, 0);
+  const f3Spot = findNearestValidSpot(s, 'field', -22, -2, 0);
+  const f3 = placeBuilding(s, 'field', f3Spot.gx, f3Spot.gz, 0);
+  assert.equal(f3.ok, true);
   f3.tile.fog = 'unlocked';
-  const rBuild = placeBuilding(s, 'research', -2, -4, 0);
+  const rSpot = findNearestValidSpot(s, 'research', -16, 2, 0);
+  const rBuild = placeBuilding(s, 'research', rSpot.gx, rSpot.gz, 0);
+  assert.equal(rBuild.ok, true);
   rBuild.tile.fog = 'unlocked';
-  const lBuild = placeBuilding(s, 'livestock', -16, 4, 0);
+  const lSpot = findNearestValidSpot(s, 'livestock', -20, 6, 0);
+  const lBuild = placeBuilding(s, 'livestock', lSpot.gx, lSpot.gz, 0);
   assert.equal(lBuild.ok, true);
 
   // Upgrade A2 granary Lv.1 -> Lv.2 -> Lv.3
@@ -757,3 +805,240 @@ test('events (spring_cold, mangzhong_rush, summer_storm), getGrainForecast, push
   assert.ok(sFest.villagers[1].stamina >= 80);
   assert.equal(sFest.villagers[0].stamina, 64.5);
 });
+
+test('housing system: building new dorm and upgrading Lv.1 -> Lv.2 -> Lv.3 scales popCap, restBonus, and morale', () => {
+  const s = createInitialState();
+  s.grain = 1200;
+  s.workpoints = 1000;
+  s.morale = 70;
+
+  assert.deepEqual(DORM_LEVEL_STATS[1], { cap: 4, restBonus: 0.10, title: '土坯民房' });
+  assert.deepEqual(DORM_LEVEL_STATS[2], { cap: 7, restBonus: 0.18, title: '青砖瓦房院' });
+  assert.deepEqual(DORM_LEVEL_STATS[3], { cap: 12, restBonus: 0.28, title: '二层新村小楼' });
+  assert.deepEqual(getDormStats(0), DORM_LEVEL_STATS[1]);
+  assert.deepEqual(getDormStats(99), DORM_LEVEL_STATS[3]);
+
+  // Starter: HQ (2) + D1 (4) + D2 (4) = 10, rest = 0.20
+  assert.equal(getPopulationCap(s), 10);
+  assert.equal(getDormRestBonus(s), 0.2);
+
+  // Build 3rd dorm -> popCap 10 -> 14, rest 0.20 -> 0.30, buildingLevels set to 1
+  const spot = findNearestValidSpot(s, 'dorm', -20, -2, 0);
+  const res = placeBuilding(s, 'dorm', spot.gx, spot.gz, 0);
+  assert.equal(res.ok, true);
+  assert.equal(s.buildingLevels[res.tile.id], 1);
+  assert.equal(getPopulationCap(s), 14);
+  assert.equal(getDormRestBonus(s), 0.3);
+
+  // Upgrade new dorm Lv.1 -> Lv.2 (cap 4 -> 7, rest 0.10 -> 0.18, morale +2)
+  const next2 = getNextBuildingUpgrade(s, res.tile.id);
+  assert.equal(next2.nextLevel, 2);
+  assert.equal(next2.name, '青砖瓦房院');
+  assert.equal(next2.costGrain, 110);
+  assert.equal(next2.costWorkpoints, 95);
+  assert.equal(upgradeBuilding(s, res.tile.id).ok, true);
+  assert.equal(s.buildingLevels[res.tile.id], 2);
+  assert.equal(getPopulationCap(s), 17);
+  assert.equal(getDormRestBonus(s), 0.38);
+  assert.equal(s.morale, 72);
+
+  // Upgrade new dorm Lv.2 -> Lv.3 (cap 7 -> 12, rest 0.18 -> 0.28, morale +4)
+  const next3 = getNextBuildingUpgrade(s, res.tile.id);
+  assert.equal(next3.nextLevel, 3);
+  assert.equal(next3.name, '二层新村小楼');
+  assert.equal(next3.costGrain, 220);
+  assert.equal(next3.costWorkpoints, 200);
+  assert.equal(upgradeBuilding(s, res.tile.id).ok, true);
+  assert.equal(s.buildingLevels[res.tile.id], 3);
+  assert.equal(getPopulationCap(s), 22);
+  assert.equal(getDormRestBonus(s), 0.48);
+  assert.equal(s.morale, 76);
+  assert.equal(getNextBuildingUpgrade(s, res.tile.id), null);
+
+  // Rest bonus caps cleanly at 1.5 even with many Lv.3 dorms
+  for (let i = 0; i < 6; i++) {
+    const sp = findNearestValidSpot(s, 'dorm', -30 - i * 8, 10, 0);
+    const d = placeBuilding(s, 'dorm', sp.gx, sp.gz, 0);
+    assert.equal(d.ok, true);
+    s.buildingLevels[d.tile.id] = 3;
+    d.tile.level = 3;
+  }
+  assert.equal(getDormRestBonus(s), 1.5);
+});
+
+test('manual recruitVillager deducts 55 grain, enforces 1-per-term cooldown, blocks when full, and resets next term', () => {
+  const s = createInitialState();
+  s.grain = 500;
+  s.workpoints = 200;
+
+  // Blocked when full (10/10)
+  const fullRes = recruitVillager(s, 'D1', fixedRng);
+  assert.equal(fullRes.ok, false);
+  assert.match(fullRes.msg, /床位已满/);
+  assert.equal(getPopulationSummary(s).canRecruitNow, false);
+
+  // Upgrade D1 to Lv.2 -> 3 vacant beds (10/13)
+  assert.equal(upgradeBuilding(s, 'D1').ok, true);
+  assert.equal(getPopulationCap(s), 13);
+  const summaryBefore = getPopulationSummary(s);
+  assert.equal(summaryBefore.vacant, 3);
+  assert.equal(summaryBefore.canRecruitNow, true);
+  assert.equal(summaryBefore.recruitCostGrain, 55);
+
+  // Recruit 1 villager -> deducts 55 grain, adds unique villager, sets cooldown
+  const grainBefore = s.grain;
+  const r1 = recruitVillager(s, 'D1', fixedRng);
+  assert.equal(r1.ok, true);
+  assert.equal(r1.tileId, 'D1');
+  assert.equal(s.grain, grainBefore - RECRUIT_COST_GRAIN);
+  assert.equal(s.villagers.length, 11);
+  assert.equal(r1.villager.id, 'v11');
+  assert.equal(r1.villager.stamina, 92);
+  assert.equal(r1.villager.assignedTileId, null);
+  assert.ok(r1.villager.efficiency >= 0.82 && r1.villager.efficiency <= 1.12);
+  assert.equal(s.lastRecruitTerm, s.totalTermsElapsed);
+  assert.ok(s.recentFeedback.some((f) => f.type === 'recruit' && f.tileId === 'D1' && f.text === '+1 新社员'));
+
+  // Second recruit in same term blocked by cooldown
+  assert.equal(getPopulationSummary(s).recruitOnCooldown, true);
+  assert.equal(getPopulationSummary(s).canRecruitNow, false);
+  const r2 = recruitVillager(s, 'D2', fixedRng);
+  assert.equal(r2.ok, false);
+  assert.match(r2.msg, /本节气已招募/);
+
+  // Advance to next term (disable natural migration via high rng) -> cooldown clears
+  s.dayInTerm = 15;
+  tickDay(s, () => 0.99);
+  assert.equal(getPopulationSummary(s).recruitOnCooldown, false);
+
+  // Insufficient grain blocked
+  s.grain = 40;
+  const lowGrain = recruitVillager(s, null, fixedRng);
+  assert.equal(lowGrain.ok, false);
+  assert.match(lowGrain.msg, /55/);
+
+  // With enough grain, recruiting without explicit tileId picks first unlocked dorm and avoids duplicate names
+  s.grain = 200;
+  const r3 = recruitVillager(s, null, fixedRng);
+  assert.equal(r3.ok, true);
+  assert.equal(s.villagers.length, 12);
+  assert.equal(r3.villager.id, 'v12');
+  const names = s.villagers.map((v) => v.name);
+  assert.equal(new Set(names).size, names.length, 'all villager names must be unique');
+});
+
+test('natural migration on advanceTerm triggers when ready and rng < chance, and stays off when full or low grain/morale', () => {
+  // 1. Does NOT trigger when full (10/10) even with rng = 0.01
+  const sFull = createInitialState();
+  sFull.grain = 900;
+  sFull.morale = 90;
+  sFull.dayInTerm = 15;
+  assert.equal(getPopulationSummary(sFull).migrationReady, false);
+  assert.match(getPopulationSummary(sFull).migrationReason, /床位已满/);
+  tickDay(sFull, () => 0.01);
+  assert.equal(sFull.villagers.length, 10);
+
+  // 2. Does NOT trigger when low grain (< threshold)
+  const sLowGrain = createInitialState();
+  sLowGrain.grain = 400;
+  sLowGrain.workpoints = 200;
+  assert.equal(upgradeBuilding(sLowGrain, 'D1').ok, true);
+  sLowGrain.grain = 200;
+  sLowGrain.morale = 85;
+  sLowGrain.dayInTerm = 15;
+  assert.equal(getPopulationSummary(sLowGrain).migrationReady, false);
+  assert.match(getPopulationSummary(sLowGrain).migrationReason, /存粮需/);
+  tickDay(sLowGrain, () => 0.01);
+  assert.equal(sLowGrain.villagers.length, 10);
+
+  // 3. Does NOT trigger when low morale (< 60)
+  const sLowMorale = createInitialState();
+  sLowMorale.grain = 700;
+  sLowMorale.workpoints = 200;
+  assert.equal(upgradeBuilding(sLowMorale, 'D1').ok, true);
+  sLowMorale.morale = 55;
+  sLowMorale.dayInTerm = 15;
+  assert.equal(getPopulationSummary(sLowMorale).migrationReady, false);
+  assert.match(getPopulationSummary(sLowMorale).migrationReason, /士气需/);
+  tickDay(sLowMorale, () => 0.01);
+  assert.equal(sLowMorale.villagers.length, 10);
+
+  // 4. Triggers cleanly when vacant > 0, grain & morale sufficient, and rng < migrationChance
+  const sMig = createInitialState();
+  sMig.grain = 800;
+  sMig.workpoints = 200;
+  assert.equal(upgradeBuilding(sMig, 'D1').ok, true);
+  sMig.morale = 90; // 0.35 + 0.20 + 0.15 + 0.15 = 0.85
+  const sum = getPopulationSummary(sMig);
+  assert.equal(sum.migrationReady, true);
+  assert.equal(sum.migrationChance, 0.85);
+  assert.match(sum.migrationReason, /85%/);
+
+  // rng above chance -> no migration
+  sMig.dayInTerm = 15;
+  tickDay(sMig, () => 0.95);
+  assert.equal(sMig.villagers.length, 10);
+
+  // rng below chance -> newcomer migrates in!
+  sMig.dayInTerm = 15;
+  tickDay(sMig, () => 0.2);
+  assert.equal(sMig.villagers.length, 11);
+  assert.ok(sMig.recentFeedback.some((f) => f.type === 'recruit' && f.text === '+1 新户迁入'));
+  assert.match(sMig.chronicle[0].title, /新户迁入/);
+});
+
+test('per-capita grain consumption scales with villager count in getGrainForecast and tickDay', () => {
+  const s = createInitialState();
+  s.grain = 1000;
+  s.villagers.forEach((v) => { v.assignedTileId = null; });
+
+  // 10 villagers -> 90/term = 6/day
+  assert.equal(getGrainForecast(s).burnPerTerm, 90);
+
+  // Add 2 villagers -> 12 villagers -> 12 * 9 = 108/term = 7.2/day
+  s.villagers.push(createRecruitVillager(s, fixedRng));
+  s.villagers.push(createRecruitVillager(s, fixedRng));
+  assert.equal(s.villagers.length, 12);
+  assert.equal(getGrainForecast(s).burnPerTerm, 108);
+
+  const before = s.grain;
+  tickDay(s, fixedRng);
+  assert.ok(Math.abs((before - s.grain) - (108 / 15)) < 1e-6, '12 villagers burn 108/15 = 7.2 grain/day');
+
+  // With active labor contest (1.15x) -> Math.round(108 * 1.15) = 124
+  s.contest.active = true;
+  assert.equal(getGrainForecast(s).burnPerTerm, Math.round(12 * POP_GRAIN_PER_TERM * 1.15));
+});
+
+test('demolishBuilding blocks demolishing a dorm when it would drop popCap below villagers.length, and allows when spare beds exist', () => {
+  const s = createInitialState();
+  s.grain = 600;
+  s.workpoints = 300;
+
+  // At 10/10, demolishing D1 or D2 would drop popCap to 6 < 10 -> blocked
+  const blockD1 = demolishBuilding(s, 'D1');
+  assert.equal(blockD1.ok, false);
+  assert.match(blockD1.msg, /仍有社员居住/);
+  assert.equal(getPopulationCap(s), 10);
+
+  // Place a 3rd dorm -> popCap 14 (4 spare beds)
+  const spot = findNearestValidSpot(s, 'dorm', -20, -2, 0);
+  const d3 = placeBuilding(s, 'dorm', spot.gx, spot.gz, 0);
+  assert.equal(d3.ok, true);
+  assert.equal(getPopulationCap(s), 14);
+
+  // Recruit 1 villager -> 11/14 -> demolishing any Lv.1 dorm drops cap to 10 < 11 -> blocked!
+  assert.equal(recruitVillager(s, d3.tile.id, fixedRng).ok, true);
+  assert.equal(s.villagers.length, 11);
+  assert.equal(demolishBuilding(s, d3.tile.id).ok, false);
+
+  // Upgrade D2 to Lv.2 (+3 beds -> 11/17) -> demolishing Lv.1 d3 leaves 13 >= 11 -> allowed!
+  assert.equal(upgradeBuilding(s, 'D2').ok, true);
+  assert.equal(getPopulationCap(s), 17);
+  const delOk = demolishBuilding(s, d3.tile.id);
+  assert.equal(delOk.ok, true);
+  assert.equal(delOk.refundGrain, 20);
+  assert.equal(delOk.refundWp, 15);
+  assert.equal(getPopulationCap(s), 13);
+});
+

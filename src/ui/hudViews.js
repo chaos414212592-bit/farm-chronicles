@@ -44,8 +44,15 @@ function getIndoorSpotIconName(spot) {
   return 'locate';
 }
 
+function fallbackDormStats(level = 1) {
+  const lv = Math.max(1, Math.min(3, Math.floor(Number(level) || 1)));
+  if (lv === 3) return { cap: 12, restBonus: 0.28, title: '二层新村小楼' };
+  if (lv === 2) return { cap: 7, restBonus: 0.18, title: '青砖瓦房院' };
+  return { cap: 4, restBonus: 0.10, title: '土坯民房' };
+}
+
 /**
- * 1. 顶部主控条（印章品牌 + 节气进度与天气 + 凹槽变速轨道 + 静音 + 4 列资源条）
+ * 1. 顶部主控条（印章品牌 + 节气进度与天气 + 凹槽变速轨道 + 静音 + 5 列资源条）
  */
 export function renderTopHudHtml({
   state,
@@ -56,6 +63,7 @@ export function renderTopHudHtml({
   idleCount,
   msDone,
   forecast,
+  popSummary = null,
   muted,
   grainDanger,
   weatherClass,
@@ -72,19 +80,26 @@ export function renderTopHudHtml({
   const wIcon = getWeatherIconName(state.weather, weatherClass, state.droughtActive);
   const wChipCls = getWeatherChipClass(state.weather, weatherClass, state.droughtActive);
 
-  const grainLabel = mobile
-    ? (grainDanger || lowRunway ? `口粮·${runwayText}` : '口粮')
-    : `集体口粮 · ${runwayText}`;
+  const popCount = popSummary?.count ?? (Array.isArray(state?.villagers) ? state.villagers.length : 0);
+  const popCap = popSummary?.cap ?? Math.max(popCount, 10);
+  const popVacant = popSummary?.vacant ?? Math.max(0, popCap - popCount);
+  const popBurn = Math.round(popSummary?.burnPerTerm ?? fc.burnPerTerm ?? popCount * 9);
 
-  const wpLabel = mobile
-    ? `工分·闲${idleCount}`
-    : `工分 (闲${idleCount})`;
+  const grainLabel = mobile
+    ? (grainDanger || lowRunway ? `粮·${runwayText}` : '口粮')
+    : `口粮 · ${runwayText}`;
+
+  const popLabel = idleCount > 0
+    ? (mobile ? `人·闲${idleCount}` : `人口·闲${idleCount}`)
+    : '人口';
+
+  const wpLabel = '工分';
 
   const manureLabel = mobile
     ? `肥·气${moraleRound}`
-    : `农家肥 · 士气${moraleRound}`;
+    : `农家肥·气${moraleRound}`;
 
-  const flagLabel = mobile ? '红旗/跃迁' : '红旗 · 跃迁';
+  const flagLabel = mobile ? '红旗' : '红旗·跃迁';
   const brandSub = inMode === 'interior' && inTile
     ? `室内场景 · ${inTile.name}`
     : '1965–1978 · 红星三小队';
@@ -115,9 +130,13 @@ export function renderTopHudHtml({
       </div>
 
       <div class="hud-pill res-group">
-        <div class="res-item ${grainDanger ? 'danger' : ''}" title="每节气约耗粮 ${Math.round(fc.burnPerTerm || 0)} 斤，底线 ${state.grainWarningLine} 斤">
+        <div class="res-item ${grainDanger ? 'danger' : ''}" title="每节气 ${popCount}人×9斤=${popBurn}斤，底线 ${state.grainWarningLine} 斤">
           <span class="res-k">${icon('grain', { size: 13, className: 'res-ico grain' })}<span>${grainLabel}</span></span>
           <span id="res-val-grain" class="res-val tabular ${resBump.grain || ''}">${grainFloor}斤</span>
+        </div>
+        <div id="btn-pop-ledger" class="res-item res-pop ${popVacant > 0 ? 'has-vacant' : ''}" role="button" tabindex="0" data-action="open-drawer" data-drawer="ledger" title="全村人口 ${popCount}/${popCap}（空余 ${popVacant} 床位，闲置 ${idleCount} 人）· 点击打开社员与人口账本">
+          <span class="res-k">${icon('workers', { size: 13, className: 'res-ico pop' })}<span>${popLabel}</span>${popVacant > 0 ? `<em class="pop-vacant-badge tabular">空${popVacant}</em>` : ''}</span>
+          <span id="res-val-pop" class="res-val tabular ${resBump.pop || ''}">${popCount}/${popCap}</span>
         </div>
         <div class="res-item ${idleCount > 0 ? 'clickable' : ''}" ${idleCount > 0 ? 'id="btn-auto-assign" role="button" tabindex="0" data-action="auto-assign" title="点击一键智能派工"' : ''}>
           <span class="res-k">${icon('workpoints', { size: 13, className: 'res-ico wp' })}<span>${wpLabel}</span>${idleCount > 0 ? '<em class="idle-cta">派</em>' : ''}</span>
@@ -259,7 +278,7 @@ function compactAuraTag(aura, auraLabel) {
     if (aura.kind === 'livestock' && r > 0) return `${r}m畜圈护地`;
     if (aura.kind === 'research' && r > 0) return `${r}m农技+10%`;
     if (aura.kind === 'threshing' && r > 0) return `${r}m碾场+15%`;
-    if (aura.kind === 'dorm') return '全队休整+25%';
+    if (aura.kind === 'dorm') return '民房扩人口·休整';
     if (aura.label) return aura.label;
   }
   return auraLabel || '';
@@ -403,6 +422,8 @@ export function renderQuickBarHtml({
   enterAnim,
   nextUp,
   curLv,
+  popSummary = null,
+  dormStats = null,
   computeCropYieldBreakdown
 }) {
   if (!tile) return '';
@@ -449,7 +470,15 @@ export function renderQuickBarHtml({
   } else if (tile.kind === 'well') {
     metaHtml = `<span class="qb-pill syn-water">${icon('well', { size: 12 })}<span>12m灌溉圈</span></span>`;
   } else if (tile.kind === 'dorm') {
-    metaHtml = `<span class="qb-pill syn-green">${icon('dorm', { size: 12 })}<span>休整回体+25%</span></span>`;
+    const ds = dormStats || fallbackDormStats(curLv);
+    const popCount = popSummary?.count ?? (Array.isArray(state?.villagers) ? state.villagers.length : 0);
+    const popCap = popSummary?.cap ?? Math.max(popCount, 10);
+    const restPct = Math.round((ds.restBonus ?? 0.1) * 100);
+    metaHtml = `
+      <span class="qb-pill tabular">Lv.${curLv}</span>
+      <span class="qb-pill syn-green tabular">${icon('dorm', { size: 12 })}<span>床位 +${ds.cap}</span></span>
+      <span class="qb-pill tabular">${icon('workers', { size: 12 })}<span>人口 ${popCount}/${popCap}</span></span>
+      <span class="qb-pill syn-green tabular">休整+${restPct}%</span>`;
   } else if (tile.kind === 'threshing') {
     metaHtml = `<span class="qb-pill syn-gold">${icon('threshing', { size: 12 })}<span>12m工分+15%</span></span>`;
   } else if (tile.kind === 'outpost') {
@@ -550,6 +579,24 @@ export function renderQuickBarHtml({
     const ops = [];
     if (canEnter) {
       ops.push(`<button id="btn-enter-interior" class="qb-act-btn btn-water" data-action="enter-interior" data-tile="${tile.id}">${icon('enter-door', { size: 14 })}<span>进室内</span></button>`);
+    }
+    if (tile.kind === 'dorm' && tile.fog === 'unlocked') {
+      const ps = popSummary || {
+        count: state.villagers.length,
+        cap: state.villagers.length,
+        vacant: 0,
+        canRecruitNow: false,
+        recruitCostGrain: 55,
+        recruitOnCooldown: false
+      };
+      const recruitCost = ps.recruitCostGrain ?? 55;
+      const canRecruit = Boolean(ps.canRecruitNow);
+      const recruitBtnLabel = ps.vacant <= 0
+        ? '床位已满'
+        : ps.recruitOnCooldown
+        ? '本节已招'
+        : `招募(-${recruitCost}斤)`;
+      ops.push(`<button id="qb-recruit" class="qb-act-btn ${canRecruit ? 'btn-green' : ''}" data-action="recruit-villager" data-tile="${tile.id}" ${!canRecruit ? 'disabled' : ''} title="花 ${recruitCost} 斤口粮立即招募 1 名新社员（每节气限 1 次）">${icon('workers', { size: 13 })}<span>${recruitBtnLabel}</span></button>`);
     }
     if (nextUp) {
       const canAfford = state.grain >= nextUp.costGrain && state.workpoints >= nextUp.costWorkpoints;

@@ -1,4 +1,4 @@
-// 第一阶段自由营造版：5 座核心初始建筑 + 14 格村落土路 + 10 名社员（1965年 · 惊蛰）
+// 第一阶段自由营造版：7 座核心初始建筑（含 2 座社员民房）+ 14 格村落土路 + 10 名社员（1965年 · 惊蛰）
 
 import { GRID_CELL, gridToWorld } from './terrainMath.js';
 import { BUILDING_CATALOG } from './buildingCatalog.js';
@@ -52,7 +52,7 @@ export function createInitialTiles() {
       fog: 'unlocked',
       movable: true,
       demolishable: false,
-      diaryNote: '红星生产大队第三小队队部。黑板报上写着“鼓足干劲，保住全队口粮底线”，墙角挂着生产大队工分账本。'
+      diaryNote: '红星生产大队第三小队队部，自带 2 个值班床位。黑板报上写着“鼓足干劲，保住全队口粮底线”，墙角挂着生产大队工分账本。'
     }),
     makeStarterTile('A2', 'granary', -11, -3, 0, {
       name: '集体粮仓',
@@ -60,6 +60,16 @@ export function createInitialTiles() {
       movable: true,
       demolishable: true,
       diaryNote: '土坯瓦顶集体粮仓，当前存粮 460 斤，可为 14m 内周边农田提供 +6% 产粮加成。低于 300 斤警戒线会引发慌乱！'
+    }),
+    makeStarterTile('D1', 'dorm', -15, -3, 0, {
+      name: '社员民房（西院）',
+      fog: 'unlocked',
+      diaryNote: '土坯瓦顶的社员民房，提供 4 个床位与 +10% 休整体力恢复；可招募新社员并升级为青砖瓦房院与二层小楼。'
+    }),
+    makeStarterTile('D2', 'dorm', -2, -4, 0, {
+      name: '社员民房（东院）',
+      fog: 'unlocked',
+      diaryNote: '大队部旁的社员民房，提供 4 个床位；新建或升级民房腾出空床位后，每节气可自然迁入或花口粮立即招募新社员！'
     }),
     makeStarterTile('B1', 'field', -11, 2, 0, {
       name: '熟田一号（黑土）',
@@ -163,13 +173,15 @@ export function createInitialState() {
 
     // 已解锁科技与建筑等级（支持任意动态 ID 升至 Lv.3）
     techs: [],
-    buildingLevels: { A1: 1, A2: 1 },
+    buildingLevels: { A1: 1, A2: 1, D1: 1, D2: 1 },
     indoorCooldowns: {},
 
-    // 5 座初始建筑 + 14 格道路 + 10 名社员（7 名闲置待命）
+    // 7 座初始建筑 + 14 格道路 + 10 名社员（7 名闲置待命，人口 10/10）
     tiles: createInitialTiles(),
     roads: createInitialRoads(),
     nextEntitySeq: 10,
+    nextVillagerSeq: 11,
+    lastRecruitTerm: -99,
     villagers: createInitialVillagers(),
     selectedTileId: 'B2',
 
@@ -188,10 +200,10 @@ export function createInitialState() {
       {
         stamp: '1965年 · 惊蛰',
         title: '红星生产大队第三小队开账',
-        text: '老队长陈大柱翻开新账本：眼下村头只有大队部、粮仓、两块熟田和淤塞古渠，7 名社员正待命！打开底栏「营造」自由开垦熟田、建畜圈与民居，再给熟田二号（B2）养养地力！'
+        text: '老队长陈大柱翻开新账本：眼下村头有大队部、粮仓、东西两院社员民房、两块熟田和淤塞古渠，10 名社员刚好住满，7 人正待命！打开底栏「营造」自由开垦熟田、建畜圈或加盖/升级民房扩员，再给熟田二号（B2）养养地力！'
       }
     ],
-    lastToast: '1965年惊蛰开局：点击底栏「营造」自由规划村落，或点选 B2 熟田播下大豆绿肥！'
+    lastToast: '1965年惊蛰开局：点击底栏「营造」自由规划村落与民房，或点选 B2 熟田播下大豆绿肥！'
   };
 
   recomputeSpatialSynergies(state);

@@ -19,9 +19,16 @@ const KIND_CN_NAME = {
   outpost: '农机驿棚',
   canal: '古渠水闸',
   well: '电灌机井',
-  dorm: '社员砖瓦院',
+  dorm: '社员民房',
   threshing: '晒谷石碾场'
 };
+
+function fallbackDormStats(level = 1) {
+  const lv = Math.max(1, Math.min(3, Math.floor(Number(level) || 1)));
+  if (lv === 3) return { cap: 12, restBonus: 0.28, title: '二层新村小楼' };
+  if (lv === 2) return { cap: 7, restBonus: 0.18, title: '青砖瓦房院' };
+  return { cap: 4, restBonus: 0.10, title: '土坯民房' };
+}
 
 function stripParen(str) {
   return String(str || '').replace(/（.*）/, '');
@@ -142,11 +149,15 @@ export function renderDockHtml({
   techTotal = STAGE1_TECHS.length,
   msDone = 0,
   villagerCount = 10,
+  popSummary = null,
   ledgerAlert = false,
   contestActive = false,
   techReady = false
 } = {}) {
   const icoSize = mobile ? 17 : 16;
+  const popCount = popSummary?.count ?? villagerCount;
+  const popCap = popSummary?.cap ?? null;
+  const ledgerBadge = popCap ? `${popCount}/${popCap}` : String(popCount);
   const tabs = [
     {
       id: 'tab-build',
@@ -164,7 +175,7 @@ export function renderDockHtml({
       ico: 'tab-ledger',
       label: mobile ? '账本' : '账本派工',
       shortLabel: '账本',
-      badge: String(villagerCount),
+      badge: ledgerBadge,
       dotCls: ledgerAlert ? 'warn' : ''
     },
     {
@@ -238,6 +249,8 @@ export function renderInspectorHtml({
   nextUp = null,
   curLv = 1,
   enterAnim = false,
+  popSummary = null,
+  dormStats = null,
   computeCropYieldBreakdown
 } = {}) {
   if (!state || !tile) return '';
@@ -247,6 +260,8 @@ export function renderInspectorHtml({
     ? '牧场饲养日志'
     : tile.kind === 'research'
     ? '科技屋试验簿'
+    : tile.kind === 'dorm'
+    ? '民房安置簿'
     : tile.fog === 'preview'
     ? '勘探工程簿'
     : tile.fog === 'shrouded'
@@ -255,7 +270,8 @@ export function renderInspectorHtml({
 
   // Building operations (Enter Interior & Lv Upgrade)
   let buildingOps = '';
-  if (canEnter || nextUp) {
+  const isMaxedDorm = tile.kind === 'dorm' && tile.fog === 'unlocked' && !nextUp && curLv >= 3;
+  if (canEnter || nextUp || isMaxedDorm) {
     const grainOk = nextUp ? state.grain >= nextUp.costGrain : false;
     const wpOk = nextUp ? state.workpoints >= nextUp.costWorkpoints : false;
     const canAffordUp = Boolean(nextUp && grainOk && wpOk);
@@ -281,10 +297,10 @@ export function renderInspectorHtml({
               ${icon('upgrade', { size: 14 })}
               <span>扩建蜕变至 Lv.${nextUp.nextLevel}</span>
             </button>
-          </div>` : canEnter ? `
+          </div>` : (canEnter || isMaxedDorm) ? `
           <div class="maxed-seal-strip">
             ${icon('check-seal', { size: 15 })}
-            <span>已蜕变为最高级 Lv.3 现代 3D 建筑形态</span>
+            <span>${tile.kind === 'dorm' ? '已扩建为最高级 Lv.3 二层新村小楼' : '已蜕变为最高级 Lv.3 现代 3D 建筑形态'}</span>
           </div>` : ''}
       </div>`;
   }
@@ -460,10 +476,63 @@ export function renderInspectorHtml({
         <span><strong>12m 电灌圈</strong>持续为周边农田提供自动渠灌保墒，抵御伏旱缺水。</span>
       </div>`;
   } else if (tile.kind === 'dorm') {
+    const ds = dormStats || fallbackDormStats(curLv);
+    const ps = popSummary || {
+      count: state.villagers.length,
+      cap: Math.max(state.villagers.length, 10),
+      vacant: Math.max(0, Math.max(state.villagers.length, 10) - state.villagers.length),
+      hasDorm: true,
+      burnPerTerm: state.villagers.length * 9,
+      canRecruitNow: false,
+      recruitCostGrain: 55,
+      recruitOnCooldown: false,
+      migrationReady: false,
+      migrationChance: 0,
+      migrationReason: '需空余床位与充足口粮'
+    };
+    const restPct = Math.round((ds.restBonus ?? 0.1) * 100);
+    const occPct = Math.min(100, Math.round((ps.count / Math.max(1, ps.cap)) * 100));
+    const recruitCost = ps.recruitCostGrain ?? 55;
+    const canRecruit = Boolean(ps.canRecruitNow);
+    const disabledReason = canRecruit
+      ? ''
+      : ps.vacant <= 0
+      ? '全村床位已满，请升级本院或加建民房扩充床位'
+      : ps.recruitOnCooldown
+      ? '本节气已完成招募（每节气限 1 次），下个节气可再招'
+      : state.grain < recruitCost
+      ? `集体口粮不足（需 ${recruitCost} 斤，当前 ${Math.floor(state.grain)} 斤）`
+      : '暂不满足招募条件';
     body = `
-      <div class="stat-box info-box">
-        ${icon('dorm', { size: 15 })}
-        <span>改善社员居住条件，每座砖瓦院为全队闲置休整体力恢复提供 <strong>+25%</strong> 加成。</span>
+      <div class="stat-grid">
+        <div class="stat-box">
+          <div class="stat-top">
+            <span class="stat-k">${icon('dorm', { size: 12 })}本院等级与床位</span>
+            <span class="stat-v tabular">Lv.${curLv}</span>
+          </div>
+          <div class="dorm-stat-main tabular">+${ds.cap} 床位 · ${ds.title}</div>
+          <div class="dorm-stat-sub tabular">休整体力恢复 +${restPct}%</div>
+        </div>
+        <div class="stat-box ${ps.vacant <= 0 ? 'warn-box' : ''}">
+          <div class="stat-top">
+            <span class="stat-k">${icon('workers', { size: 12 })}全村人口</span>
+            <span class="stat-v tabular ${ps.vacant <= 0 ? 'txt-warn' : ''}">${ps.count}/${ps.cap}人</span>
+          </div>
+          <div class="dorm-stat-main tabular">${ps.vacant > 0 ? `空余 ${ps.vacant} 床位` : '床位已满'}</div>
+          <div class="mini-track" style="margin-top:5px"><div class="mini-fill ${ps.vacant <= 0 ? 'project' : 'crop'}" style="width:${occPct}%"></div></div>
+        </div>
+      </div>
+      <div class="dorm-recruit-card">
+        <div class="dorm-recruit-head">
+          <span class="dorm-recruit-title">${icon('workers', { size: 14 })}<span>人口招募与自然迁入</span></span>
+          <span class="migration-badge ${ps.migrationReady ? 'ready' : 'blocked'}">${ps.migrationReady ? '自然迁入就绪' : '暂未触发迁入'}</span>
+        </div>
+        <div class="dorm-migration-note">${ps.migrationReason || '满足空床与口粮条件后每节气有概率自然迁入新社员'}</div>
+        <button id="insp-recruit-btn" class="btn-green btn-sm dorm-recruit-btn" data-action="recruit-villager" data-tile="${tile.id}" ${canRecruit ? '' : 'disabled'}>
+          ${icon('workers', { size: 14 })}
+          <span class="tabular">招募新社员（-${recruitCost} 斤口粮）</span>
+        </button>
+        ${disabledReason ? `<div class="dorm-recruit-reason">${disabledReason}</div>` : ''}
       </div>`;
   } else if (tile.kind === 'threshing') {
     body = `
@@ -587,6 +656,7 @@ export function renderDrawerHtml({
   selectedTile = null,
   enterAnim = false,
   buildCategory = 'all',
+  popSummary = null,
   isBlueprintUnlocked,
   getPlacedCount,
   getTileWorkers,
@@ -733,7 +803,20 @@ export function renderDrawerHtml({
     const idleList = getIdleVillagers ? getIdleVillagers(state) : [];
     const tiredList = getTiredVillagers ? getTiredVillagers(state) : [];
     const sickCount = state.villagers.filter((v) => v.sickTerms > 0).length;
-    headBadge = `<span class="drawer-pill tabular">${state.villagers.length}人</span>`;
+    const ps = popSummary || {
+      count: state.villagers.length,
+      cap: Math.max(state.villagers.length, 10),
+      vacant: Math.max(0, Math.max(state.villagers.length, 10) - state.villagers.length),
+      hasDorm: state.tiles.some((t) => t.kind === 'dorm' && t.fog === 'unlocked'),
+      burnPerTerm: state.villagers.length * 9,
+      canRecruitNow: false,
+      recruitCostGrain: 55,
+      recruitOnCooldown: false,
+      migrationReady: false,
+      migrationChance: 0,
+      migrationReason: '需空余床位与充足口粮'
+    };
+    headBadge = `<span class="drawer-pill tabular">${ps.count}/${ps.cap}人</span>${ps.vacant > 0 ? `<span class="drawer-pill pop-vacant tabular">空${ps.vacant}</span>` : ''}`;
 
     const hasValidTarget = Boolean(selectedTile && selectedTile.fog !== 'shrouded' && selectedTile.maxWorkers > 0);
     const targetWorkersCount = hasValidTarget && getTileWorkers ? getTileWorkers(state, selectedTile.id).length : 0;
@@ -763,7 +846,44 @@ export function renderDrawerHtml({
         </div>
       </div>`;
 
+    const recruitCost = ps.recruitCostGrain ?? 55;
+    const canRecruit = Boolean(ps.canRecruitNow);
+    let popCtaHtml = '';
+    if (ps.vacant > 0 && ps.hasDorm) {
+      const ctaLabel = ps.recruitOnCooldown ? '本节已招' : `招募 (-${recruitCost}斤)`;
+      popCtaHtml = `
+        <button id="ledger-recruit-btn" class="${canRecruit ? 'btn-green' : ''} btn-sm pop-cta-btn" data-action="recruit-villager" ${canRecruit ? '' : 'disabled'} title="${canRecruit ? `花 ${recruitCost} 斤口粮立即招募 1 名新社员（每节气限 1 次）` : (ps.recruitOnCooldown ? '本节气已完成招募' : `集体口粮需满 ${recruitCost} 斤`)}">
+          ${icon('workers', { size: 13 })}
+          <span class="tabular">${ctaLabel}</span>
+        </button>`;
+    } else {
+      popCtaHtml = `
+        <button id="ledger-build-dorm-btn" class="btn-primary btn-sm pop-cta-btn" data-action="open-build-dorm" title="选址建造社员民房扩充床位">
+          ${icon('dorm', { size: 13 })}
+          <span>建民房扩床位</span>
+        </button>`;
+    }
+
+    const popSummaryBarHtml = `
+      <div class="pop-summary-bar">
+        <div class="pop-summary-info">
+          <div class="pop-summary-metrics tabular">
+            <span class="pop-metric"><strong>全村人口</strong> ${ps.count}/${ps.cap}</span>
+            <span class="pop-sep" aria-hidden="true">·</span>
+            <span class="pop-metric">每节气耗粮 <strong>${Math.round(ps.burnPerTerm || 0)}斤</strong></span>
+          </div>
+          <div class="pop-migration-line">
+            <span class="migration-dot ${ps.migrationReady ? 'ready' : 'blocked'}" aria-hidden="true"></span>
+            <span>迁入状态：${ps.migrationReason || '需空余床位与充足口粮'}</span>
+          </div>
+        </div>
+        <div class="pop-summary-cta">
+          ${popCtaHtml}
+        </div>
+      </div>`;
+
     content = `
+      ${popSummaryBarHtml}
       <div class="ledger-grid">
         ${state.villagers.map((v) => {
           const as = v.assignedTileId ? state.tiles.find((t) => t.id === v.assignedTileId) : null;
