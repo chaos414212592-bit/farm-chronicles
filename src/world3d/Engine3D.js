@@ -306,14 +306,18 @@ export class FarmWorld3D {
   disposeGroup(group) {
     if (!group) return;
     group.traverse((obj) => {
-      // Three.js Sprite 共享全局内部 quad BufferGeometry，切勿 dispose Sprite 几何体
-      if (obj.geometry && !obj.isSprite && !(obj.geometry.userData && obj.geometry.userData.shared)) {
+      // Three.js Sprite 共享全局内部 quad BufferGeometry，以及共享社员几何体，切勿 dispose
+      if (
+        obj.geometry &&
+        !obj.isSprite &&
+        !(obj.geometry.userData && (obj.geometry.userData.shared || obj.geometry.userData.sharedVillagerGeo))
+      ) {
         obj.geometry.dispose();
       }
       if (obj.material) {
         const list = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of list) {
-          if (m && !this.sharedMaterials.has(m)) {
+          if (m && !this.sharedMaterials.has(m) && !(m.userData && m.userData.sharedVillagerMat)) {
             m.dispose();
           }
         }
@@ -2477,9 +2481,61 @@ export class FarmWorld3D {
         drone.rotation.y = timeSec * 0.8;
       }
       for (const fig of this.animRefs.villagers) {
-        const ph = timeSec * 4.0 + (fig.userData.phase || 0);
-        fig.position.y = fig.userData.baseY + Math.abs(Math.sin(ph)) * 0.12;
-        fig.position.x = fig.userData.baseX + Math.sin(ph * 0.55) * 0.28;
+        const rig = fig.userData && fig.userData.rig;
+        const phaseOffset = fig.userData.phase ?? (rig && rig.phase) ?? 0;
+        if (rig) {
+          if (rig.mode === 'idle') {
+            const iph = timeSec * 2.0 + phaseOffset;
+            rig.headGroup.rotation.y = Math.sin(iph * 0.35) * 0.22;
+            rig.headGroup.rotation.x = Math.sin(iph * 0.55) * 0.05;
+            rig.torsoPivot.rotation.x = Math.sin(iph * 0.5) * 0.03;
+            rig.torsoPivot.rotation.z = Math.sin(iph * 0.35) * 0.025;
+            rig.rightArm.rotation.x = Math.sin(iph * 0.7) * 0.14 - 0.06;
+            rig.leftArm.rotation.x = Math.sin(iph * 0.7 + Math.PI) * 0.12;
+            rig.leftLeg.rotation.x = Math.sin(iph * 0.35) * 0.05;
+            rig.rightLeg.rotation.x = -Math.sin(iph * 0.35) * 0.05;
+            fig.position.x = fig.userData.baseX + Math.sin(iph * 0.28) * 0.08;
+            fig.position.y = fig.userData.baseY;
+          } else {
+            const ph = timeSec * 4.0 + phaseOffset;
+            if (rig.tool === 'clipboard') {
+              rig.rightArm.rotation.x = -0.58 + Math.sin(ph * 0.65) * 0.14;
+              rig.leftArm.rotation.x = -0.40 + Math.sin(ph * 1.1) * 0.15;
+              rig.torsoPivot.rotation.x = 0.06 + Math.sin(ph * 0.5) * 0.04;
+              rig.leftLeg.rotation.x = Math.sin(ph * 0.45) * 0.06;
+              rig.rightLeg.rotation.x = -Math.sin(ph * 0.45) * 0.06;
+              rig.headGroup.rotation.x = 0.12 + Math.sin(ph * 0.7) * 0.07;
+              rig.headGroup.rotation.y = Math.sin(ph * 0.45) * 0.15;
+              fig.position.x = fig.userData.baseX + Math.sin(ph * 0.3) * 0.10;
+              fig.position.y = fig.userData.baseY;
+            } else if (rig.tool === 'bucket' || rig.tool === 'basket') {
+              const carryPh = ph * 0.85;
+              rig.rightArm.rotation.x = -0.18 + Math.sin(carryPh) * 0.24;
+              rig.leftArm.rotation.x = Math.sin(carryPh + Math.PI) * 0.26;
+              rig.torsoPivot.rotation.x = 0.08 + Math.max(0, Math.sin(carryPh)) * 0.08;
+              rig.leftLeg.rotation.x = Math.sin(carryPh) * 0.14;
+              rig.rightLeg.rotation.x = -Math.sin(carryPh) * 0.14;
+              rig.headGroup.rotation.x = 0.04 + Math.sin(carryPh) * 0.06;
+              rig.headGroup.rotation.y = Math.sin(carryPh * 0.5) * 0.10;
+              fig.position.x = fig.userData.baseX + Math.sin(carryPh * 0.4) * 0.14;
+              fig.position.y = fig.userData.baseY + Math.max(0, Math.sin(carryPh)) * 0.02;
+            } else {
+              rig.rightArm.rotation.x = -0.35 + Math.sin(ph) * 0.55;
+              rig.leftArm.rotation.x = Math.sin(ph + Math.PI) * 0.25;
+              rig.torsoPivot.rotation.x = 0.10 + Math.max(0, Math.sin(ph)) * 0.14;
+              rig.leftLeg.rotation.x = Math.sin(ph * 0.5) * 0.10;
+              rig.rightLeg.rotation.x = -Math.sin(ph * 0.5) * 0.10;
+              rig.headGroup.rotation.x = 0.05 + Math.max(0, Math.sin(ph)) * 0.09;
+              rig.headGroup.rotation.y = Math.sin(ph * 0.45) * 0.10;
+              fig.position.x = fig.userData.baseX + Math.sin(ph * 0.35) * 0.14;
+              fig.position.y = fig.userData.baseY + Math.max(0, Math.sin(ph)) * 0.025;
+            }
+          }
+        } else {
+          const ph = timeSec * 4.0 + phaseOffset;
+          fig.position.y = fig.userData.baseY + Math.abs(Math.sin(ph)) * 0.12;
+          fig.position.x = fig.userData.baseX + Math.sin(ph * 0.55) * 0.28;
+        }
       }
 
       if (this.animRefs.animals && this.animRefs.animals.length) {

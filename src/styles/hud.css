@@ -1624,15 +1624,16 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 42px;
+  min-width: 48px;
+  padding: 0 2px;
   gap: 2px;
 }
 
 .qb-step-val {
   text-align: center;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.05;
   color: var(--ink-1, #231b12);
 }
 
@@ -1640,6 +1641,58 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+
+.qb-pips.qb-avatars {
+  gap: 0;
+  padding: 1px 0;
+}
+
+.qb-avatar-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  padding: 1px;
+  background: var(--paper-base, #fbf6ec);
+  border: 2px solid var(--jade-green, #2f6a37);
+  box-shadow: 0 1px 3px rgba(35, 24, 12, 0.22);
+  flex-shrink: 0;
+  transition: transform var(--dur-fast, 120ms) ease;
+}
+
+.qb-avatar-ring + .qb-avatar-ring {
+  margin-left: -6px;
+}
+
+.qb-avatar-ring:hover {
+  z-index: 3;
+  transform: scale(1.12);
+}
+
+.qb-avatar-ring.high {
+  border-color: var(--jade-green, #2f6a37);
+}
+
+.qb-avatar-ring.mid {
+  border-color: var(--harvest-gold, #c88c22);
+}
+
+.qb-avatar-ring.low {
+  border-color: var(--seal-red, #b53126);
+  animation: hud-dot-pulse 1.2s ease-in-out infinite;
+}
+
+.qb-avatar-ring.sick {
+  border-color: var(--seal-red-deep, #8e2118);
+}
+
+.qb-avatar-svg {
+  width: 20px;
+  height: 20px;
 }
 
 .qb-pip {
@@ -2559,11 +2612,27 @@
   }
 
   .qb-step-center {
-    min-width: 28px;
+    min-width: 34px;
+    gap: 1px;
   }
 
   .qb-step-val {
-    font-size: 11.5px;
+    font-size: 11px;
+  }
+
+  .qb-avatar-ring {
+    width: 20px;
+    height: 20px;
+    border-width: 1.5px;
+  }
+
+  .qb-avatar-ring + .qb-avatar-ring {
+    margin-left: -6px;
+  }
+
+  .qb-avatar-svg {
+    width: 17px;
+    height: 17px;
   }
 
   .qb-chip-btn {
@@ -2976,11 +3045,27 @@
   }
 
   .qb-step-center {
-    min-width: 28px;
+    min-width: 32px;
+    gap: 1px;
   }
 
   .qb-step-val {
-    font-size: 11px;
+    font-size: 10.5px;
+  }
+
+  .qb-avatar-ring {
+    width: 18px;
+    height: 18px;
+    border-width: 1.5px;
+  }
+
+  .qb-avatar-ring + .qb-avatar-ring {
+    margin-left: -6px;
+  }
+
+  .qb-avatar-svg {
+    width: 15px;
+    height: 15px;
   }
 
   .qb-chip-btn {

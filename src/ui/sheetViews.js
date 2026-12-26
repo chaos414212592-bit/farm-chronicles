@@ -1,8 +1,14 @@
 import { icon } from './icons.js';
+import { renderVillagerPortraitSvg } from './villagerPortrait.js';
 import { CROPS } from '../data/crops.js';
 import { STAGE1_TECHS } from '../data/tech.js';
 import { STAGE1_EVENTS } from '../data/events.js';
 import { isWinterTerm } from '../data/solarTerms.js';
+import {
+  VILLAGER_ROSTER,
+  TOOL_LABELS,
+  resolveVillagerAppearance
+} from '../data/villagerRoster.js';
 import {
   BUILDING_CATALOG,
   BUILDABLE_IDS,
@@ -10,6 +16,111 @@ import {
 } from '../data/buildingCatalog.js';
 
 const CN_INDEX = ['一', '二', '三', '四', '五', '六'];
+
+const TIER_LABELS = {
+  strong: '青壮劳力',
+  tech: '农技专才',
+  half: '半劳力',
+  elder: '老把式'
+};
+
+let _rosterById = null;
+let _rosterByName = null;
+
+function ensureRosterIndex() {
+  if (_rosterById) return;
+  _rosterById = new Map();
+  _rosterByName = new Map();
+  if (Array.isArray(VILLAGER_ROSTER)) {
+    for (const ch of VILLAGER_ROSTER) {
+      if (ch.rosterId) _rosterById.set(ch.rosterId, ch);
+      if (ch.name) _rosterByName.set(ch.name, ch);
+    }
+  }
+}
+
+function findRosterMatch(v) {
+  ensureRosterIndex();
+  if (!v) return null;
+  if (v.rosterId && _rosterById.has(v.rosterId)) return _rosterById.get(v.rosterId);
+  if (v.name && _rosterByName.has(v.name)) return _rosterByName.get(v.name);
+  return null;
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function renderRosterGalleryItemsHtml(state, { rosterFilter = 'all', rosterSearch = '' } = {}) {
+  const roster = Array.isArray(VILLAGER_ROSTER) ? VILLAGER_ROSTER : [];
+  const activeRosterIds = new Set();
+  const activeNames = new Set();
+  for (const v of (state && Array.isArray(state.villagers) ? state.villagers : [])) {
+    if (v.rosterId) activeRosterIds.add(v.rosterId);
+    if (v.name) activeNames.add(v.name);
+  }
+
+  const q = String(rosterSearch || '').trim().toLowerCase();
+  const filtered = roster.filter((ch) => {
+    if (rosterFilter !== 'all' && ch.tier !== rosterFilter) return false;
+    if (!q) return true;
+    const toolName = TOOL_LABELS[resolveVillagerAppearance(ch).tool] || '';
+    const tierName = TIER_LABELS[ch.tier] || '';
+    const hay = `${ch.name || ''} ${ch.role || ''} ${ch.bio || ''} ${toolName} ${tierName}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (filtered.length === 0) {
+    return {
+      matchCount: 0,
+      totalCount: roster.length,
+      html: `<div class="roster-empty">未找到符合「${escapeHtml(rosterSearch)}」的社员档案，试试清空筛选条件。</div>`
+    };
+  }
+
+  const html = filtered.map((ch) => {
+    const tier = ch.tier || 'strong';
+    const tierLabel = TIER_LABELS[tier] || '社员';
+    const app = resolveVillagerAppearance(ch);
+    const toolLabel = TOOL_LABELS[app.tool] || '农具';
+    const inTeam = Boolean((ch.rosterId && activeRosterIds.has(ch.rosterId)) || activeNames.has(ch.name));
+
+    return `
+      <article class="roster-card ${inTeam ? 'in-team' : ''}" data-roster-id="${escapeHtml(ch.rosterId || ch.name)}">
+        <div class="roster-card-head">
+          <div class="roster-portrait-wrap tier-${tier}" title="${escapeHtml(ch.name)} · ${escapeHtml(ch.role)}">
+            ${renderVillagerPortraitSvg(ch, { size: 56, className: 'roster-portrait-svg' })}
+            <span class="v-tier-badge tier-${tier}" title="${tierLabel}">${icon(tierIconName(tier), { size: 10 })}</span>
+          </div>
+          <div class="roster-card-meta">
+            <div class="roster-name-row">
+              <strong class="roster-name">${escapeHtml(ch.name)}</strong>
+              <span class="roster-status ${inTeam ? 'in-team' : 'available'}">${inTeam ? '已在队' : '待招募'}</span>
+            </div>
+            <div class="roster-role-row">
+              <span class="v-role-tag tier-${tier}">${escapeHtml(ch.role || tierLabel)}</span>
+              <span class="roster-eff tabular">×${ch.efficiency}</span>
+            </div>
+            <div class="roster-tags-row">
+              <span class="roster-tier-pill tier-${tier}">${tierLabel}</span>
+              <span class="v-tool-tag">${escapeHtml(toolLabel)}</span>
+            </div>
+          </div>
+        </div>
+        ${ch.bio ? `<p class="roster-bio" title="${escapeHtml(ch.bio)}">${escapeHtml(ch.bio)}</p>` : ''}
+      </article>`;
+  }).join('');
+
+  return {
+    matchCount: filtered.length,
+    totalCount: roster.length,
+    html
+  };
+}
 
 const KIND_CN_NAME = {
   hq: '村口大队部',
@@ -579,10 +690,12 @@ export function renderInspectorHtml({
             const z = staminaZone(w);
             return `
               <span class="w-pill">
-                <i class="stamina-dot ${z}" aria-hidden="true"></i>
-                <span class="w-pill-name">${w.name}</span>
+                <span class="w-pill-avatar ${z}" title="${escapeHtml(w.name)} (${escapeHtml(w.role || '')}) 体力${Math.round(w.stamina)}">
+                  ${renderVillagerPortraitSvg(w, { size: 24, className: 'w-pill-svg' })}
+                </span>
+                <span class="w-pill-name">${escapeHtml(w.name)}</span>
                 <span class="w-pill-stam tabular">体${Math.round(w.stamina)}</span>
-                <button class="w-pill-x" data-action="unassign" data-villager="${w.id}" aria-label="调回${w.name}">${icon('close', { size: 11 })}</button>
+                <button class="w-pill-x" data-action="unassign" data-villager="${w.id}" aria-label="调回${escapeHtml(w.name)}">${icon('close', { size: 11 })}</button>
               </span>`;
           }).join('') : '<span class="empty-hint">暂未派驻社员</span>'}
         </div>
@@ -656,6 +769,9 @@ export function renderDrawerHtml({
   selectedTile = null,
   enterAnim = false,
   buildCategory = 'all',
+  ledgerTab = 'team',
+  rosterFilter = 'all',
+  rosterSearch = '',
   popSummary = null,
   isBlueprintUnlocked,
   getPlacedCount,
@@ -799,7 +915,9 @@ export function renderDrawerHtml({
       </div>`;
   } else if (openDrawer === 'ledger') {
     headIcon = 'tab-ledger';
-    title = '生产大队账本 · 社员工分池';
+    const isRosterTab = ledgerTab === 'roster';
+    const rosterTotal = Array.isArray(VILLAGER_ROSTER) ? VILLAGER_ROSTER.length : 120;
+    title = isRosterTab ? '青禾村百人名录 · 社员图鉴' : '生产大队账本 · 社员工分池';
     const idleList = getIdleVillagers ? getIdleVillagers(state) : [];
     const tiredList = getTiredVillagers ? getTiredVillagers(state) : [];
     const sickCount = state.villagers.filter((v) => v.sickTerms > 0).length;
@@ -818,116 +936,209 @@ export function renderDrawerHtml({
     };
     headBadge = `<span class="drawer-pill tabular">${ps.count}/${ps.cap}人</span>${ps.vacant > 0 ? `<span class="drawer-pill pop-vacant tabular">空${ps.vacant}</span>` : ''}`;
 
-    const hasValidTarget = Boolean(selectedTile && selectedTile.fog !== 'shrouded' && selectedTile.maxWorkers > 0);
-    const targetWorkersCount = hasValidTarget && getTileWorkers ? getTileWorkers(state, selectedTile.id).length : 0;
-
-    headSubBar = `
-      <div class="ledger-toolbar">
-        <div class="ledger-target">
-          ${hasValidTarget ? `
-            <span class="toolbar-k">当前目标</span>
-            <span class="tile-stamp mini kind-${selectedTile.kind}">${selectedTile.id}</span>
-            <strong class="toolbar-tname">${stripParen(selectedTile.name)}</strong>
-            <span class="toolbar-cap tabular">${targetWorkersCount}/${selectedTile.maxWorkers}</span>
-          ` : `<span class="toolbar-hint">点选地图可派工地块即可定向派遣</span>`}
-        </div>
-        <div class="ledger-toolbar-right">
-          <span class="toolbar-stat tabular">闲 ${idleList.length}${tiredList.length > 0 ? ` · 累 ${tiredList.length}` : ''}${sickCount > 0 ? ` · 病 ${sickCount}` : ''}</span>
-          ${idleList.length > 0 ? `
-            <button class="btn-primary btn-sm toolbar-act" data-action="auto-assign">
-              ${icon('fill-all', { size: 13 })}
-              <span>一键派工</span>
-            </button>` : ''}
-          ${tiredList.length > 0 ? `
-            <button class="btn-sm toolbar-act warn-act" data-action="rest-tired">
-              ${icon('tired-alert', { size: 13 })}
-              <span>休整(${tiredList.length})</span>
-            </button>` : ''}
-        </div>
-      </div>`;
-
-    const recruitCost = ps.recruitCostGrain ?? 55;
-    const canRecruit = Boolean(ps.canRecruitNow);
-    let popCtaHtml = '';
-    if (ps.vacant > 0 && ps.hasDorm) {
-      const ctaLabel = ps.recruitOnCooldown ? '本节已招' : `招募 (-${recruitCost}斤)`;
-      popCtaHtml = `
-        <button id="ledger-recruit-btn" class="${canRecruit ? 'btn-green' : ''} btn-sm pop-cta-btn" data-action="recruit-villager" ${canRecruit ? '' : 'disabled'} title="${canRecruit ? `花 ${recruitCost} 斤口粮立即招募 1 名新社员（每节气限 1 次）` : (ps.recruitOnCooldown ? '本节气已完成招募' : `集体口粮需满 ${recruitCost} 斤`)}">
+    const ledgerTabsHtml = `
+      <div class="ledger-tabs" role="tablist" aria-label="社员账本视图切换">
+        <button
+          id="ledger-tab-team"
+          class="ledger-tab-btn ${!isRosterTab ? 'active' : ''}"
+          data-action="ledger-tab"
+          data-tab="team"
+          role="tab"
+          aria-selected="${!isRosterTab ? 'true' : 'false'}"
+        >
           ${icon('workers', { size: 13 })}
-          <span class="tabular">${ctaLabel}</span>
-        </button>`;
+          <span class="tabular">本队社员 (${ps.count}/${ps.cap})</span>
+        </button>
+        <button
+          id="ledger-tab-roster"
+          class="ledger-tab-btn ${isRosterTab ? 'active' : ''}"
+          data-action="ledger-tab"
+          data-tab="roster"
+          role="tab"
+          aria-selected="${isRosterTab ? 'true' : 'false'}"
+        >
+          ${icon('tab-ledger', { size: 13 })}
+          <span class="tabular">百人名录 (${rosterTotal}人)</span>
+        </button>
+      </div>`;
+
+    if (isRosterTab) {
+      const rosterCounts = {
+        all: rosterTotal,
+        strong: 0,
+        tech: 0,
+        half: 0,
+        elder: 0
+      };
+      if (Array.isArray(VILLAGER_ROSTER)) {
+        for (const ch of VILLAGER_ROSTER) {
+          if (ch.tier && Object.prototype.hasOwnProperty.call(rosterCounts, ch.tier)) {
+            rosterCounts[ch.tier] += 1;
+          }
+        }
+      }
+
+      const gallery = renderRosterGalleryItemsHtml(state, { rosterFilter, rosterSearch });
+
+      const filterDefs = [
+        { id: 'all', label: `全部 ${rosterCounts.all}` },
+        { id: 'strong', label: `青壮劳力 (${rosterCounts.strong})` },
+        { id: 'tech', label: `农技专才 (${rosterCounts.tech})` },
+        { id: 'half', label: `半劳力 (${rosterCounts.half})` },
+        { id: 'elder', label: `老把式 (${rosterCounts.elder})` }
+      ];
+
+      headSubBar = `
+        ${ledgerTabsHtml}
+        <div class="roster-toolbar" role="toolbar" aria-label="百人名录筛选与搜索">
+          <div class="roster-filters" role="group" aria-label="劳力档位筛选">
+            ${filterDefs.map((f) => `
+              <button
+                class="roster-filter-btn ${rosterFilter === f.id ? 'active' : ''}"
+                data-action="roster-filter"
+                data-filter="${f.id}"
+                aria-pressed="${rosterFilter === f.id ? 'true' : 'false'}"
+              >${f.label}</button>`).join('')}
+          </div>
+          <div class="roster-search-wrap">
+            <input
+              id="roster-search-input"
+              class="roster-search-input"
+              type="search"
+              data-action="roster-search"
+              value="${escapeHtml(rosterSearch)}"
+              placeholder="搜姓名 / 工种 / 简介…"
+              aria-label="搜索百人名录"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <span id="roster-match-count" class="roster-match-count tabular">共 ${gallery.matchCount}/${gallery.totalCount}</span>
+          </div>
+        </div>`;
+
+      content = `
+        <div id="roster-grid" class="roster-grid">
+          ${gallery.html}
+        </div>`;
     } else {
-      popCtaHtml = `
-        <button id="ledger-build-dorm-btn" class="btn-primary btn-sm pop-cta-btn" data-action="open-build-dorm" title="选址建造社员民房扩充床位">
-          ${icon('dorm', { size: 13 })}
-          <span>建民房扩床位</span>
-        </button>`;
-    }
+      const hasValidTarget = Boolean(selectedTile && selectedTile.fog !== 'shrouded' && selectedTile.maxWorkers > 0);
+      const targetWorkersCount = hasValidTarget && getTileWorkers ? getTileWorkers(state, selectedTile.id).length : 0;
 
-    const popSummaryBarHtml = `
-      <div class="pop-summary-bar">
-        <div class="pop-summary-info">
-          <div class="pop-summary-metrics tabular">
-            <span class="pop-metric"><strong>全村人口</strong> ${ps.count}/${ps.cap}</span>
-            <span class="pop-sep" aria-hidden="true">·</span>
-            <span class="pop-metric">每节气耗粮 <strong>${Math.round(ps.burnPerTerm || 0)}斤</strong></span>
+      headSubBar = `
+        ${ledgerTabsHtml}
+        <div class="ledger-toolbar">
+          <div class="ledger-target">
+            ${hasValidTarget ? `
+              <span class="toolbar-k">当前目标</span>
+              <span class="tile-stamp mini kind-${selectedTile.kind}">${selectedTile.id}</span>
+              <strong class="toolbar-tname">${stripParen(selectedTile.name)}</strong>
+              <span class="toolbar-cap tabular">${targetWorkersCount}/${selectedTile.maxWorkers}</span>
+            ` : `<span class="toolbar-hint">点选地图可派工地块即可定向派遣</span>`}
           </div>
-          <div class="pop-migration-line">
-            <span class="migration-dot ${ps.migrationReady ? 'ready' : 'blocked'}" aria-hidden="true"></span>
-            <span>迁入状态：${ps.migrationReason || '需空余床位与充足口粮'}</span>
+          <div class="ledger-toolbar-right">
+            <span class="toolbar-stat tabular">闲 ${idleList.length}${tiredList.length > 0 ? ` · 累 ${tiredList.length}` : ''}${sickCount > 0 ? ` · 病 ${sickCount}` : ''}</span>
+            ${idleList.length > 0 ? `
+              <button class="btn-primary btn-sm toolbar-act" data-action="auto-assign">
+                ${icon('fill-all', { size: 13 })}
+                <span>一键派工</span>
+              </button>` : ''}
+            ${tiredList.length > 0 ? `
+              <button class="btn-sm toolbar-act warn-act" data-action="rest-tired">
+                ${icon('tired-alert', { size: 13 })}
+                <span>休整(${tiredList.length})</span>
+              </button>` : ''}
           </div>
-        </div>
-        <div class="pop-summary-cta">
-          ${popCtaHtml}
-        </div>
-      </div>`;
+        </div>`;
 
-    content = `
-      ${popSummaryBarHtml}
-      <div class="ledger-grid">
-        ${state.villagers.map((v) => {
-          const as = v.assignedTileId ? state.tiles.find((t) => t.id === v.assignedTileId) : null;
-          const canAs = hasValidTarget && v.sickTerms <= 0 && v.assignedTileId !== selectedTile.id;
-          const zone = staminaZone(v);
-          const stamPct = Math.max(0, Math.min(100, Math.round(v.stamina)));
-          const tier = v.tier || 'strong';
-          const surname = (v.name || '社').slice(0, 1);
+      const recruitCost = ps.recruitCostGrain ?? 55;
+      const canRecruit = Boolean(ps.canRecruitNow);
+      let popCtaHtml = '';
+      if (ps.vacant > 0 && ps.hasDorm) {
+        const ctaLabel = ps.recruitOnCooldown ? '本节已招' : `招募 (-${recruitCost}斤)`;
+        popCtaHtml = `
+          <button id="ledger-recruit-btn" class="${canRecruit ? 'btn-green' : ''} btn-sm pop-cta-btn" data-action="recruit-villager" ${canRecruit ? '' : 'disabled'} title="${canRecruit ? `花 ${recruitCost} 斤口粮立即招募 1 名新社员（每节气限 1 次）` : (ps.recruitOnCooldown ? '本节气已完成招募' : `集体口粮需满 ${recruitCost} 斤`)}">
+            ${icon('workers', { size: 13 })}
+            <span class="tabular">${ctaLabel}</span>
+          </button>`;
+      } else {
+        popCtaHtml = `
+          <button id="ledger-build-dorm-btn" class="btn-primary btn-sm pop-cta-btn" data-action="open-build-dorm" title="选址建造社员民房扩充床位">
+            ${icon('dorm', { size: 13 })}
+            <span>建民房扩床位</span>
+          </button>`;
+      }
 
-          return `
-            <div class="v-card ${zone === 'sick' ? 'sick' : zone === 'low' ? 'low-stam' : ''}">
-              <div class="v-avatar tier-${tier}" title="${v.role}">
-                <span class="v-surname">${surname}</span>
-                <span class="v-avatar-ico">${icon(tierIconName(tier), { size: 10 })}</span>
-              </div>
-              <div class="v-main">
-                <div class="v-top-row">
-                  <span class="v-name">${v.name}</span>
-                  <span class="v-role-tag tier-${tier}">${v.role}</span>
-                  <span class="v-eff tabular">×${v.efficiency}</span>
+      const popSummaryBarHtml = `
+        <div class="pop-summary-bar">
+          <div class="pop-summary-info">
+            <div class="pop-summary-metrics tabular">
+              <span class="pop-metric"><strong>全村人口</strong> ${ps.count}/${ps.cap}</span>
+              <span class="pop-sep" aria-hidden="true">·</span>
+              <span class="pop-metric">每节气耗粮 <strong>${Math.round(ps.burnPerTerm || 0)}斤</strong></span>
+            </div>
+            <div class="pop-migration-line">
+              <span class="migration-dot ${ps.migrationReady ? 'ready' : 'blocked'}" aria-hidden="true"></span>
+              <span>迁入状态：${ps.migrationReason || '需空余床位与充足口粮'}</span>
+            </div>
+          </div>
+          <div class="pop-summary-cta">
+            ${popCtaHtml}
+          </div>
+        </div>`;
+
+      content = `
+        ${popSummaryBarHtml}
+        <div class="ledger-grid">
+          ${state.villagers.map((v) => {
+            const as = v.assignedTileId ? state.tiles.find((t) => t.id === v.assignedTileId) : null;
+            const canAs = hasValidTarget && v.sickTerms <= 0 && v.assignedTileId !== selectedTile.id;
+            const zone = staminaZone(v);
+            const stamPct = Math.max(0, Math.min(100, Math.round(v.stamina)));
+            const tier = v.tier || 'strong';
+            const tierLabel = TIER_LABELS[tier] || '社员';
+            const rosterMatch = findRosterMatch(v);
+            const appearance = resolveVillagerAppearance(v);
+            const toolLabel = TOOL_LABELS[appearance.tool] || '农具';
+            const bioText = v.bio || (rosterMatch && rosterMatch.bio) || '';
+
+            return `
+              <div class="v-card ${zone === 'sick' ? 'sick' : zone === 'low' ? 'low-stam' : ''}">
+                <div class="v-portrait-wrap tier-${tier}" title="${escapeHtml(v.name)} · ${escapeHtml(v.role || tierLabel)}">
+                  ${renderVillagerPortraitSvg(v, { size: 52, className: 'v-portrait-svg' })}
+                  <span class="v-tier-badge tier-${tier}" title="${tierLabel}">${icon(tierIconName(tier), { size: 10 })}</span>
                 </div>
-                <div class="v-stam-row">
-                  <div class="v-stam-track">
-                    <div class="v-stam-fill ${zone}" style="width:${zone === 'sick' ? 100 : stamPct}%"></div>
+                <div class="v-main">
+                  <div class="v-top-row">
+                    <span class="v-name">${escapeHtml(v.name)}</span>
+                    <span class="v-role-tag tier-${tier}">${escapeHtml(v.role || tierLabel)}</span>
+                    <span class="v-tool-tag">${escapeHtml(toolLabel)}</span>
+                    <span class="v-eff tabular">×${v.efficiency}</span>
                   </div>
-                  <span class="v-stam-val tabular ${zone}">
-                    ${v.sickTerms > 0 ? `${icon('status-sick', { size: 11 })}病休(${v.sickTerms}节)` : `${stamPct}%`}
-                  </span>
-                  ${zone === 'low' ? '<span class="v-alert-pill">疲劳</span>' : ''}
+                  ${bioText ? `<div class="v-bio" title="${escapeHtml(bioText)}">${escapeHtml(bioText)}</div>` : ''}
+                  <div class="v-stam-row">
+                    <div class="v-stam-track">
+                      <div class="v-stam-fill ${zone}" style="width:${zone === 'sick' ? 100 : stamPct}%"></div>
+                    </div>
+                    <span class="v-stam-val tabular ${zone}">
+                      ${v.sickTerms > 0 ? `${icon('status-sick', { size: 11 })}病休(${v.sickTerms}节)` : `${stamPct}%`}
+                    </span>
+                    ${zone === 'low' ? '<span class="v-alert-pill">疲劳</span>' : ''}
+                  </div>
+                  <div class="v-foot-row">
+                    <span class="v-status-pill ${v.sickTerms > 0 ? 'sick' : as ? 'busy' : 'idle'}">
+                      ${v.sickTerms > 0 ? '病休调养' : as ? `在岗·${as.id} ${stripParen(as.name)}` : '村口闲置'}
+                    </span>
+                    <span class="v-wp tabular">${icon('workpoints', { size: 11 })}${Math.floor(v.workpoints)}分</span>
+                  </div>
                 </div>
-                <div class="v-foot-row">
-                  <span class="v-status-pill ${v.sickTerms > 0 ? 'sick' : as ? 'busy' : 'idle'}">
-                    ${v.sickTerms > 0 ? '病休调养' : as ? `在岗·${as.id} ${stripParen(as.name)}` : '村口闲置'}
-                  </span>
-                  <span class="v-wp tabular">${icon('workpoints', { size: 11 })}${Math.floor(v.workpoints)}分</span>
+                <div class="v-actions">
+                  ${canAs ? `<button class="btn-primary btn-sm v-act-btn" data-action="assign" data-villager="${v.id}" data-tile="${selectedTile.id}">派往 ${selectedTile.id}</button>` : ''}
+                  ${as ? `<button class="btn-sm v-act-btn" data-action="unassign" data-villager="${v.id}">调回</button>` : ''}
                 </div>
-              </div>
-              <div class="v-actions">
-                ${canAs ? `<button class="btn-primary btn-sm v-act-btn" data-action="assign" data-villager="${v.id}" data-tile="${selectedTile.id}">派往 ${selectedTile.id}</button>` : ''}
-                ${as ? `<button class="btn-sm v-act-btn" data-action="unassign" data-villager="${v.id}">调回</button>` : ''}
-              </div>
-            </div>`;
-        }).join('')}
-      </div>`;
+              </div>`;
+          }).join('')}
+        </div>`;
+    }
   } else if (openDrawer === 'contest') {
     headIcon = 'tab-contest';
     title = '全队劳动竞赛 & 流动红旗';
@@ -1178,6 +1389,9 @@ export function renderModalHtml({ state } = {}) {
     const ev = STAGE1_EVENTS[p.eventId];
     if (!ev) return '';
     const sp = parseSpeaker(ev.speaker);
+    const spVillager = (Array.isArray(state.villagers) && state.villagers.find((v) => v.name === sp.name))
+      || findRosterMatch(sp)
+      || sp;
 
     return `
       <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="${ev.title}">
@@ -1192,9 +1406,9 @@ export function renderModalHtml({ state } = {}) {
           </header>
           <div class="modal-scroll">
             <div class="speaker-strip">
-              <div class="v-avatar tier-${sp.tier}">
-                <span class="v-surname">${sp.surname}</span>
-                <span class="v-avatar-ico">${icon(tierIconName(sp.tier), { size: 10 })}</span>
+              <div class="v-portrait-wrap speaker-portrait-wrap tier-${sp.tier}">
+                ${renderVillagerPortraitSvg(spVillager, { size: 46, className: 'speaker-portrait-svg' })}
+                <span class="v-tier-badge tier-${sp.tier}">${icon(tierIconName(sp.tier), { size: 10 })}</span>
               </div>
               <div class="speaker-meta">
                 <span class="speaker-k">${icon('speaker-badge', { size: 12 })}汇报人</span>

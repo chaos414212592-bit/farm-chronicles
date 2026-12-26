@@ -60,6 +60,7 @@ import {
   renderDockHtml,
   renderInspectorHtml,
   renderDrawerHtml,
+  renderRosterGalleryItemsHtml,
   renderModalHtml
 } from './sheetViews.js';
 import {
@@ -80,6 +81,9 @@ let lastTermStamp = `${state.year}|${state.termIndex}`;
 let lastRedFlagCount = state.redFlags || 0;
 let openDrawer = null;
 let buildCategory = 'all';
+let ledgerTab = 'team';
+let rosterFilter = 'all';
+let rosterSearch = '';
 // 建造 / 搬迁 / 拆路 实时预览状态（由 Engine3D.onPlacementUpdate 同步）
 let placementInfo = null;
 // 两级渐进式面板：'none' -> 'quick'（轻量快捷栏） -> 'detail'（完整详情卡）
@@ -619,6 +623,29 @@ function initHudMounts() {
     clearSelectionInWorld();
     renderHud();
   });
+
+  // 委托监听百人名录搜索框：就地刷新网格与计数，绝不丢失键盘焦点与中文输入法态
+  mounts.panel.addEventListener('input', (e) => {
+    const target = e.target;
+    if (!target || target.id !== 'roster-search-input') return;
+    rosterSearch = target.value || '';
+    const gridEl = mounts.panel.querySelector('#roster-grid');
+    const countEl = mounts.panel.querySelector('#roster-match-count');
+    if (gridEl) {
+      const res = renderRosterGalleryItemsHtml(state, { rosterFilter, rosterSearch });
+      gridEl.innerHTML = res.html;
+      if (countEl) countEl.textContent = `共 ${res.matchCount}/${res.totalCount}`;
+      const popSummary = getPopulationSummary(state);
+      mountKeys.panel = buildRosterPanelKey(isMobileViewport(), popSummary);
+    } else {
+      renderHud();
+    }
+  });
+}
+
+function buildRosterPanelKey(mobile, popSummary) {
+  const teamSig = (state.villagers || []).map((v) => v.rosterId || v.name).join(',');
+  return `drawer|ledger|roster|${mobile}|${ledgerTab}|${rosterFilter}|${rosterSearch}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${teamSig}`;
 }
 
 function bindWorldLabelDragPassthrough() {
@@ -997,7 +1024,11 @@ function renderHud() {
     if (openDrawer === 'build') {
       panelKey = `drawer|build|${mobile}|${buildCategory}|${grainFloor}|${wpFloor}|${state.tiles.length}|${state.roads.length}|${state.techs.join(',')}|${Boolean(state.terraceUnlocked)}|${state.tiles.map((t) => `${t.id}:${t.type}:${t.fog}`).join(',')}`;
     } else if (openDrawer === 'ledger') {
-      panelKey = `drawer|ledger|${mobile}|${state.selectedTileId}|${selTile ? selTile.fog : ''}|${grainFloor}|${idleCount}|${tired.length}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.hasDorm}|${popSummary.canRecruitNow}|${popSummary.recruitOnCooldown}|${popSummary.migrationReady}|${popSummary.migrationReason || ''}|${state.lastRecruitTerm ?? -1}|${state.villagers.map((v) => `${v.id}:${v.assignedTileId || ''}:${Math.round(v.stamina)}:${Math.floor(v.workpoints)}:${v.sickTerms}`).join(',')}`;
+      if (ledgerTab === 'roster') {
+        panelKey = buildRosterPanelKey(mobile, popSummary);
+      } else {
+        panelKey = `drawer|ledger|team|${mobile}|${ledgerTab}|${state.selectedTileId}|${selTile ? selTile.fog : ''}|${grainFloor}|${idleCount}|${tired.length}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.hasDorm}|${popSummary.canRecruitNow}|${popSummary.recruitOnCooldown}|${popSummary.migrationReady}|${popSummary.migrationReason || ''}|${state.lastRecruitTerm ?? -1}|${state.villagers.map((v) => `${v.id}:${v.assignedTileId || ''}:${Math.round(v.stamina)}:${Math.floor(v.workpoints)}:${v.sickTerms}`).join(',')}`;
+      }
     } else if (openDrawer === 'contest') {
       panelKey = `drawer|contest|${state.contest.active}|${state.contest.targetTileId}|${state.contest.remainingTerms}|${state.contest.cooldownTerms}|${state.redFlags}|${grainFloor}|${Math.floor(state.seasonWorkpoints)}|${state.hadSickThisSeason}|${state.tiles.map((t) => `${t.id}:${t.fog}:${getTileWorkers(state, t.id).length}`).join(',')}`;
     } else if (openDrawer === 'tech') {
@@ -1053,6 +1084,10 @@ function renderHud() {
     const enterAnim = curPanelKind !== lastPanelKind && curPanelKind !== 'none';
     const prevScroller = mounts.panel.querySelector('.sheet-body, .hud-drawer, .inspector-card');
     const prevScrollTop = (!enterAnim && prevScroller) ? prevScroller.scrollTop : 0;
+    const activeEl = document.activeElement;
+    const keepSearchFocus = Boolean(activeEl && activeEl.id === 'roster-search-input');
+    const prevSelStart = keepSearchFocus ? activeEl.selectionStart : null;
+    const prevSelEnd = keepSearchFocus ? activeEl.selectionEnd : null;
 
     mountKeys.panel = panelKey;
     lastPanelKind = curPanelKind;
@@ -1068,6 +1103,9 @@ function renderHud() {
         selectedTile: selTile,
         enterAnim,
         buildCategory,
+        ledgerTab,
+        rosterFilter,
+        rosterSearch,
         popSummary,
         isBlueprintUnlocked,
         getPlacedCount,
@@ -1126,6 +1164,19 @@ function renderHud() {
     if (prevScrollTop > 0) {
       const nextScroller = mounts.panel.querySelector('.sheet-body, .hud-drawer, .inspector-card');
       if (nextScroller) nextScroller.scrollTop = prevScrollTop;
+    }
+    if (keepSearchFocus) {
+      const nextInput = mounts.panel.querySelector('#roster-search-input');
+      if (nextInput) {
+        nextInput.focus();
+        if (typeof prevSelStart === 'number' && typeof prevSelEnd === 'number') {
+          try {
+            nextInput.setSelectionRange(prevSelStart, prevSelEnd);
+          } catch {
+            // ignore unsupported selection APIs
+          }
+        }
+      }
     }
     boundsChanged = true;
   }
@@ -1246,6 +1297,16 @@ document.addEventListener('click', (e) => {
     case 'build-cat':
       sfx.tap();
       buildCategory = el.dataset.cat || 'all';
+      renderHud();
+      return;
+    case 'ledger-tab':
+      sfx.tap();
+      ledgerTab = el.dataset.tab || 'team';
+      renderHud();
+      return;
+    case 'roster-filter':
+      sfx.tap();
+      rosterFilter = el.dataset.filter || 'all';
       renderHud();
       return;
     case 'start-build': {
@@ -1580,6 +1641,9 @@ document.addEventListener('click', (e) => {
       lastRedFlagCount = state.redFlags || 0;
       openDrawer = null;
       buildCategory = 'all';
+      ledgerTab = 'team';
+      rosterFilter = 'all';
+      rosterSearch = '';
       panelMode = 'none';
       cropPickerOpen = false;
       resetResourceSnapshot();

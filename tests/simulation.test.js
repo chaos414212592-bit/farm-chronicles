@@ -24,6 +24,14 @@ import {
   findNearestValidSpot
 } from '../src/engine/gridSystem.js';
 import { createInitialState } from '../src/data/initialState.js';
+import {
+  APPEARANCE_ENUMS,
+  TOOL_LABELS,
+  VILLAGER_ROSTER,
+  getRosterById,
+  getRosterByName,
+  resolveVillagerAppearance
+} from '../src/data/villagerRoster.js';
 import { CROPS } from '../src/data/crops.js';
 import { STAGE1_EVENTS } from '../src/data/events.js';
 import {
@@ -1041,4 +1049,161 @@ test('demolishBuilding blocks demolishing a dorm when it would drop popCap below
   assert.equal(delOk.refundWp, 15);
   assert.equal(getPopulationCap(s), 13);
 });
+
+function assertValidAppearance(app, label = 'appearance') {
+  assert.ok(app && typeof app === 'object', `${label} must be an object`);
+  for (const [key, allowed] of Object.entries(APPEARANCE_ENUMS)) {
+    assert.ok(allowed.includes(app[key]), `${label}.${key} (${app[key]}) must be in APPEARANCE_ENUMS.${key}`);
+  }
+  assert.ok(app.bodyScale && typeof app.bodyScale === 'object', `${label}.bodyScale must exist`);
+  assert.ok(
+    typeof app.bodyScale.h === 'number' && app.bodyScale.h >= 0.88 && app.bodyScale.h <= 1.08,
+    `${label}.bodyScale.h (${app.bodyScale.h}) must be within [0.88, 1.08]`
+  );
+  assert.ok(
+    typeof app.bodyScale.w === 'number' && app.bodyScale.w >= 0.88 && app.bodyScale.w <= 1.10,
+    `${label}.bodyScale.w (${app.bodyScale.w}) must be within [0.88, 1.10]`
+  );
+}
+
+test('villagerRoster defines 120 strictly unique named characters with valid appearance DNA, roles, tiers, bios, and tool labels', () => {
+  assert.ok(VILLAGER_ROSTER.length >= 100);
+  assert.equal(VILLAGER_ROSTER.length, 120);
+
+  const validTiers = new Set(['strong', 'half', 'tech', 'elder']);
+  const validGenders = new Set(['m', 'f']);
+  const validAges = new Set(['youth', 'adult', 'elder']);
+  const ids = new Set();
+  const names = new Set();
+  const visualCombos = new Set();
+
+  for (const toolKey of APPEARANCE_ENUMS.tool) {
+    assert.ok(typeof TOOL_LABELS[toolKey] === 'string' && TOOL_LABELS[toolKey].length > 0);
+  }
+
+  VILLAGER_ROSTER.forEach((ch, idx) => {
+    const expectedId = `char_${String(idx + 1).padStart(3, '0')}`;
+    assert.equal(ch.rosterId, expectedId);
+    assert.equal(ids.has(ch.rosterId), false, `duplicate rosterId ${ch.rosterId}`);
+    assert.equal(names.has(ch.name), false, `duplicate name ${ch.name}`);
+    ids.add(ch.rosterId);
+    names.add(ch.name);
+
+    assert.ok(validGenders.has(ch.gender), `${ch.rosterId} gender valid`);
+    assert.ok(validAges.has(ch.ageGroup), `${ch.rosterId} ageGroup valid`);
+    assert.ok(typeof ch.role === 'string' && ch.role.trim().length > 0, `${ch.rosterId} role non-empty`);
+    assert.ok(validTiers.has(ch.tier), `${ch.rosterId} tier valid`);
+    assert.ok(
+      typeof ch.efficiency === 'number' && ch.efficiency >= 0.75 && ch.efficiency <= 1.15,
+      `${ch.rosterId} efficiency (${ch.efficiency}) in [0.75, 1.15]`
+    );
+    assert.ok(typeof ch.bio === 'string' && ch.bio.trim().length > 0, `${ch.rosterId} bio non-empty`);
+    assertValidAppearance(ch.appearance, `${ch.rosterId} (${ch.name})`);
+
+    const combo = [
+      ch.gender,
+      ch.appearance.hairStyle,
+      ch.appearance.hat,
+      ch.appearance.outfitStyle,
+      ch.appearance.outfitColor,
+      ch.appearance.accessory,
+      ch.appearance.tool
+    ].join('|');
+    visualCombos.add(combo);
+
+    assert.equal(getRosterById(ch.rosterId), ch);
+    assert.equal(getRosterByName(ch.name), ch);
+  });
+
+  assert.equal(ids.size, 120);
+  assert.equal(names.size, 120);
+  assert.equal(visualCombos.size, 120, 'all 120 characters have distinct visual signatures');
+});
+
+test('starter villagers v1..v10 preserve iconic identity and carry rosterId, gender, ageGroup, bio, and cloned appearance DNA', () => {
+  const s = createInitialState();
+  const expectedStarterNames = [
+    '陈大柱', '李建军', '张卫东', '王解放', '赵红梅',
+    '孙桂兰', '刘小栓', '钱秀芬', '林秀兰', '周老栓'
+  ];
+  assert.deepEqual(s.villagers.map((v) => v.name), expectedStarterNames);
+  assert.deepEqual(s.villagers.map((v) => v.id), ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9', 'v10']);
+  assert.equal(s.villagers[0].assignedTileId, 'B1');
+  assert.equal(s.villagers[1].assignedTileId, 'B1');
+  assert.equal(s.villagers[4].assignedTileId, 'B2');
+
+  s.villagers.forEach((v, idx) => {
+    const rosterEntry = VILLAGER_ROSTER[idx];
+    assert.equal(v.rosterId, rosterEntry.rosterId);
+    assert.equal(v.role, rosterEntry.role);
+    assert.equal(v.tier, rosterEntry.tier);
+    assert.equal(v.efficiency, rosterEntry.efficiency);
+    assert.equal(v.gender, rosterEntry.gender);
+    assert.equal(v.ageGroup, rosterEntry.ageGroup);
+    assert.ok(typeof v.bio === 'string' && v.bio.length > 0);
+    assertValidAppearance(v.appearance, v.id);
+    assert.notEqual(v.appearance, rosterEntry.appearance, 'starter appearance must be safely cloned');
+  });
+});
+
+test('recruiting 35 villagers in a row yields 35 distinct named roster characters with full appearance DNA, and overflow past 120 stays valid', () => {
+  const s = createInitialState();
+  const rosterNames = new Set(VILLAGER_ROSTER.map((c) => c.name));
+  const seenNames = new Set(s.villagers.map((v) => v.name));
+  const recruitedNames = [];
+
+  for (let i = 0; i < 35; i++) {
+    const v = createRecruitVillager(s, () => ((i * 37) % 100) / 100);
+    s.villagers.push(v);
+    assert.ok(rosterNames.has(v.name), `recruited ${v.name} must come from VILLAGER_ROSTER`);
+    assert.equal(seenNames.has(v.name), false, `recruited ${v.name} must not duplicate existing villagers`);
+    seenNames.add(v.name);
+    recruitedNames.push(v.name);
+
+    assert.ok(getRosterById(v.rosterId), `recruited ${v.id} must carry valid rosterId`);
+    assert.ok(typeof v.bio === 'string' && v.bio.length > 0);
+    assert.ok(v.gender === 'm' || v.gender === 'f');
+    assertValidAppearance(v.appearance, v.id);
+  }
+
+  assert.equal(recruitedNames.length, 35);
+  assert.equal(new Set(recruitedNames).size, 35);
+  assert.equal(s.villagers.length, 45);
+
+  // Exhaust remaining 75 unique roster slots, then verify 121st recruit gets unique numbered suffix + valid appearance
+  for (let i = 0; i < 75; i++) {
+    s.villagers.push(createRecruitVillager(s, fixedRng));
+  }
+  assert.equal(s.villagers.length, 120);
+  assert.equal(new Set(s.villagers.map((v) => v.name)).size, 120);
+
+  const overflow = createRecruitVillager(s, fixedRng);
+  assert.match(overflow.name, /\d+$/);
+  assert.equal(s.villagers.some((v) => v.name === overflow.name), false);
+  assertValidAppearance(overflow.appearance, 'overflow');
+});
+
+test('resolveVillagerAppearance handles named legacy saves, unknown villagers, and partial overrides cleanly', () => {
+  const legacyDazhu = resolveVillagerAppearance({ id: 'old1', name: '陈大柱' });
+  assertValidAppearance(legacyDazhu, 'legacyDazhu');
+  assert.deepEqual(legacyDazhu, getRosterByName('陈大柱').appearance);
+  assert.notEqual(legacyDazhu, getRosterByName('陈大柱').appearance);
+
+  const legacyUnknownA = resolveVillagerAppearance({ id: 'legacy99', name: '无名氏' });
+  const legacyUnknownB = resolveVillagerAppearance({ id: 'legacy99', name: '无名氏' });
+  assertValidAppearance(legacyUnknownA, 'legacyUnknownA');
+  assert.deepEqual(legacyUnknownA, legacyUnknownB, 'fallback hash must be deterministic');
+
+  const partial = resolveVillagerAppearance({
+    id: 'old2',
+    name: '林秀兰',
+    appearance: { hat: 'straw_brim', skin: 'invalid_skin', bodyScale: { h: 9.9, w: 0.95 } }
+  });
+  assertValidAppearance(partial, 'partial');
+  assert.equal(partial.hat, 'straw_brim');
+  assert.equal(partial.skin, getRosterByName('林秀兰').appearance.skin);
+  assert.equal(partial.bodyScale.h, 1.08);
+  assert.equal(partial.bodyScale.w, 0.95);
+});
+
 

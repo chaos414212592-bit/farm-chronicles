@@ -925,12 +925,40 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 6px 3px 8px;
+  padding: 2px 6px 2px 3px;
   border-radius: var(--r-pill);
   background: var(--paper-recess);
   border: 1px solid var(--border-warm);
   font-size: 11.5px;
   color: var(--ink-1);
+}
+
+.w-pill-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  padding: 1px;
+  background: var(--paper-base);
+  border: 2px solid var(--jade-green);
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(35, 24, 12, 0.16);
+}
+
+.w-pill-avatar.high { border-color: var(--jade-green); }
+.w-pill-avatar.mid { border-color: var(--harvest-gold); }
+.w-pill-avatar.low {
+  border-color: var(--seal-red);
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
+.w-pill-avatar.sick { border-color: var(--seal-red-deep); }
+
+.w-pill-svg {
+  width: 22px;
+  height: 22px;
 }
 
 .stamina-dot {
@@ -1497,9 +1525,55 @@
 }
 
 /* ---------- 4A. Ledger Drawer ---------- */
-.ledger-toolbar {
+.ledger-tabs {
   margin-top: 8px;
-  padding: 7px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--paper-recess);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--bevel-recess);
+}
+
+.ledger-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 12px;
+  min-height: 30px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  border-bottom-width: 1px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ledger-tab-btn:hover:not(:disabled):not(.active) {
+  background: rgba(255, 253, 247, 0.72);
+  border-color: var(--border-hairline);
+  color: var(--ink-1);
+  box-shadow: none;
+}
+
+.ledger-tab-btn.active,
+.ledger-tab-btn.active:hover:not(:disabled) {
+  background: linear-gradient(180deg, #c73c30 0%, #a52b21 100%);
+  border-color: var(--seal-red-deep);
+  color: var(--ink-inverse);
+  box-shadow: 0 2px 7px rgba(181, 49, 38, 0.24), inset 0 1px 0 rgba(255, 248, 238, 0.26);
+}
+
+.ledger-toolbar {
+  margin-top: 7px;
+  padding: 6px 10px;
   border-radius: var(--r-sm);
   background: var(--paper-recess);
   border: 1px solid var(--border-hairline);
@@ -1898,6 +1972,377 @@
   padding: 5px 10px;
   font-size: 11.5px;
   white-space: nowrap;
+}
+
+/* Illustrated Villager Portrait Frames & Metadata */
+.vp-svg {
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+  flex-shrink: 0;
+}
+
+.v-portrait-wrap,
+.roster-portrait-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  padding: 2px;
+  background: var(--paper-base);
+  border: 2px solid var(--border-warm);
+  box-shadow: 0 2px 6px rgba(35, 24, 12, 0.14), var(--bevel-top);
+  flex-shrink: 0;
+}
+
+.v-portrait-wrap {
+  width: 58px;
+  height: 58px;
+}
+
+.v-portrait-wrap.speaker-portrait-wrap {
+  width: 52px;
+  height: 52px;
+}
+
+.roster-portrait-wrap {
+  width: 62px;
+  height: 62px;
+}
+
+.v-portrait-wrap.tier-strong,
+.roster-portrait-wrap.tier-strong {
+  border-color: rgba(181, 49, 38, 0.56);
+  color: var(--seal-red);
+}
+
+.v-portrait-wrap.tier-tech,
+.roster-portrait-wrap.tier-tech {
+  border-color: rgba(31, 97, 122, 0.56);
+  color: var(--canal-blue);
+}
+
+.v-portrait-wrap.tier-half,
+.roster-portrait-wrap.tier-half {
+  border-color: rgba(76, 118, 62, 0.56);
+  color: #3f6333;
+}
+
+.v-portrait-wrap.tier-elder,
+.roster-portrait-wrap.tier-elder {
+  border-color: rgba(200, 140, 34, 0.64);
+  color: var(--harvest-gold-ink);
+}
+
+.v-tier-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--paper-base);
+  border: 1.5px solid currentColor;
+  box-shadow: 0 1px 3px rgba(35, 24, 12, 0.18);
+}
+
+.v-tool-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--paper-recess);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-2);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.v-bio {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 11px;
+  color: var(--ink-3);
+  line-height: 1.32;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 4A-2. 120-Character Roster Gallery (百人名录) ---------- */
+.roster-toolbar {
+  margin-top: 7px;
+  padding: 6px 9px;
+  border-radius: var(--r-sm);
+  background: var(--paper-recess);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--bevel-recess);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.roster-filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.roster-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.roster-filter-btn {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  min-height: 27px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-hairline);
+  border-bottom-width: 1px;
+  background: var(--paper-base);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+.roster-filter-btn:hover:not(:disabled):not(.active) {
+  background: #fffdf8;
+  border-color: var(--border-warm);
+  color: var(--ink-1);
+  box-shadow: none;
+}
+
+.roster-filter-btn.active,
+.roster-filter-btn.active:hover:not(:disabled) {
+  background: var(--ink-1);
+  border-color: var(--ink-1);
+  color: var(--ink-inverse);
+  box-shadow: 0 2px 5px rgba(35, 24, 12, 0.16);
+}
+
+.roster-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.roster-search-input {
+  width: 170px;
+  height: 28px;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-warm);
+  background: var(--paper-base);
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  outline: none;
+  box-shadow: var(--bevel-recess);
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: manipulation;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.roster-search-input::placeholder {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.roster-search-input:focus {
+  border-color: var(--seal-red);
+  background: #fffdf8;
+  box-shadow: 0 0 0 2px rgba(181, 49, 38, 0.14);
+}
+
+.roster-match-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.roster-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.roster-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px 8px;
+  border-radius: var(--r-md);
+  background: var(--paper-card);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--bevel-top);
+  transition: border-color var(--dur-fast) var(--ease-tactile), transform var(--dur-fast) var(--ease-tactile);
+}
+
+.roster-card:hover {
+  border-color: var(--border-warm);
+}
+
+.roster-card.in-team {
+  background: linear-gradient(180deg, #fffdf8 0%, #f5efe0 100%);
+  border-color: rgba(47, 106, 55, 0.42);
+  box-shadow: var(--bevel-top), 0 2px 8px rgba(47, 106, 55, 0.08);
+}
+
+.roster-card-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.roster-card-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.roster-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.roster-name {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.roster-status {
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.55;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.roster-status.in-team {
+  background: var(--jade-green-soft);
+  border: 1px solid rgba(47, 106, 55, 0.42);
+  color: var(--jade-green-deep);
+}
+
+.roster-status.available {
+  background: var(--paper-recess);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-3);
+}
+
+.roster-role-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.roster-role-row .v-role-tag {
+  max-width: 118px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.roster-eff {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.roster-tags-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.roster-tier-pill {
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  border: 1px solid transparent;
+}
+
+.roster-tier-pill.tier-strong {
+  background: rgba(181, 49, 38, 0.08);
+  border-color: rgba(181, 49, 38, 0.24);
+  color: var(--seal-red);
+}
+
+.roster-tier-pill.tier-tech {
+  background: rgba(31, 97, 122, 0.08);
+  border-color: rgba(31, 97, 122, 0.24);
+  color: var(--canal-blue);
+}
+
+.roster-tier-pill.tier-half {
+  background: rgba(76, 118, 62, 0.10);
+  border-color: rgba(76, 118, 62, 0.26);
+  color: #3a5c2f;
+}
+
+.roster-tier-pill.tier-elder {
+  background: rgba(200, 140, 34, 0.11);
+  border-color: rgba(200, 140, 34, 0.28);
+  color: var(--harvest-gold-ink);
+}
+
+.roster-bio {
+  margin: 0;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border-hairline);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 11px;
+  color: var(--ink-2);
+  line-height: 1.38;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.roster-empty {
+  grid-column: 1 / -1;
+  padding: 24px 12px;
+  text-align: center;
+  border-radius: var(--r-md);
+  background: var(--paper-recess);
+  border: 1px dashed var(--border-warm);
+  color: var(--ink-3);
+  font-size: 12.5px;
 }
 
 /* ---------- 4B. Labor Contest Drawer ---------- */
@@ -3277,7 +3722,7 @@
 
   /* Mobile Touch Targets ≥ 38px (excluding compact category chips & card place buttons) */
   .inspector-card button:not(.insp-close):not(.w-pill-x),
-  .hud-drawer button:not(.insp-close):not(.build-cat-btn):not(.build-erase-btn):not(.bp-place-btn),
+  .hud-drawer button:not(.insp-close):not(.build-cat-btn):not(.build-erase-btn):not(.bp-place-btn):not(.ledger-tab-btn):not(.roster-filter-btn),
   .modal-sheet button {
     min-height: 38px;
   }
@@ -3364,7 +3809,93 @@
     font-size: 10px;
   }
 
-  /* 1-Column Ledger Rows on Mobile (eliminates 390px 2-col cramping) */
+  /* 1-Column Ledger Rows & 2-Column 120-Character Gallery on Mobile */
+  .ledger-tabs {
+    width: 100%;
+    margin-top: 6px;
+  }
+
+  .ledger-tab-btn {
+    flex: 1 1 50%;
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  .roster-toolbar {
+    margin-top: 6px;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .roster-filter-btn {
+    min-height: 28px;
+    padding: 3px 8px;
+    font-size: 10.5px;
+  }
+
+  .roster-search-wrap {
+    width: 100%;
+  }
+
+  .roster-search-input {
+    flex: 1;
+    width: auto;
+    height: 30px;
+    font-size: 12px;
+  }
+
+  .roster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .roster-card {
+    padding: 8px 7px 7px;
+    gap: 5px;
+  }
+
+  .roster-card-head {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 5px;
+  }
+
+  .roster-portrait-wrap {
+    width: 56px;
+    height: 56px;
+  }
+
+  .roster-portrait-svg {
+    width: 50px;
+    height: 50px;
+  }
+
+  .roster-card-meta {
+    width: 100%;
+    align-items: center;
+  }
+
+  .roster-name-row {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .roster-role-row {
+    justify-content: center;
+  }
+
+  .roster-tags-row {
+    justify-content: center;
+  }
+
+  .roster-bio {
+    text-align: center;
+    font-size: 10.5px;
+  }
+
   .pop-summary-bar {
     padding: 7px 9px;
     gap: 7px;
@@ -3391,6 +3922,16 @@
   .v-card {
     padding: 8px 9px;
     gap: 9px;
+  }
+
+  .v-portrait-wrap {
+    width: 52px;
+    height: 52px;
+  }
+
+  .v-portrait-svg {
+    width: 46px;
+    height: 46px;
   }
 
   .v-actions {
@@ -3542,7 +4083,7 @@
   }
 
   .inspector-card button:not(.insp-close):not(.w-pill-x),
-  .hud-drawer button:not(.insp-close):not(.build-cat-btn):not(.build-erase-btn):not(.bp-place-btn) {
+  .hud-drawer button:not(.insp-close):not(.build-cat-btn):not(.build-erase-btn):not(.bp-place-btn):not(.ledger-tab-btn):not(.roster-filter-btn) {
     min-height: 34px;
   }
 
@@ -3592,6 +4133,84 @@
     min-height: 28px;
     padding: 3px 8px;
     font-size: 10.5px;
+  }
+
+  .ledger-tabs {
+    width: 100%;
+    margin-top: 5px;
+  }
+
+  .ledger-tab-btn {
+    flex: 1 1 50%;
+    min-height: 28px;
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+
+  .roster-toolbar {
+    margin-top: 5px;
+    padding: 5px 7px;
+    gap: 5px;
+  }
+
+  .roster-filter-btn {
+    min-height: 25px;
+    padding: 2px 7px;
+    font-size: 10px;
+  }
+
+  .roster-search-wrap {
+    width: 100%;
+  }
+
+  .roster-search-input {
+    flex: 1;
+    width: auto;
+    height: 26px;
+    font-size: 11px;
+  }
+
+  .roster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .roster-card {
+    padding: 7px 6px 6px;
+    gap: 4px;
+  }
+
+  .roster-card-head {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+  }
+
+  .roster-portrait-wrap {
+    width: 50px;
+    height: 50px;
+  }
+
+  .roster-portrait-svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .roster-card-meta {
+    width: 100%;
+    align-items: center;
+  }
+
+  .roster-name-row,
+  .roster-role-row,
+  .roster-tags-row {
+    justify-content: center;
+  }
+
+  .roster-bio {
+    text-align: center;
+    font-size: 10px;
   }
 
   .ledger-grid,

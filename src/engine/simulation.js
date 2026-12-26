@@ -4,6 +4,7 @@ import { STAGE1_TECHS } from '../data/tech.js';
 import { STAGE1_EVENTS } from '../data/events.js';
 import { BUILDING_CATALOG } from '../data/buildingCatalog.js';
 import { GRID_CELL, getTerrainZone } from '../data/terrainMath.js';
+import { VILLAGER_ROSTER, cloneAppearance } from '../data/villagerRoster.js';
 import {
   isBlueprintUnlocked,
   getPlacedCount,
@@ -73,23 +74,6 @@ export const DORM_LEVEL_STATS = {
   2: { cap: 7, restBonus: 0.18, title: '青砖瓦房院' },
   3: { cap: 12, restBonus: 0.28, title: '二层新村小楼' }
 };
-
-const RECRUIT_NAME_POOL = [
-  '吴大强', '郑春生', '冯秀英', '陈建国', '杨铁牛', '朱翠花',
-  '徐志强', '何玉兰', '高胜利', '马翠莲', '罗二娃', '梁红霞',
-  '宋援朝', '唐淑芬', '许大勇', '韩梅花', '曹国强', '邓小芳',
-  '彭满仓', '曾巧云', '肖跃进', '田大妮', '董庆丰', '袁秀珍',
-  '潘长顺', '于金凤', '蒋石头', '蔡玉梅'
-];
-
-const RECRUIT_ROLE_POOL = [
-  { role: '青壮劳力', tier: 'strong', efficiency: 1.04 },
-  { role: '铁姑娘队', tier: 'strong', efficiency: 1.06 },
-  { role: '返乡知青', tier: 'tech', efficiency: 1.08 },
-  { role: '半劳力', tier: 'half', efficiency: 0.84 },
-  { role: '农机学徒', tier: 'tech', efficiency: 1.10 },
-  { role: '老把式', tier: 'elder', efficiency: 0.94 }
-];
 
 export function getDormStats(level = 1) {
   const lv = Math.max(1, Math.min(3, Math.floor(Number(level) || 1)));
@@ -206,28 +190,35 @@ export function createRecruitVillager(state, rng = Math.random) {
   const seq = Math.max(state.nextVillagerSeq || 11, existingMax + 1);
   state.nextVillagerSeq = seq + 1;
 
-  const usedNames = new Set(villagers.map((v) => v.name));
-  const availableNames = RECRUIT_NAME_POOL.filter((n) => !usedNames.has(n));
-  let name;
-  if (availableNames.length > 0) {
-    const idx = Math.max(0, Math.min(availableNames.length - 1, Math.floor(rng() * availableNames.length)));
-    name = availableNames[idx];
-  } else {
-    const base = RECRUIT_NAME_POOL[seq % RECRUIT_NAME_POOL.length];
-    name = `${base}${seq}`;
-  }
+  const usedRosterIds = new Set(villagers.map((v) => v.rosterId).filter(Boolean));
+  const usedNames = new Set(villagers.map((v) => v.name).filter(Boolean));
+  const available = VILLAGER_ROSTER.filter(
+    (entry) => !usedRosterIds.has(entry.rosterId) && !usedNames.has(entry.name)
+  );
 
-  const roleIdx = Math.max(0, Math.min(RECRUIT_ROLE_POOL.length - 1, Math.floor(rng() * RECRUIT_ROLE_POOL.length)));
-  const tpl = RECRUIT_ROLE_POOL[roleIdx];
-  const jitter = (rng() - 0.5) * 0.04;
-  const efficiency = +Math.max(0.82, Math.min(1.12, tpl.efficiency + jitter)).toFixed(2);
+  let chosen;
+  let name;
+  if (available.length > 0) {
+    const idx = Math.max(0, Math.min(available.length - 1, Math.floor(rng() * available.length)));
+    chosen = available[idx];
+    name = chosen.name;
+  } else {
+    const fallbackPool = VILLAGER_ROSTER.slice(10);
+    chosen = fallbackPool[seq % fallbackPool.length] || VILLAGER_ROSTER[seq % VILLAGER_ROSTER.length];
+    name = `${chosen.name}${seq}`;
+  }
 
   return {
     id: `v${seq}`,
+    rosterId: chosen.rosterId,
     name,
-    role: tpl.role,
-    tier: tpl.tier,
-    efficiency,
+    gender: chosen.gender,
+    ageGroup: chosen.ageGroup,
+    role: chosen.role,
+    tier: chosen.tier,
+    efficiency: chosen.efficiency,
+    bio: chosen.bio,
+    appearance: cloneAppearance(chosen.appearance),
     stamina: 92,
     assignedTileId: null,
     workpoints: 0,

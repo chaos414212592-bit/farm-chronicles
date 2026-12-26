@@ -1,6 +1,7 @@
 // 青禾村编年史 3D · 实时游戏 HUD 视图模板（顶部栏 / 次级条 / Toast / 镜头控制 / 快捷操控条 / 3D 世界名牌与室内热点）
 
 import { icon, seasonKey } from './icons.js';
+import { renderVillagerPortraitSvg } from './villagerPortrait.js';
 import { CROPS } from '../data/crops.js';
 import { DAYS_PER_TERM } from '../data/solarTerms.js';
 
@@ -495,7 +496,11 @@ export function renderQuickBarHtml({
     const full = workers.length >= tile.maxWorkers;
     const canFill = !full && idleCount > 0;
     const pipsHtml = workers.length > 0
-      ? `<span class="qb-pips" aria-label="在岗体力">${workers.map((w) => `<i class="qb-pip ${w.stamina < 28 ? 'low' : w.stamina < 55 ? 'mid' : 'high'}" title="${w.name} 体力${Math.round(w.stamina)}"></i>`).join('')}</span>`
+      ? `<span class="qb-pips qb-avatars" aria-label="在岗社员">${workers.map((w) => {
+        const ringCls = w.sickTerms > 0 ? 'sick' : w.stamina < 28 ? 'low' : w.stamina < 55 ? 'mid' : 'high';
+        const tip = `${w.name || '社员'} (${w.role || '社员'}) 体力${Math.round(w.stamina)}`.replace(/"/g, '&quot;');
+        return `<span class="qb-avatar-ring ${ringCls}" title="${tip}">${renderVillagerPortraitSvg(w, { size: 22, className: 'qb-avatar-svg' })}</span>`;
+      }).join('')}</span>`
       : '';
     laborCtrl = `
       <div class="qb-stepper" aria-label="快捷派工">

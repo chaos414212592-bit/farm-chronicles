@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getEntityWorldPos, getTerrainHeight } from './TerrainAndFoliage.js';
-import { getTileWorkers, hasTech } from '../engine/simulation.js';
+import { getTileWorkers, getIdleVillagers, hasTech } from '../engine/simulation.js';
+import { createSculptedVillager3D } from './VillagerModels3D.js';
 
 // 通用辅助：双坡人字瓦顶（带出檐与屋脊）
 function createGableRoof(w, h, d, roofMat, gableMat) {
@@ -1485,19 +1486,26 @@ function buildFogPlume(mats) {
   return g;
 }
 
-// 3D 斗笠草帽社员小人（全程复用预分配材质，零运行时材质创建）
-function createVillagerFigure(mats, tier, isCaptain, idx = 0) {
-  const g = new THREE.Group();
-  const shirts = mats.villagerShirts;
-  const coatMat = isCaptain
-    ? shirts[1]
-    : tier === 'tech'
-    ? shirts[0]
-    : shirts[(idx + 2) % shirts.length];
-  addShadowMesh(g, new THREE.CylinderGeometry(0.2, 0.26, 0.72, 8), coatMat, 0, 0.45, 0);
-  addShadowMesh(g, new THREE.SphereGeometry(0.22, 10, 8), mats.villagerSkin, 0, 0.96, 0);
-  addShadowMesh(g, new THREE.ConeGeometry(0.48, 0.26, 10), mats.villagerHat, 0, 1.18, 0);
-  return g;
+// 确定性分配空闲社员到大队部（最多 2 人）与已解锁社员民居院落（每座最多 2 人，不重复出现）
+function getTileIdleVillagers(state, tile) {
+  if (!state || !tile) return [];
+  if (tile.fog === 'shrouded' || tile.fog === 'preview') return [];
+  if (tile.kind !== 'hq' && tile.kind !== 'dorm') return [];
+  const idleAll = getIdleVillagers(state);
+  if (!idleAll || idleAll.length === 0) return [];
+
+  const tiles = Array.isArray(state.tiles) ? state.tiles : [];
+  const hostTiles = [];
+  for (const t of tiles) {
+    if (t.kind === 'hq' && t.fog !== 'shrouded' && t.fog !== 'preview') hostTiles.push(t);
+  }
+  for (const t of tiles) {
+    if (t.kind === 'dorm' && t.fog !== 'shrouded' && t.fog !== 'preview') hostTiles.push(t);
+  }
+  const hostIndex = hostTiles.findIndex((t) => t.id === tile.id);
+  if (hostIndex < 0) return [];
+  const start = hostIndex * 2;
+  return idleAll.slice(start, start + 2);
 }
 
 // ========== 8. 建造/搬迁 3D 半透明虚影蓝图构造器（零阴影、匹配真实足迹与剪影）==========
@@ -1708,20 +1716,48 @@ export function buildNodeGroup(tile, state, mats, isSelected, animRefs) {
     if (animRefs && animRefs.flags) animRefs.flags.push(flag);
   }
 
-  // 在岗 3D 草帽社员
+  // 在岗精细 3D 社员与大队部/民居院落闲暇社员
   if (tile.fog !== 'shrouded') {
     const workers = getTileWorkers(state, tile.id);
     const workerZBase = Math.min(2.6, ((tile.d || 3) * 2) / 2 - 0.65);
+    const workerSpan = Math.min(1.22, workers.length > 1 ? 3.2 / (workers.length - 1) : 1.22);
+    const workerStartX = workers.length === 1 ? -0.35 : -((workers.length - 1) * workerSpan) * 0.5;
     workers.forEach((w, idx) => {
-      const fig = createVillagerFigure(mats, w.tier, w.id === 'v1', idx);
-      const wx = -1.7 + idx * 1.25;
-      const wz = workerZBase + (idx % 2) * 0.42;
+      const fig = createSculptedVillager3D(w, { mode: 'work', idx });
+      const wx = workerStartX + idx * workerSpan;
+      const wz = workerZBase + (idx % 2) * 0.38;
       const wy = workerBaseY;
+      const baseRotY = (idx % 2 === 0 ? 0.22 : -0.24);
+      const phase = idx * 2.1 + pos.x * 0.7;
       fig.position.set(wx, wy, wz);
-      fig.userData = { baseX: wx, baseY: wy, phase: idx * 2.1 + pos.x };
+      fig.rotation.y = baseRotY;
+      Object.assign(fig.userData, { baseX: wx, baseY: wy, baseZ: wz, baseRotY, phase });
+      if (fig.userData.rig) fig.userData.rig.phase = phase;
       group.add(fig);
       if (animRefs && animRefs.villagers) animRefs.villagers.push(fig);
     });
+
+    const idleList = getTileIdleVillagers(state, tile);
+    if (idleList.length > 0) {
+      const spots = tile.kind === 'hq'
+        ? [[-1.25, 2.15, 0.44], [1.52, 2.04, -0.50]]
+        : [[-0.50, 1.18, 0.52], [0.54, 1.24, -0.55]];
+      idleList.forEach((v, idx) => {
+        const spot = spots[idx % spots.length];
+        const fig = createSculptedVillager3D(v, { mode: 'idle', idx });
+        const ix = spot[0];
+        const iy = workerBaseY;
+        const iz = spot[1];
+        const baseRotY = spot[2];
+        const phase = idx * 2.7 + pos.x * 0.9 + pos.z * 0.5;
+        fig.position.set(ix, iy, iz);
+        fig.rotation.y = baseRotY;
+        Object.assign(fig.userData, { baseX: ix, baseY: iy, baseZ: iz, baseRotY, phase });
+        if (fig.userData.rig) fig.userData.rig.phase = phase;
+        group.add(fig);
+        if (animRefs && animRefs.villagers) animRefs.villagers.push(fig);
+      });
+    }
   }
 
   // 递归标记 tileId 供 Raycaster 精确拾取

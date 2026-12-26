@@ -2,21 +2,42 @@
 
 import { GRID_CELL, gridToWorld } from './terrainMath.js';
 import { BUILDING_CATALOG } from './buildingCatalog.js';
+import { VILLAGER_ROSTER, cloneAppearance } from './villagerRoster.js';
 import { recomputeSpatialSynergies } from '../engine/gridSystem.js';
 
+const STARTER_PRESETS = [
+  { stamina: 95, assignedTileId: 'B1' },
+  { stamina: 92, assignedTileId: 'B1' },
+  { stamina: 90, assignedTileId: null },
+  { stamina: 88, assignedTileId: null },
+  { stamina: 92, assignedTileId: 'B2' },
+  { stamina: 90, assignedTileId: null },
+  { stamina: 86, assignedTileId: null },
+  { stamina: 86, assignedTileId: null },
+  { stamina: 94, assignedTileId: null },
+  { stamina: 88, assignedTileId: null }
+];
+
 export function createInitialVillagers() {
-  return [
-    { id: 'v1', name: '陈大柱', role: '生产队长', tier: 'strong', efficiency: 1.15, stamina: 95, assignedTileId: 'B1', workpoints: 0, sickTerms: 0 },
-    { id: 'v2', name: '李建军', role: '青壮劳力', tier: 'strong', efficiency: 1.05, stamina: 92, assignedTileId: 'B1', workpoints: 0, sickTerms: 0 },
-    { id: 'v3', name: '张卫东', role: '青壮劳力', tier: 'strong', efficiency: 1.05, stamina: 90, assignedTileId: null, workpoints: 0, sickTerms: 0 },
-    { id: 'v4', name: '王解放', role: '青壮劳力', tier: 'strong', efficiency: 1.0,  stamina: 88, assignedTileId: null, workpoints: 0, sickTerms: 0 },
-    { id: 'v5', name: '赵红梅', role: '铁姑娘队', tier: 'strong', efficiency: 1.05, stamina: 92, assignedTileId: 'B2', workpoints: 0, sickTerms: 0 },
-    { id: 'v6', name: '孙桂兰', role: '青壮劳力', tier: 'strong', efficiency: 1.0,  stamina: 90, assignedTileId: null, workpoints: 0, sickTerms: 0 },
-    { id: 'v7', name: '刘小栓', role: '半劳力',   tier: 'half',   efficiency: 0.75, stamina: 86, assignedTileId: null, workpoints: 0, sickTerms: 0 },
-    { id: 'v8', name: '钱秀芬', role: '半劳力',   tier: 'half',   efficiency: 0.75, stamina: 86, assignedTileId: null, workpoints: 0, sickTerms: 0 },
-    { id: 'v9', name: '林秀兰', role: '赤脚农技员', tier: 'tech',  efficiency: 1.1,  stamina: 94, assignedTileId: null, workpoints: 0, sickTerms: 0 },
-    { id: 'v10', name: '周老栓', role: '老把式饲养员', tier: 'elder', efficiency: 0.9, stamina: 88, assignedTileId: null, workpoints: 0, sickTerms: 0 }
-  ];
+  return VILLAGER_ROSTER.slice(0, 10).map((entry, idx) => {
+    const preset = STARTER_PRESETS[idx] || { stamina: 90, assignedTileId: null };
+    return {
+      id: `v${idx + 1}`,
+      rosterId: entry.rosterId,
+      name: entry.name,
+      gender: entry.gender,
+      ageGroup: entry.ageGroup,
+      role: entry.role,
+      tier: entry.tier,
+      efficiency: entry.efficiency,
+      bio: entry.bio,
+      appearance: cloneAppearance(entry.appearance),
+      stamina: preset.stamina,
+      assignedTileId: preset.assignedTileId,
+      workpoints: 0,
+      sickTerms: 0
+    };
+  });
 }
 
 function makeStarterTile(id, typeId, gx, gz, rotStep, extra) {
