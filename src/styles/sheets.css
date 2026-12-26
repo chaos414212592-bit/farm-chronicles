@@ -924,11 +924,12 @@
 .w-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 6px 2px 3px;
+  gap: 6px;
+  padding: 2px 7px 2px 3px;
   border-radius: var(--r-pill);
-  background: var(--paper-recess);
+  background: linear-gradient(180deg, rgba(252, 247, 237, 0.96) 0%, var(--paper-recess) 100%);
   border: 1px solid var(--border-warm);
+  box-shadow: 0 1px 3px rgba(42, 29, 16, 0.08), inset 0 1px 0 rgba(255, 253, 246, 0.85);
   font-size: 11.5px;
   color: var(--ink-1);
 }
@@ -938,14 +939,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  padding: 1px;
-  background: var(--paper-base);
-  border: 2px solid var(--jade-green);
+  padding: 1.5px;
+  background: linear-gradient(155deg, #fffdf7 0%, #f5ead4 58%, #e8d8b9 100%);
+  border: 1.5px solid var(--jade-green);
   flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(35, 24, 12, 0.16);
+  box-shadow:
+    0 2px 5px rgba(42, 29, 16, 0.17),
+    0 1px 1.5px rgba(42, 29, 16, 0.10),
+    inset 0 0 0 1px rgba(255, 252, 244, 0.92);
 }
 
 .w-pill-avatar.high { border-color: var(--jade-green); }
@@ -956,9 +960,11 @@
 }
 .w-pill-avatar.sick { border-color: var(--seal-red-deep); }
 
-.w-pill-svg {
-  width: 22px;
-  height: 22px;
+.w-pill-svg,
+.w-pill-avatar > .vp-svg {
+  width: 100%;
+  height: 100%;
+  box-shadow: 0 0 0 0.75px rgba(56, 40, 24, 0.16);
 }
 
 .stamina-dot {
@@ -1762,14 +1768,19 @@
 /* Role Avatar Badge */
 .v-avatar {
   position: relative;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  padding: 2px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
   border: 1.5px solid transparent;
-  box-shadow: var(--bevel-top);
+  box-shadow:
+    0 2px 6px rgba(42, 29, 16, 0.16),
+    0 1px 2px rgba(42, 29, 16, 0.10),
+    inset 0 0 0 2px rgba(255, 252, 244, 0.90),
+    inset 0 1px 2px rgba(72, 52, 28, 0.14);
 }
 
 .v-surname {
@@ -1781,39 +1792,41 @@
 
 .v-avatar-ico {
   position: absolute;
-  right: -4px;
-  bottom: -4px;
+  right: -3px;
+  bottom: -3px;
   width: 17px;
   height: 17px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--paper-base);
-  border: 1px solid currentColor;
-  box-shadow: 0 1px 3px rgba(35, 24, 12, 0.16);
+  background: linear-gradient(155deg, #fffdf8 0%, #f5ebd7 100%);
+  border: 1.25px solid currentColor;
+  box-shadow:
+    0 1.5px 3.5px rgba(42, 29, 16, 0.20),
+    inset 0 0 0 1px rgba(255, 253, 247, 0.85);
 }
 
 .v-avatar.tier-strong {
-  background: linear-gradient(145deg, rgba(181, 49, 38, 0.16), rgba(181, 49, 38, 0.08));
-  border-color: rgba(181, 49, 38, 0.42);
+  background: linear-gradient(145deg, rgba(181, 49, 38, 0.18), rgba(181, 49, 38, 0.08));
+  border-color: rgba(181, 49, 38, 0.54);
   color: var(--seal-red);
 }
 
 .v-avatar.tier-tech {
-  background: linear-gradient(145deg, rgba(31, 97, 122, 0.16), rgba(31, 97, 122, 0.08));
-  border-color: rgba(31, 97, 122, 0.42);
+  background: linear-gradient(145deg, rgba(31, 97, 122, 0.18), rgba(31, 97, 122, 0.08));
+  border-color: rgba(31, 97, 122, 0.54);
   color: var(--canal-blue);
 }
 
 .v-avatar.tier-elder {
-  background: linear-gradient(145deg, rgba(200, 140, 34, 0.20), rgba(200, 140, 34, 0.09));
-  border-color: rgba(200, 140, 34, 0.48);
+  background: linear-gradient(145deg, rgba(200, 140, 34, 0.22), rgba(200, 140, 34, 0.09));
+  border-color: rgba(200, 140, 34, 0.60);
   color: var(--harvest-gold-ink);
 }
 
 .v-avatar.tier-half {
   background: linear-gradient(145deg, rgba(76, 118, 62, 0.18), rgba(76, 118, 62, 0.08));
-  border-color: rgba(76, 118, 62, 0.42);
+  border-color: rgba(76, 118, 62, 0.54);
   color: #3f6333;
 }
 
@@ -1983,54 +1996,88 @@
 }
 
 .v-portrait-wrap,
-.roster-portrait-wrap {
+.roster-portrait-wrap,
+.roster-portrait {
   position: relative;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  padding: 2px;
-  background: var(--paper-base);
+  padding: 2.5px;
+  background: linear-gradient(155deg, #fffdf8 0%, #f7ecd6 54%, #e9d9ba 100%);
   border: 2px solid var(--border-warm);
-  box-shadow: 0 2px 6px rgba(35, 24, 12, 0.14), var(--bevel-top);
+  box-shadow:
+    0 3px 9px rgba(42, 29, 16, 0.17),
+    0 1px 2.5px rgba(42, 29, 16, 0.11),
+    inset 0 0 0 1.5px rgba(255, 253, 246, 0.94),
+    inset 0 1.5px 2.5px rgba(78, 56, 30, 0.14);
   flex-shrink: 0;
+  transition:
+    transform var(--dur-fast) var(--ease-tactile),
+    box-shadow var(--dur-fast) var(--ease-tactile);
+}
+
+.v-portrait-wrap > .vp-svg,
+.roster-portrait-wrap > .vp-svg,
+.roster-portrait > .vp-svg {
+  width: 100%;
+  height: 100%;
+  box-shadow:
+    0 0 0 1px rgba(66, 46, 26, 0.15),
+    0 1px 2px rgba(42, 29, 16, 0.10);
+}
+
+.roster-card:hover .roster-portrait-wrap,
+.roster-card:hover .roster-portrait,
+.v-card:hover .v-portrait-wrap {
+  transform: translateY(-1px) scale(1.025);
+  box-shadow:
+    0 5px 12px rgba(42, 29, 16, 0.21),
+    0 1.5px 3px rgba(42, 29, 16, 0.12),
+    inset 0 0 0 1.5px rgba(255, 253, 247, 0.96),
+    inset 0 1.5px 2.5px rgba(78, 56, 30, 0.14);
 }
 
 .v-portrait-wrap {
-  width: 58px;
-  height: 58px;
+  width: 60px;
+  height: 60px;
 }
 
 .v-portrait-wrap.speaker-portrait-wrap {
-  width: 52px;
-  height: 52px;
+  width: 54px;
+  height: 54px;
 }
 
-.roster-portrait-wrap {
-  width: 62px;
-  height: 62px;
+.roster-portrait-wrap,
+.roster-portrait {
+  width: 64px;
+  height: 64px;
 }
 
 .v-portrait-wrap.tier-strong,
-.roster-portrait-wrap.tier-strong {
-  border-color: rgba(181, 49, 38, 0.56);
+.roster-portrait-wrap.tier-strong,
+.roster-portrait.tier-strong {
+  border-color: rgba(181, 49, 38, 0.64);
   color: var(--seal-red);
 }
 
 .v-portrait-wrap.tier-tech,
-.roster-portrait-wrap.tier-tech {
-  border-color: rgba(31, 97, 122, 0.56);
+.roster-portrait-wrap.tier-tech,
+.roster-portrait.tier-tech {
+  border-color: rgba(31, 97, 122, 0.62);
   color: var(--canal-blue);
 }
 
 .v-portrait-wrap.tier-half,
-.roster-portrait-wrap.tier-half {
-  border-color: rgba(76, 118, 62, 0.56);
+.roster-portrait-wrap.tier-half,
+.roster-portrait.tier-half {
+  border-color: rgba(76, 118, 62, 0.62);
   color: #3f6333;
 }
 
 .v-portrait-wrap.tier-elder,
-.roster-portrait-wrap.tier-elder {
-  border-color: rgba(200, 140, 34, 0.64);
+.roster-portrait-wrap.tier-elder,
+.roster-portrait.tier-elder {
+  border-color: rgba(196, 134, 30, 0.72);
   color: var(--harvest-gold-ink);
 }
 
@@ -2043,9 +2090,11 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--paper-base);
+  background: linear-gradient(155deg, #fffdf8 0%, #f5ebd7 100%);
   border: 1.5px solid currentColor;
-  box-shadow: 0 1px 3px rgba(35, 24, 12, 0.18);
+  box-shadow:
+    0 1.5px 4px rgba(42, 29, 16, 0.22),
+    inset 0 0 0 1px rgba(255, 253, 246, 0.88);
 }
 
 .v-tool-tag {
@@ -3862,14 +3911,15 @@
     gap: 5px;
   }
 
-  .roster-portrait-wrap {
-    width: 56px;
-    height: 56px;
+  .roster-portrait-wrap,
+  .roster-portrait {
+    width: 58px;
+    height: 58px;
   }
 
   .roster-portrait-svg {
-    width: 50px;
-    height: 50px;
+    width: 100%;
+    height: 100%;
   }
 
   .roster-card-meta {
@@ -3925,13 +3975,13 @@
   }
 
   .v-portrait-wrap {
-    width: 52px;
-    height: 52px;
+    width: 54px;
+    height: 54px;
   }
 
   .v-portrait-svg {
-    width: 46px;
-    height: 46px;
+    width: 100%;
+    height: 100%;
   }
 
   .v-actions {
@@ -4187,14 +4237,15 @@
     gap: 4px;
   }
 
-  .roster-portrait-wrap {
-    width: 50px;
-    height: 50px;
+  .roster-portrait-wrap,
+  .roster-portrait {
+    width: 52px;
+    height: 52px;
   }
 
   .roster-portrait-svg {
-    width: 44px;
-    height: 44px;
+    width: 100%;
+    height: 100%;
   }
 
   .roster-card-meta {

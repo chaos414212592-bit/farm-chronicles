@@ -1716,19 +1716,126 @@ export function buildNodeGroup(tile, state, mats, isSelected, animRefs) {
     if (animRefs && animRefs.flags) animRefs.flags.push(flag);
   }
 
-  // 在岗精细 3D 社员与大队部/民居院落闲暇社员
+  // 在岗精细 3D 社员与大队部/民居院落闲暇社员（按地块类型自然朝向作物/工位/交谈，告别陈列架排排站）
   if (tile.fog !== 'shrouded') {
     const workers = getTileWorkers(state, tile.id);
-    const workerZBase = Math.min(2.6, ((tile.d || 3) * 2) / 2 - 0.65);
-    const workerSpan = Math.min(1.22, workers.length > 1 ? 3.2 / (workers.length - 1) : 1.22);
-    const workerStartX = workers.length === 1 ? -0.35 : -((workers.length - 1) * workerSpan) * 0.5;
+    const getNaturalWorkerSpot = (idx, total) => {
+      if (tile.fog === 'preview') {
+        const hw = Math.max(1.4, ((tile.w || 4) * 2) * 0.36);
+        const hd = Math.max(1.4, ((tile.d || 4) * 2) * 0.36);
+        const presets = [
+          [-hw * 0.72, workerBaseY, hd * 0.78],
+          [hw * 0.75, workerBaseY, hd * 0.62],
+          [-hw * 0.80, workerBaseY, -hd * 0.35],
+          [hw * 0.68, workerBaseY, -hd * 0.52],
+          [0.15, workerBaseY, hd * 0.88],
+          [-0.25, workerBaseY, -hd * 0.78]
+        ];
+        const p = presets[idx % presets.length];
+        const rotInward = Math.atan2(-p[0], -p[2]) + (idx % 2 === 0 ? 0.14 : -0.14);
+        return [p[0], p[1], p[2], rotInward];
+      }
+      if (tile.kind === 'field') {
+        if (tile.soilType === 'terrace') {
+          // 分布于四阶石砌梯田不同高程田埂与垄间，面朝梯田作物耕作
+          const spots = [
+            [-2.15, 0.49, 2.94, Math.PI - 0.52],
+            [1.92, 1.29, 1.06, -Math.PI + 0.58],
+            [-1.48, 2.12, -0.82, Math.PI - 0.46],
+            [1.52, 2.96, -2.72, -Math.PI + 0.44],
+            [0.32, 0.49, 2.90, Math.PI + 0.22],
+            [-2.25, 1.29, 0.98, 1.95]
+          ];
+          return spots[idx % spots.length];
+        }
+        if (tile.soilType === 'paddy') {
+          // 水田插秧/管水：沿浅水田垄分散站立，自然面朝稻田内侧
+          const spots = [
+            [-1.85, 0.32, 2.52, Math.PI - 0.42],
+            [2.18, 0.32, 1.38, -Math.PI * 0.66],
+            [-2.35, 0.32, -0.88, 1.24],
+            [1.42, 0.32, -2.25, -0.46],
+            [0.36, 0.32, 2.74, Math.PI + 0.20],
+            [-0.78, 0.32, -2.38, 0.36]
+          ];
+          return spots[idx % spots.length];
+        }
+        // 常规旱田熟地：错落分布于田垄边缘与垄沟，面向田内作物锄地/巡田
+        const spots = [
+          [-2.05, 0.38, 2.44, Math.PI - 0.48],
+          [2.24, 0.38, 1.26, -Math.PI * 0.62],
+          [-2.40, 0.38, -0.96, 1.18],
+          [1.36, 0.38, -2.34, -0.38],
+          [0.44, 0.38, 2.66, Math.PI + 0.24],
+          [-0.68, 0.38, -2.40, 0.38]
+        ];
+        return spots[idx % spots.length];
+      }
+      if (tile.kind === 'self_plot') {
+        const spots = [
+          [-1.52, 0.30, 1.82, Math.PI - 0.56],
+          [1.58, 0.30, 1.44, -Math.PI * 0.68],
+          [-1.68, 0.30, -1.32, 0.96],
+          [1.42, 0.30, -1.52, -0.82]
+        ];
+        return spots[idx % spots.length];
+      }
+      if (tile.kind === 'livestock') {
+        const spots = [
+          [-1.92, workerBaseY, 2.22, Math.PI - 0.52],
+          [1.64, workerBaseY, 2.16, -Math.PI + 0.58],
+          [-0.12, workerBaseY, 2.28, Math.PI - 0.14],
+          [-2.58, workerBaseY, 0.58, 1.38]
+        ];
+        return spots[idx % spots.length];
+      }
+      if (tile.kind === 'research') {
+        const spots = [
+          [0.86, workerBaseY, 2.36, Math.PI - 0.18],
+          [-1.28, workerBaseY, 2.12, Math.PI - 0.38],
+          [2.02, workerBaseY, 1.84, -1.88],
+          [-0.26, workerBaseY, 2.30, Math.PI + 0.24]
+        ];
+        return spots[idx % spots.length];
+      }
+      if (tile.kind === 'granary') {
+        const spots = [
+          [-1.52, workerBaseY, 2.30, Math.PI - 0.44],
+          [1.18, workerBaseY, 2.24, -Math.PI + 0.52],
+          [0.06, workerBaseY, 2.46, Math.PI - 0.12]
+        ];
+        return spots[idx % spots.length];
+      }
+      if (tile.kind === 'threshing') {
+        const spots = [
+          [-0.96, workerBaseY, 0.88, Math.PI - 0.54],
+          [0.94, workerBaseY, 1.16, -Math.PI + 0.64],
+          [0.14, workerBaseY, -1.10, 0.24]
+        ];
+        return spots[idx % spots.length];
+      }
+      if (tile.kind === 'hq') {
+        const spots = [
+          [-1.72, workerBaseY, 1.62, Math.PI - 0.58],
+          [1.76, workerBaseY, 1.56, -Math.PI + 0.62],
+          [-0.58, workerBaseY, 2.18, 0.64],
+          [0.72, workerBaseY, 2.14, -0.68]
+        ];
+        return spots[idx % spots.length];
+      }
+      const workerZBase = Math.min(2.35, ((tile.d || 3) * 2) / 2 - 0.72);
+      const workerSpan = Math.min(1.25, total > 1 ? 2.8 / (total - 1) : 1.25);
+      const workerStartX = total === 1 ? -0.42 : -((total - 1) * workerSpan) * 0.5;
+      const wx = workerStartX + idx * workerSpan;
+      const wz = workerZBase - (idx % 2) * 0.34;
+      const rotInward = Math.atan2(-wx, -wz) + (idx % 2 === 0 ? 0.18 : -0.18);
+      return [wx, workerBaseY, wz, rotInward];
+    };
+
     workers.forEach((w, idx) => {
       const fig = createSculptedVillager3D(w, { mode: 'work', idx });
-      const wx = workerStartX + idx * workerSpan;
-      const wz = workerZBase + (idx % 2) * 0.38;
-      const wy = workerBaseY;
-      const baseRotY = (idx % 2 === 0 ? 0.22 : -0.24);
-      const phase = idx * 2.1 + pos.x * 0.7;
+      const [wx, wy, wz, baseRotY] = getNaturalWorkerSpot(idx, workers.length);
+      const phase = idx * 2.1 + pos.x * 0.7 + pos.z * 0.3;
       fig.position.set(wx, wy, wz);
       fig.rotation.y = baseRotY;
       Object.assign(fig.userData, { baseX: wx, baseY: wy, baseZ: wz, baseRotY, phase });
@@ -1739,9 +1846,10 @@ export function buildNodeGroup(tile, state, mats, isSelected, animRefs) {
 
     const idleList = getTileIdleVillagers(state, tile);
     if (idleList.length > 0) {
+      // 院落闲聊双人组：自然微侧面对彼此（±0.68 rad 经典 3/4 交谈站位）
       const spots = tile.kind === 'hq'
-        ? [[-1.25, 2.15, 0.44], [1.52, 2.04, -0.50]]
-        : [[-0.50, 1.18, 0.52], [0.54, 1.24, -0.55]];
+        ? [[-1.16, 2.08, 0.68], [1.22, 2.02, -0.72]]
+        : [[-0.54, 1.16, 0.66], [0.56, 1.22, -0.70]];
       idleList.forEach((v, idx) => {
         const spot = spots[idx % spots.length];
         const fig = createSculptedVillager3D(v, { mode: 'idle', idx });
