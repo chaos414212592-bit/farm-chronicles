@@ -6,6 +6,12 @@ import { VILLAGER_ROSTER, cloneAppearance } from './villagerRoster.js';
 import { recomputeSpatialSynergies } from '../engine/gridSystem.js';
 import { ensureOrdersState } from '../engine/orders.js';
 import { ensureSpecialtyState } from '../engine/specialties.js';
+import { ensureProcessingState } from '../engine/processing.js';
+import { ensureAutomationState } from '../engine/automation.js';
+import { ensureVillageScoreState } from '../engine/villageScore.js';
+import { ensureLegacyState } from '../engine/legacy.js';
+import { ensureAlmanacState } from '../engine/solarFestivals.js';
+import { ensureStoriesState } from '../engine/villagerStories.js';
 
 const STARTER_PRESETS = [
   { stamina: 95, assignedTileId: 'B1' },
@@ -232,5 +238,11 @@ export function createInitialState() {
   recomputeSpatialSynergies(state);
   ensureOrdersState(state);
   ensureSpecialtyState(state);
+  ensureProcessingState(state);
+  ensureAutomationState(state);
+  ensureVillageScoreState(state);
+  ensureLegacyState(state);
+  ensureAlmanacState(state);
+  ensureStoriesState(state);
   return state;
 }

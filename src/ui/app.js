@@ -82,6 +82,36 @@ import { showOfflineReport, isOfflineReportOpen } from './offlineView.js';
 import { ensureSpecialtyState } from '../engine/specialties.js';
 import { ensureOrdersState, deliverOrder, abandonOrder } from '../engine/orders.js';
 import { getOrdersHudKey, getOrdersPanelKey, renderOrdersDrawerHtml } from './ordersView.js';
+import { ensureProcessingState } from '../engine/processing.js';
+import { ensureAutomationState } from '../engine/automation.js';
+import { ensureVillageScoreState } from '../engine/villageScore.js';
+import {
+  getP1HudKey,
+  getP1PanelKey,
+  renderP1DrawerHtml,
+  handleP1Action
+} from './p1Views.js';
+import {
+  ensureLegacyState,
+  loadLegacyFromStorage,
+  saveLegacyToStorage,
+  purchaseLegacyPerk,
+  buildNextEraState
+} from '../engine/legacy.js';
+import {
+  ensureAlmanacState,
+  claimSeasonCollectionBonus,
+  claimFestivalReward
+} from '../engine/solarFestivals.js';
+import {
+  ensureStoriesState,
+  resolveVillagerStory
+} from '../engine/villagerStories.js';
+import {
+  getP2HudKey,
+  getP2PanelKey,
+  renderP2DrawerHtml
+} from './p2Views.js';
 
 // 升级存档版本号：自由摆放沙盘体系采用动态坐标与 roads 数组
 const SAVE_KEY = 'farm_chronicles_three_v2';
@@ -98,6 +128,8 @@ let lastRedFlagCount = state.redFlags || 0;
 let openDrawer = null;
 let buildCategory = 'all';
 let ledgerTab = 'team';
+let p1Tab = 'processing';
+let p2Tab = 'almanac';
 let rosterFilter = 'all';
 let rosterSpecFilter = 'all';
 let rosterSearch = '';
@@ -178,13 +210,21 @@ function loadState() {
         if (typeof p.nextVillagerSeq !== 'number') p.nextVillagerSeq = p.villagers.length + 1;
         ensureSpecialtyState(p);
         ensureOrdersState(p);
+        ensureProcessingState(p);
+        ensureAutomationState(p);
+        ensureVillageScoreState(p);
+        ensureLegacyState(p, loadLegacyFromStorage());
+        ensureAlmanacState(p);
+        ensureStoriesState(p);
         return p;
       }
     }
   } catch {
     // ignore storage errors
   }
-  return createInitialState();
+  const fresh = createInitialState();
+  ensureLegacyState(fresh, loadLegacyFromStorage());
+  return fresh;
 }
 
 function saveState() {
@@ -954,7 +994,7 @@ function renderHud() {
   }
 
   // 2. 顶部主控条与五列资源条
-  const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${grainFloor}|${fc.runwayTerms}|${gd}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.burnPerTerm}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.pop}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}|${getOrdersHudKey(state)}`;
+  const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${grainFloor}|${fc.runwayTerms}|${gd}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.burnPerTerm}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.pop}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}|${getOrdersHudKey(state)}|${getP1HudKey(state)}|${getP2HudKey(state)}`;
   if (topKey !== mountKeys.top) {
     mountKeys.top = topKey;
     mounts.top.innerHTML = renderTopHudHtml({
@@ -1058,6 +1098,10 @@ function renderHud() {
       panelKey = `drawer|tech|${state.techs.join(',')}|${grainFloor}|${wpFloor}|${state.tiles.map((t) => `${t.id}:${t.kind}:${t.fog}`).join(',')}`;
     } else if (openDrawer === 'orders') {
       panelKey = getOrdersPanelKey(state, mobile);
+    } else if (openDrawer === 'p1') {
+      panelKey = getP1PanelKey(state, p1Tab, mobile);
+    } else if (openDrawer === 'p2') {
+      panelKey = getP2PanelKey(state, p2Tab, mobile);
     } else {
       panelKey = `drawer|chronicle|${state.year}|${grainFloor}|${state.redFlags}|${ms.map((m) => `${m.done}:${m.detail}`).join('|')}|${state.chronicle.length}|${state.chronicle[0]?.stamp || ''}|${state.chronicle[0]?.title || ''}`;
     }
@@ -1123,6 +1167,10 @@ function renderHud() {
       html = renderBuildBarHtml({ placement: placementInfo, catalogItem: catItem, mobile });
     } else if (openDrawer === 'orders') {
       html = renderOrdersDrawerHtml({ state, enterAnim });
+    } else if (openDrawer === 'p1') {
+      html = renderP1DrawerHtml(state, { activeTab: p1Tab, mobile, enterAnim });
+    } else if (openDrawer === 'p2') {
+      html = renderP2DrawerHtml(state, { activeTab: p2Tab, mobile, enterAnim });
     } else if (openDrawer) {
       html = renderDrawerHtml({
         state,
@@ -1242,11 +1290,138 @@ function renderHud() {
   if (boundsChanged) scheduleMeasureBounds();
 }
 
+document.addEventListener('change', (e) => {
+  const p1Sel = e.target.closest && e.target.closest('[data-p1-action]');
+  if (!p1Sel || p1Sel.tagName !== 'SELECT') return;
+  const res = handleP1Action(
+    state,
+    p1Sel.dataset.p1Action,
+    { ...p1Sel.dataset, villager: p1Sel.value },
+    { setTab: (t) => { p1Tab = t; } }
+  );
+  if (res && res.handled) {
+    handleSimAction(res, { onOk: () => sfx.tap() });
+    saveState();
+    renderHud();
+  }
+});
+
 document.addEventListener('click', (e) => {
   if (suppressNextLabelClick && e.target.closest('#world-labels')) {
     suppressNextLabelClick = false;
     return;
   }
+
+  // P1 工坊/自动化/村容 交互委托
+  const p1El = e.target.closest('[data-p1-action]');
+  if (p1El && p1El.tagName !== 'SELECT' && !p1El.disabled) {
+    haptic(10);
+    const res = handleP1Action(
+      state,
+      p1El.dataset.p1Action,
+      { ...p1El.dataset },
+      { setTab: (t) => { p1Tab = t; } }
+    );
+    if (res && res.handled) {
+      if (p1El.dataset.p1Action === 'switch-tab') {
+        sfx.tap();
+      } else {
+        handleSimAction(res, {
+          onOk: () => {
+            if (p1El.dataset.p1Action === 'unlock-role') sfx.upgrade();
+            else sfx.tap();
+          }
+        });
+      }
+      saveState();
+      renderHud();
+      return;
+    }
+  }
+
+  // P2 节气农谚/社员故事/时代传承 交互委托
+  const p2El = e.target.closest('[data-p2-action]');
+  if (p2El && p2El.dataset.p2Action !== 'open-drawer' && !p2El.disabled) {
+    haptic(10);
+    const p2Act = p2El.dataset.p2Action;
+    if (p2Act === 'switch-tab') {
+      sfx.tap();
+      p2Tab = p2El.dataset.p2Tab || 'almanac';
+    } else if (p2Act === 'close-drawer') {
+      sfx.tap();
+      openDrawer = null;
+    } else if (p2Act === 'claim-festival') {
+      const res = claimFestivalReward(state);
+      handleSimAction(res, {
+        onOk: () => {
+          sfx.upgrade();
+          triggerSealStamp({ label: '节气嘉奖', sub: '风物志已入账', tone: 'gold' });
+        }
+      });
+    } else if (p2Act === 'claim-season') {
+      const res = claimSeasonCollectionBonus(state, p2El.dataset.p2Season);
+      handleSimAction(res, {
+        onOk: () => {
+          sfx.upgrade();
+          triggerSealStamp({ label: '农谚集齐', sub: `${p2El.dataset.p2Season || ''}季满册`, tone: 'gold' });
+        }
+      });
+    } else if (p2Act === 'story-choice') {
+      const res = resolveVillagerStory(state, p2El.dataset.p2Story, p2El.dataset.p2Choice);
+      handleSimAction(res, { onOk: () => sfx.tap() });
+    } else if (p2Act === 'buy-perk') {
+      const res = purchaseLegacyPerk(state, p2El.dataset.p2Perk);
+      if (handleSimAction(res, {
+        onOk: () => {
+          sfx.upgrade();
+          if (state.legacy) saveLegacyToStorage(state.legacy);
+        }
+      })) {
+        markDirty();
+      }
+    } else if (p2Act === 'ascend-era') {
+      const built = buildNextEraState(state, createInitialState);
+      if (built && built.ok && built.nextState) {
+        exitBuildFlow();
+        state = built.nextState;
+        ensureOfflineState(state);
+        if (state.legacy) saveLegacyToStorage(state.legacy);
+        lastFeedbackId = getMaxFeedbackId(state);
+        lastTermStamp = `${state.year}|${state.termIndex}`;
+        lastRedFlagCount = state.redFlags || 0;
+        openDrawer = 'p2';
+        p2Tab = 'legacy';
+        p1Tab = 'processing';
+        buildCategory = 'all';
+        ledgerTab = 'team';
+        rosterFilter = 'all';
+        rosterSpecFilter = 'all';
+        rosterSearch = '';
+        panelMode = 'none';
+        cropPickerOpen = false;
+        resetResourceSnapshot();
+        sfx.upgrade();
+        triggerSealStamp({
+          label: `第 ${state.legacy.generation} 世开启`,
+          sub: `获村志点 +${built.earnedPoints || 0}`,
+          tone: 'gold'
+        });
+        showToast(built.msg || `已载入村志，开启第 ${state.legacy.generation} 世新征程！`);
+        if (world3d) {
+          world3d.exitInterior();
+          world3d.setSelectedTile?.(null);
+          world3d.resetCamera();
+        }
+        markDirty();
+      } else {
+        handleSimAction(built || { ok: false, msg: '暂未达到时代传承条件' });
+      }
+    }
+    saveState();
+    renderHud();
+    return;
+  }
+
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const a = el.dataset.action;
@@ -1728,6 +1903,7 @@ document.addEventListener('click', (e) => {
       sfx.tap();
       exitBuildFlow();
       state = createInitialState();
+      ensureLegacyState(state, loadLegacyFromStorage());
       ensureOfflineState(state);
       lastFeedbackId = getMaxFeedbackId(state);
       lastTermStamp = `${state.year}|${state.termIndex}`;
@@ -1735,6 +1911,8 @@ document.addEventListener('click', (e) => {
       openDrawer = null;
       buildCategory = 'all';
       ledgerTab = 'team';
+      p1Tab = 'processing';
+      p2Tab = 'almanac';
       rosterFilter = 'all';
       rosterSpecFilter = 'all';
       rosterSearch = '';

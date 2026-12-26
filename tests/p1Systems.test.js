@@ -1,0 +1,504 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+
+import { BUILDING_CATALOG, BUILDABLE_IDS } from '../src/data/buildingCatalog.js';
+import { createInitialState } from '../src/data/initialState.js';
+import {
+  GOOD_IDS,
+  PROCESSED_GOODS,
+  PROCESSING_RECIPES,
+  PROCESSING_CHAIN_LOOPS
+} from '../src/data/processing.js';
+import {
+  ensureProcessingState,
+  tickProcessingDay,
+  sellProcessedGood,
+  convertFlourToGrain,
+  getBasketHarvestBonus,
+  consumeBasketOnHarvest,
+  toggleWorkshopAuto,
+  getProcessingSummary
+} from '../src/engine/processing.js';
+import {
+  AUTOMATION_ROLES,
+  ensureAutomationState,
+  unlockAutomationRole,
+  assignAutomationOfficer,
+  toggleAutomationOption,
+  runAutomationOnTermAdvance,
+  getAutomationSummary,
+  getScorerDividendRate,
+  getKeeperSpoilGuardBonus
+} from '../src/engine/automation.js';
+import {
+  QUARTER_END_TERMS,
+  ensureVillageScoreState,
+  evaluateVillageScore,
+  onVillageScoreTermAdvance,
+  getDormCanteenRestBonus,
+  getCanalPaddyYieldBonus,
+  getVillageMigrationBonus,
+  getVillageScoreSummary
+} from '../src/engine/villageScore.js';
+import { placeBuilding, assignVillager } from '../src/engine/simulation.js';
+import { isBlueprintUnlocked, findNearestValidSpot } from '../src/engine/gridSystem.js';
+import { deliverOrder, getOrderProgress } from '../src/engine/orders.js';
+import {
+  getP1HudKey,
+  getP1PanelKey,
+  renderP1HudButtonHtml,
+  renderP1DrawerHtml,
+  handleP1Action
+} from '../src/ui/p1Views.js';
+import { buildGhostGroup, buildNodeGroup } from '../src/world3d/BuildingModels.js';
+
+function addUnlockedTile(state, { id, type, kind, gx = 0, gz = 0, worldX = 0, worldZ = 0, extra = {} }) {
+  const cat = BUILDING_CATALOG[type || kind] || {};
+  const tile = {
+    id,
+    type: type || kind,
+    kind: kind || cat.kind || type,
+    name: cat.name || id,
+    fog: 'unlocked',
+    gx,
+    gz,
+    w: cat.w || 3,
+    d: cat.d || 3,
+    rotStep: 0,
+    worldX,
+    worldZ,
+    rotY: 0,
+    maxWorkers: cat.maxWorkers ?? 2,
+    level: 1,
+    ...extra
+  };
+  state.tiles.push(tile);
+  return tile;
+}
+
+test('4 new P1 buildings exist in BUILDING_CATALOG & BUILDABLE_IDS with valid rules and progressive unlocks', () => {
+  const ids = ['mill', 'oil_press', 'bamboo_shop', 'canteen'];
+  for (const id of ids) {
+    const item = BUILDING_CATALOG[id];
+    assert.ok(item, `BUILDING_CATALOG.${id} should exist`);
+    assert.ok(BUILDABLE_IDS.includes(id), `BUILDABLE_IDS should include ${id}`);
+    assert.equal(item.id, id);
+    assert.equal(item.kind, id);
+    assert.ok(item.w >= 2 && item.d >= 2);
+    assert.ok(item.maxCount >= 1);
+    assert.equal(item.placementRule, 'flat');
+  }
+
+  const s = createInitialState();
+  s.grain = 600;
+  s.workpoints = 300;
+
+  // Initial state has 2 unlocked fields: bamboo_shop is immediately unlocked; mill/canteen need 3 fields; oil_press needs 4
+  assert.equal(isBlueprintUnlocked(s, 'bamboo_shop').unlocked, true);
+  assert.equal(isBlueprintUnlocked(s, 'mill').unlocked, false);
+  assert.equal(isBlueprintUnlocked(s, 'canteen').unlocked, false);
+  assert.equal(isBlueprintUnlocked(s, 'oil_press').unlocked, false);
+
+  // Place bamboo_shop (instant build)
+  const spot1 = findNearestValidSpot(s, 'bamboo_shop', -16, 4, 0);
+  assert.equal(spot1.ok, true);
+  const placedBamboo = placeBuilding(s, 'bamboo_shop', spot1.gx, spot1.gz, 0);
+  assert.equal(placedBamboo.ok, true);
+  assert.equal(placedBamboo.tile.fog, 'unlocked');
+  assert.equal(placedBamboo.tile.kind, 'bamboo_shop');
+
+  // Unlock 3rd field -> mill & canteen unlock, oil_press still locked
+  addUnlockedTile(s, { id: 'F3', type: 'field', kind: 'field', gx: -22, gz: 4, worldX: -40, worldZ: 12 });
+  assert.equal(isBlueprintUnlocked(s, 'mill').unlocked, true);
+  assert.equal(isBlueprintUnlocked(s, 'canteen').unlocked, true);
+  assert.equal(isBlueprintUnlocked(s, 'oil_press').unlocked, false);
+
+  // Unlock 4th field -> oil_press unlocks
+  addUnlockedTile(s, { id: 'F4', type: 'field', kind: 'field', gx: -28, gz: 4, worldX: -52, worldZ: 12 });
+  assert.equal(isBlueprintUnlocked(s, 'oil_press').unlocked, true);
+
+  // Place mill (construct mode) & canteen (instant mode)
+  const spotMill = findNearestValidSpot(s, 'mill', -18, -6, 0);
+  const placedMill = placeBuilding(s, 'mill', spotMill.gx, spotMill.gz, 0);
+  assert.equal(placedMill.ok, true);
+  assert.equal(placedMill.tile.fog, 'preview');
+
+  const spotCanteen = findNearestValidSpot(s, 'canteen', -12, -8, 0);
+  const placedCanteen = placeBuilding(s, 'canteen', spotCanteen.gx, spotCanteen.gz, 0);
+  assert.equal(placedCanteen.ok, true);
+  assert.equal(placedCanteen.tile.fog, 'unlocked');
+});
+
+test('processing chain produces flour/oil/baskets, supports flour-to-grain exchange, selling, and basket harvest bonus', () => {
+  assert.deepEqual(GOOD_IDS, ['flour', 'oil', 'baskets']);
+  assert.equal(Object.keys(PROCESSING_RECIPES).length, 3);
+  assert.equal(PROCESSING_CHAIN_LOOPS.length, 4);
+  assert.ok(PROCESSING_CHAIN_LOOPS.some((l) => l.id === 'livestock_manure_loop'));
+
+  // Legacy save compatibility
+  const s = createInitialState();
+  delete s.goods;
+  delete s.processing;
+  ensureProcessingState(s);
+  assert.deepEqual(s.goods, { flour: 0, oil: 0, baskets: 0 });
+
+  s.grain = 500;
+  s.manure = 5;
+  s.workpoints = 100;
+
+  const mill = addUnlockedTile(s, { id: 'M1', type: 'mill', kind: 'mill', worldX: -20, worldZ: 10 });
+  const press = addUnlockedTile(s, { id: 'O1', type: 'oil_press', kind: 'oil_press', worldX: -28, worldZ: 10 });
+  const bamboo = addUnlockedTile(s, { id: 'BS1', type: 'bamboo_shop', kind: 'bamboo_shop', worldX: -36, worldZ: 10 });
+
+  // Assign workers to all 3 workshops
+  assert.equal(assignVillager(s, 'v3', mill.id).ok, true);
+  assert.equal(assignVillager(s, 'v4', mill.id).ok, true);
+  assert.equal(assignVillager(s, 'v6', press.id).ok, true);
+  assert.equal(assignVillager(s, 'v7', press.id).ok, true);
+  assert.equal(assignVillager(s, 'v8', bamboo.id).ok, true);
+  assert.equal(assignVillager(s, 'v9', bamboo.id).ok, true);
+
+  // Tick enough days for at least 1 batch from each workshop
+  let totalProduced = 0;
+  for (let d = 0; d < 8; d++) {
+    const res = tickProcessingDay(s);
+    totalProduced += res.produced.length;
+  }
+  assert.ok(totalProduced >= 3, 'all 3 workshops should complete at least 1 batch within 8 days');
+  assert.ok(s.goods.flour >= 25, 'mill should produce 25 flour per batch');
+  assert.ok(s.goods.oil >= 15, 'oil_press should produce 15 oil per batch');
+  assert.ok(s.goods.baskets >= 6, 'bamboo_shop should produce 6 baskets per batch');
+
+  // Toggle pause stops production
+  toggleWorkshopAuto(s, 'mill', false);
+  const flourBeforePause = s.goods.flour;
+  for (let d = 0; d < 10; d++) tickProcessingDay(s);
+  assert.equal(s.goods.flour, flourBeforePause, 'paused mill should not produce');
+  toggleWorkshopAuto(s, 'mill', true);
+
+  // Convert flour -> grain at 1 : 2.2 ratio
+  s.goods.flour = 20;
+  s.grain = 300;
+  const conv = convertFlourToGrain(s, 10);
+  assert.equal(conv.ok, true);
+  assert.equal(conv.flourUsed, 10);
+  assert.equal(conv.grainAdded, 22);
+  assert.equal(s.goods.flour, 10);
+  assert.equal(s.grain, 322);
+
+  // Sell oil -> workpoints + reputation
+  s.goods.oil = 15;
+  s.reputation = 55;
+  const wpBeforeSell = s.workpoints;
+  const sold = sellProcessedGood(s, 'oil', 10);
+  assert.equal(sold.ok, true);
+  assert.equal(sold.sold, 10);
+  assert.equal(sold.workpoints, Math.round(10 * PROCESSED_GOODS.oil.sellWorkpointsPerUnit));
+  assert.equal(sold.reputation, 4); // 10 / 5 * 2 = 4
+  assert.equal(s.goods.oil, 5);
+  assert.equal(s.workpoints, wpBeforeSell + sold.workpoints);
+  assert.equal(s.reputation, 59);
+
+  // Basket harvest bonus caps at +12% and wears on harvest
+  s.goods.baskets = 0;
+  assert.equal(getBasketHarvestBonus(s).bonus, 0);
+  s.goods.baskets = 6;
+  assert.equal(getBasketHarvestBonus(s).bonus, 0.06);
+  s.goods.baskets = 20;
+  assert.equal(getBasketHarvestBonus(s).bonus, 0.12);
+
+  const worn = consumeBasketOnHarvest(s, 1);
+  assert.equal(worn.bonus, 0.12);
+  assert.equal(worn.consumed, 1);
+  assert.equal(s.goods.baskets, 19);
+
+  const summary = getProcessingSummary(s);
+  assert.equal(summary.goodsList.length, 3);
+  assert.equal(summary.workshops.length, 3);
+  assert.equal(summary.loops.length, 4);
+});
+
+test('automation roles unlock, appoint officers, toggle options, and execute on term advance (including offlineQuiet)', () => {
+  assert.ok(AUTOMATION_ROLES.captain && AUTOMATION_ROLES.scorer && AUTOMATION_ROLES.keeper);
+
+  // Legacy save compatibility
+  const s = createInitialState();
+  delete s.automation;
+  ensureAutomationState(s);
+  assert.equal(s.automation.roles.captain.unlocked, false);
+
+  // Captain unlocks with 80 wp (0 milestones required); scorer/keeper require 1 milestone
+  s.workpoints = 500;
+  assert.equal(unlockAutomationRole(s, 'scorer').ok, false, 'scorer blocked before 1st milestone');
+  assert.equal(unlockAutomationRole(s, 'captain').ok, true);
+  assert.equal(s.workpoints, 420);
+
+  // Complete 1st milestone (3 unlocked fields)
+  addUnlockedTile(s, { id: 'F3', type: 'field', kind: 'field', gx: -22, gz: 4, worldX: -40, worldZ: 12 });
+  assert.equal(unlockAutomationRole(s, 'scorer').ok, true);
+  assert.equal(unlockAutomationRole(s, 'keeper').ok, true);
+
+  // Appoint officers & verify specialty star scaling for scorer (+6% to +15%)
+  const vScorer = s.villagers[2];
+  vScorer.specialty = { id: 'scorer', stars: 5, exp: 0 };
+  assert.equal(assignAutomationOfficer(s, 'scorer', vScorer.id).ok, true);
+  assert.equal(getScorerDividendRate(s), 0.15);
+
+  const vKeeper = s.villagers[3];
+  vKeeper.specialty = { id: 'keeper', stars: 5, exp: 0 };
+  assert.equal(assignAutomationOfficer(s, 'keeper', vKeeper.id).ok, true);
+  assert.equal(getKeeperSpoilGuardBonus(s), 0.55);
+
+  // Moving same villager to captain clears their previous scorer chair cleanly
+  assert.equal(assignAutomationOfficer(s, 'captain', vScorer.id).ok, true);
+  assert.equal(s.automation.roles.scorer.officerId, null);
+  assert.equal(getScorerDividendRate(s), 0.06);
+  // Re-appoint another villager to scorer
+  s.villagers[4].specialty = { id: 'scorer', stars: 3, exp: 0 };
+  assert.equal(assignAutomationOfficer(s, 'scorer', s.villagers[4].id).ok, true);
+  assert.equal(getScorerDividendRate(s), 0.11);
+
+  // Prepare captain scenario: one tired worker on B1, plus an unlocked workshop needing staff
+  const tired = s.villagers.find((v) => v.assignedTileId === 'B1');
+  tired.stamina = 18;
+  const bamboo = addUnlockedTile(s, { id: 'BS1', type: 'bamboo_shop', kind: 'bamboo_shop', worldX: -32, worldZ: 8 });
+
+  // Enable scorer autoContest and keeper autoDeliverOrders
+  assert.equal(toggleAutomationOption(s, 'scorer', 'autoContest').ok, true);
+  assert.equal(toggleAutomationOption(s, 'keeper', 'autoDeliverOrders').ok, true);
+
+  // Make an order ready on the orderBoard
+  s.grain = 900;
+  s.seasonWorkpoints = 200;
+  s.morale = 80;
+  const readyOrder = {
+    id: 'ord_test_1',
+    templateId: s.orderBoard.orders[0].templateId,
+    title: '测试交付粮食单',
+    issuer: '红星公社',
+    req: { kind: 'grain', amount: 50 },
+    reward: { workpoints: 40, reputation: 2 },
+    progress: 0,
+    best: 0,
+    expiresAtTerm: 10
+  };
+  s.orderBoard.orders = [readyOrder];
+
+  // Run automation in offlineQuiet mode: must NOT clobber lastToast
+  s.offlineQuiet = true;
+  s.lastToast = 'KEEP_THIS_TOAST';
+  const wpBeforeRun = s.workpoints;
+
+  const report = runAutomationOnTermAdvance(s, {
+    deliverOrder,
+    isOrderDeliverable: (st, o) => getOrderProgress(st, o).deliverable
+  });
+  delete s.offlineQuiet;
+
+  assert.equal(s.lastToast, 'KEEP_THIS_TOAST', 'offlineQuiet must preserve lastToast');
+  assert.ok(report.captain.rested >= 1, 'captain should rest tired worker');
+  assert.equal(tired.assignedTileId, null, 'tired worker should be unassigned');
+  assert.ok(report.captain.assigned >= 1, 'captain should assign idle workers to fields/workshops');
+  assert.ok(s.villagers.some((v) => v.assignedTileId === bamboo.id), 'captain should staff workshop');
+  assert.ok(report.scorer.bonusWorkpoints > 0, 'scorer should pay dividend');
+  assert.ok(s.workpoints > wpBeforeRun, 'workpoints should increase from scorer dividend & order delivery');
+  assert.ok(report.scorer.contestStartedTileId, 'scorer should auto-start labor contest');
+  assert.equal(s.contest.active, true);
+  assert.equal(report.keeper.deliveredOrders.length, 1, 'keeper should auto-deliver ready order');
+  assert.equal(report.keeper.deliveredOrders[0].id, 'ord_test_1');
+
+  const autoSum = getAutomationSummary(s);
+  assert.equal(autoSum.unlockedCount, 3);
+  assert.equal(autoSum.activeCount, 3);
+});
+
+test('villageScore evaluates 4 dimensions, hygiene & canteen bonuses, canal paddy bonus, and quarterly review (with offlineQuiet)', () => {
+  const s = createInitialState();
+  delete s.villageReview;
+  ensureVillageScoreState(s);
+
+  const baseEval = evaluateVillageScore(s);
+  assert.ok(baseEval.score >= 0 && baseEval.score <= 100);
+  assert.equal(baseEval.breakdown.length, 4);
+  assert.equal(baseEval.breakdown.reduce((sum, b) => sum + b.max, 0), 100);
+  assert.equal(baseEval.breakdown.reduce((sum, b) => sum + b.score, 0), baseEval.score);
+
+  // Livestock too close to dorm (<6m) hurts living hygiene score
+  const d1 = s.tiles.find((t) => t.id === 'D1');
+  const closeLs = addUnlockedTile(s, {
+    id: 'LS_CLOSE',
+    type: 'livestock',
+    kind: 'livestock',
+    worldX: d1.worldX + 3,
+    worldZ: d1.worldZ
+  });
+  const evalClose = evaluateVillageScore(s);
+  assert.ok(evalClose.stats.hygieneViolations >= 1);
+
+  // Move livestock >= 6m away from all dorms & add canteen near D1 (and D2 for full coverage)
+  closeLs.worldX = -50;
+  closeLs.worldZ = 24;
+  const d2 = s.tiles.find((t) => t.id === 'D2');
+  addUnlockedTile(s, { id: 'CT1', type: 'canteen', kind: 'canteen', worldX: d1.worldX + 6, worldZ: d1.worldZ });
+  addUnlockedTile(s, { id: 'CT2', type: 'canteen', kind: 'canteen', worldX: d2.worldX - 6, worldZ: d2.worldZ });
+  const evalGoodLiving = evaluateVillageScore(s);
+  assert.equal(evalGoodLiving.stats.hygieneViolations, 0);
+  assert.ok(evalGoodLiving.canteenDormBonusMap.D1 === 0.25);
+  assert.ok(getDormCanteenRestBonus(s, 'D1') === 0.25);
+  assert.ok(getDormCanteenRestBonus(s) === 0.25);
+  assert.ok(
+    evalGoodLiving.breakdown.find((b) => b.id === 'living').score >
+      evalClose.breakdown.find((b) => b.id === 'living').score
+  );
+
+  // Canal open + paddy field within 12m of canal gets +8% bonus
+  const c2 = s.tiles.find((t) => t.id === 'C2');
+  c2.fog = 'unlocked';
+  const paddy = addUnlockedTile(s, {
+    id: 'P1',
+    type: 'paddy_field',
+    kind: 'field',
+    worldX: 10,
+    worldZ: 4,
+    extra: { soilType: 'paddy' }
+  });
+  assert.equal(getCanalPaddyYieldBonus(s, paddy), 0.08);
+
+  // Build up village to reach high tier (卫生模范村 / 江淮红旗新村)
+  s.buildingLevels.A1 = 3;
+  s.buildingLevels.A2 = 2;
+  s.buildingLevels.D1 = 3;
+  s.buildingLevels.D2 = 3;
+  addUnlockedTile(s, { id: 'W1', type: 'well', kind: 'well', worldX: -8, worldZ: 2 });
+  addUnlockedTile(s, { id: 'R1', type: 'research', kind: 'research', worldX: -14, worldZ: 2 });
+  addUnlockedTile(s, { id: 'SP1', type: 'self_plot', kind: 'self_plot', worldX: -18, worldZ: 2 });
+  addUnlockedTile(s, { id: 'TH1', type: 'threshing', kind: 'threshing', worldX: -10, worldZ: 6 });
+  addUnlockedTile(s, { id: 'M1', type: 'mill', kind: 'mill', worldX: -16, worldZ: 8 });
+  addUnlockedTile(s, { id: 'O1', type: 'oil_press', kind: 'oil_press', worldX: -22, worldZ: 8 });
+  addUnlockedTile(s, { id: 'BS1', type: 'bamboo_shop', kind: 'bamboo_shop', worldX: -28, worldZ: 8 });
+  // Pave stone roads linking village
+  for (let gx = -20; gx <= 6; gx++) {
+    s.roads.push({ gx, gz: 0, kind: 'stone', worldX: (gx + 0.5) * 2, worldZ: 1 });
+    s.roads.push({ gx, gz: 4, kind: 'stone', worldX: (gx + 0.5) * 2, worldZ: 9 });
+  }
+  s.grain = 600;
+  s.morale = 85;
+
+  const highEval = evaluateVillageScore(s);
+  assert.ok(highEval.score >= 88, `expected red_flag_village score >= 88, got ${highEval.score}`);
+  assert.equal(highEval.tier, 'red_flag_village');
+  assert.equal(highEval.tierLabel, '江淮红旗新村');
+  assert.equal(highEval.migrationBonus, 0.14);
+  assert.equal(getVillageMigrationBonus(s), 0.14);
+
+  // Non-quarter-end term should NOT trigger review
+  s.termIndex = 4;
+  assert.equal(onVillageScoreTermAdvance(s).reviewed, false);
+
+  // Quarter-end term (5 = 谷雨) triggers review & awards wp + rep
+  s.termIndex = QUARTER_END_TERMS[0];
+  s.totalTermsElapsed = 3;
+  const wp0 = s.workpoints;
+  const rep0 = s.reputation;
+  const rev = onVillageScoreTermAdvance(s);
+  assert.equal(rev.reviewed, true);
+  assert.equal(rev.reward.workpoints, 80);
+  assert.equal(rev.reward.reputation, 5);
+  assert.equal(s.workpoints, wp0 + 80);
+  assert.equal(s.reputation, Math.min(100, rep0 + 5));
+  assert.equal(s.villageReview.history.length, 1);
+
+  // Quarter-end in offlineQuiet mode: awards rewards without touching toast or opening modal
+  s.termIndex = QUARTER_END_TERMS[1]; // 11 = 大暑
+  s.totalTermsElapsed = 9;
+  s.offlineQuiet = true;
+  s.activeModal = null;
+  s.lastToast = 'QUIET_PRESERVED';
+  const revQuiet = onVillageScoreTermAdvance(s);
+  delete s.offlineQuiet;
+  assert.equal(revQuiet.reviewed, true);
+  assert.equal(s.activeModal, null);
+  assert.equal(s.lastToast, 'QUIET_PRESERVED');
+
+  const vSummary = getVillageScoreSummary(s);
+  assert.equal(vSummary.reviewCount, 2);
+});
+
+test('P1 UI views render all 3 tabs with data-p1-action hooks, valid keys, and handleP1Action dispatcher', () => {
+  const s = createInitialState();
+  s.goods = { flour: 25, oil: 10, baskets: 6 };
+  s.workpoints = 200;
+
+  const hudKey1 = getP1HudKey(s);
+  assert.match(hudKey1, /^p1:25:10:6:/);
+  const hudBtn = renderP1HudButtonHtml({ state: s, mobile: false });
+  assert.match(hudBtn, /data-drawer="p1"/);
+
+  for (const tab of ['processing', 'automation', 'village']) {
+    const pKey = getP1PanelKey(s, tab, false);
+    assert.match(pKey, new RegExp(`^drawer\\|p1\\|${tab}\\|`));
+    const html = renderP1DrawerHtml(s, { activeTab: tab, mobile: tab === 'village' });
+    assert.match(html, /drawer-p1/);
+    assert.match(html, /data-p1-action="switch-tab"/);
+    if (tab === 'processing') {
+      assert.match(html, /精面粉/);
+      assert.match(html, /data-p1-action="convert-flour"/);
+      assert.match(html, /data-p1-action="sell-good"/);
+    } else if (tab === 'automation') {
+      assert.match(html, /生产队长/);
+      assert.match(html, /记分员/);
+      assert.match(html, /保管员/);
+      assert.match(html, /data-p1-action="unlock-role"/);
+    } else if (tab === 'village') {
+      assert.match(html, /道路连通与铺装/);
+      assert.match(html, /生活与卫生分区/);
+      assert.match(html, /公共配套与水渠绿化/);
+      assert.match(html, /工坊与生产秩序/);
+    }
+  }
+
+  // Test handleP1Action delegation
+  let currentTab = 'processing';
+  const rSwitch = handleP1Action(s, 'switch-tab', { tab: 'automation' }, { setTab: (t) => { currentTab = t; } });
+  assert.equal(rSwitch.ok, true);
+  assert.equal(currentTab, 'automation');
+
+  const rConv = handleP1Action(s, 'convert-flour', { amount: '10' });
+  assert.equal(rConv.ok, true);
+  assert.equal(s.goods.flour, 15);
+
+  const rUnlock = handleP1Action(s, 'unlock-role', { role: 'captain' });
+  assert.equal(rUnlock.ok, true);
+  assert.equal(s.automation.roles.captain.unlocked, true);
+});
+
+test('BuildingModels builds 3D node groups and ghost groups cleanly for all 4 new P1 buildings', () => {
+  const s = createInitialState();
+  const basicMat = new THREE.MeshStandardMaterial({ color: 0x888888 });
+  const mats = new Proxy({}, {
+    get: () => basicMat
+  });
+
+  for (const kind of ['mill', 'oil_press', 'bamboo_shop', 'canteen']) {
+    const cat = BUILDING_CATALOG[kind];
+    const ghost = buildGhostGroup(cat, mats);
+    assert.ok(ghost instanceof THREE.Group);
+    assert.ok(ghost.children.length >= 3, `${kind} ghost should have multiple meshes`);
+
+    const tile = addUnlockedTile(s, {
+      id: `T_${kind}`,
+      type: kind,
+      kind,
+      worldX: -20,
+      worldZ: 4
+    });
+    const animRefs = { flags: [], villagers: [], chimneys: [], readyIcons: [] };
+    const node = buildNodeGroup(tile, s, mats, false, animRefs);
+    assert.ok(node instanceof THREE.Group);
+    assert.equal(node.userData.tileId, tile.id);
+    if (kind === 'oil_press' || kind === 'canteen') {
+      assert.ok(animRefs.chimneys.length >= 1, `${kind} should register chimney smoke emitter`);
+    }
+  }
+});

@@ -187,7 +187,7 @@ test('initial state matches 7-unit starter village (7 tiles incl. D1/D2 dorms, 1
   assert.equal(b1.synergies.granary, true, 'B1 is within 14m of A2 starter granary');
 
   assert.equal(BUILDING_CATEGORIES.length, 5);
-  assert.equal(BUILDABLE_IDS.length, 13);
+  assert.equal(BUILDABLE_IDS.length, 17);
   assert.ok(BUILDING_CATALOG.hq && BUILDING_CATALOG.canal_sluice && BUILDING_CATALOG.well);
   assert.equal(BUILDING_CATALOG.dorm.name, '社员民房');
   assert.equal(BUILDING_CATALOG.dorm.labelY, 4.2);

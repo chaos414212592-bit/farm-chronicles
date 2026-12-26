@@ -19,7 +19,40 @@ import {
   accrueSpecialtyTerm,
   rollRecruitSpecialty
 } from './specialties.js';
-import { recordOrderHarvest, onOrdersTermAdvance, getReputationBonuses } from './orders.js';
+import {
+  recordOrderHarvest,
+  onOrdersTermAdvance,
+  getReputationBonuses,
+  deliverOrder,
+  getOrderProgress
+} from './orders.js';
+import {
+  tickProcessingDay,
+  getBasketHarvestBonus,
+  consumeBasketOnHarvest
+} from './processing.js';
+import {
+  runAutomationOnTermAdvance,
+  getKeeperSpoilGuardBonus
+} from './automation.js';
+import {
+  onVillageScoreTermAdvance,
+  getDormCanteenRestBonus,
+  getCanalPaddyYieldBonus,
+  getVillageMigrationBonus
+} from './villageScore.js';
+import {
+  recordLegacyHarvest,
+  getLegacyBonuses
+} from './legacy.js';
+import {
+  onAlmanacTermAdvance,
+  getFestivalBonuses
+} from './solarFestivals.js';
+import {
+  maybeTriggerVillagerStory,
+  getStoryMigrationBonus
+} from './villagerStories.js';
 
 export function getStamp(state) {
   const term = getSolarTerm(state.termIndex);
@@ -114,7 +147,9 @@ export function getDormRestBonus(state) {
     const lv = (state.buildingLevels && state.buildingLevels[t.id]) || t.level || 1;
     bonus += getDormStats(lv).restBonus;
   }
-  return Math.min(1.5, +bonus.toFixed(4));
+  const canteenBonus = getDormCanteenRestBonus(state);
+  const legacyRest = getLegacyBonuses(state).restBonus || 0;
+  return Math.min(1.5, +(bonus + canteenBonus + legacyRest).toFixed(4));
 }
 
 export function getGrainForecast(state) {
@@ -152,6 +187,8 @@ export function getPopulationSummary(state) {
 
   let migrationChance = 0;
   if (migrationReady) {
+    const villageMigBonus = getVillageMigrationBonus(state) || 0;
+    const storyMigBonus = getStoryMigrationBonus(state).bonus || 0;
     migrationChance = Math.min(
       0.85,
       +(
@@ -159,7 +196,9 @@ export function getPopulationSummary(state) {
         (state.morale >= 75 ? 0.20 : 0) +
         (state.morale >= 88 ? 0.15 : 0) +
         (state.grain >= burnPerTerm * 4 ? 0.15 : 0) +
-        repBonus.migrationChanceBonus
+        repBonus.migrationChanceBonus +
+        villageMigBonus +
+        storyMigBonus
       ).toFixed(4)
     );
   }
@@ -489,8 +528,9 @@ export function placeBuilding(state, typeId, gx, gz, rotStep = 0) {
     return { ok: false, tile: null, msg };
   }
 
-  const costGrain = item.costGrain || 0;
-  const costWp = item.costWorkpoints || 0;
+  const buildCostMult = getLegacyBonuses(state).buildCostMult || 1;
+  const costGrain = Math.round((item.costGrain || 0) * buildCostMult);
+  const costWp = Math.round((item.costWorkpoints || 0) * buildCostMult);
   if (state.grain < costGrain) {
     const msg = `集体口粮不足（需要 ${costGrain} 斤）`;
     state.lastToast = msg;
@@ -933,7 +973,8 @@ export function emergencyWater(state, tileId) {
   }
   workers.forEach((w) => { w.stamina = Math.max(10, w.stamina - 8); });
   const waterSpec = getTileSpecialtyBonus(state, tile, { workers }).water; // 社员特长：水利能手
-  tile.moisture = Math.min(100, tile.moisture + Math.round(24 * (1 + waterSpec)));
+  const festWater = getFestivalBonuses(state).waterBonus || 0;
+  tile.moisture = Math.min(100, tile.moisture + Math.round(24 * (1 + waterSpec + festWater)));
   state.workpoints += 10;
   state.seasonWorkpoints += 10;
   state.lastToast = `组织社员突击挑水灌溉「${tile.name}」，墒情升至 ${Math.round(tile.moisture)}！`;
@@ -1048,11 +1089,14 @@ export function upgradeBuilding(state, tileId) {
   const info = getNextBuildingUpgrade(state, tileId);
   if (!tile || !info) return { ok: false, msg: '该建筑已达当前最高形态' };
   if (tile.fog !== 'unlocked') return { ok: false, msg: '请先修缮解锁该建筑后再升级' };
-  if (state.grain < info.costGrain) return { ok: false, msg: `集体口粮不足（需 ${info.costGrain} 斤）` };
-  if (state.workpoints < info.costWorkpoints) return { ok: false, msg: `累计工分不足（需 ${info.costWorkpoints} 分）` };
+  const buildCostMult = getLegacyBonuses(state).buildCostMult || 1;
+  const costGrain = Math.round(info.costGrain * buildCostMult);
+  const costWp = Math.round(info.costWorkpoints * buildCostMult);
+  if (state.grain < costGrain) return { ok: false, msg: `集体口粮不足（需 ${costGrain} 斤）` };
+  if (state.workpoints < costWp) return { ok: false, msg: `累计工分不足（需 ${costWp} 分）` };
 
-  state.grain -= info.costGrain;
-  state.workpoints -= info.costWorkpoints;
+  state.grain -= costGrain;
+  state.workpoints -= costWp;
   if (!state.buildingLevels) state.buildingLevels = {};
   state.buildingLevels[tileId] = info.nextLevel;
   tile.level = info.nextLevel;
@@ -1198,8 +1242,25 @@ export function computeCropYieldBreakdown(state, tile, crop) {
   const fSpecialty = 1 + specYield;
   if (specYield > 0) tags.push(`社员特长+${Math.round(specYield * 100)}%`);
 
+  // P1 布局加成（水田临渠）+ 加工链竹编箩筐加成
+  const canalPaddyBonus = getCanalPaddyYieldBonus(state, tile) || 0;
+  const fCanalPaddy = 1 + canalPaddyBonus;
+  if (canalPaddyBonus > 0) tags.push(`临渠水田+${Math.round(canalPaddyBonus * 100)}%`);
+
+  const basketBonus = getBasketHarvestBonus(state).bonus || 0;
+  const fBasket = 1 + basketBonus;
+  if (basketBonus > 0) tags.push(`竹编箩筐+${Math.round(basketBonus * 100)}%`);
+
+  // P2 时代传承良种底子 + 节气限时盛事加成
+  const legacyYieldMult = getLegacyBonuses(state).yieldMult || 1;
+  if (legacyYieldMult > 1) tags.push(`良种传承+${Math.round((legacyYieldMult - 1) * 100)}%`);
+  const festYieldBonus = getFestivalBonuses(state).yieldBonus || 0;
+  const fFestYield = 1 + festYieldBonus;
+  if (festYieldBonus > 0) tags.push(`节气盛事+${Math.round(festYieldBonus * 100)}%`);
+
   const total = Math.round(
     crop.baseYield * fFertility * fMoisture * fTiming * fPaddy * fMorale * fTechHouse * fGranary * fSpecialty
+      * fCanalPaddy * fBasket * legacyYieldMult * fFestYield
   );
   return { total, tags };
 }
@@ -1412,11 +1473,14 @@ export function tickDay(state, rng = Math.random) {
 
     // 3e. 已开垦熟田/水田/梯田
     if (tile.kind === 'field' && tile.fog === 'unlocked') {
+      const legacyB = getLegacyBonuses(state);
+      const festB = getFestivalBonuses(state);
       let evap = (term.evap / DAYS_PER_TERM) * (state.droughtActive ? 1.55 : 1.0);
       evap *= (tile.cropId && CROPS[tile.cropId] ? CROPS[tile.cropId].waterNeed : 0.7);
       if (tile.irrigated) evap *= 0.4;
       if (tile.soilType === 'terrace') evap *= 0.7;
       if (hasTech(state, 'diesel_well')) evap *= 0.6;
+      evap *= (legacyB.evapMult || 1) * (festB.evapMult || 1);
       tile.moisture = Math.max(5, tile.moisture - evap);
 
       if (tile.irrigated && tile.moisture < 68) {
@@ -1429,7 +1493,7 @@ export function tickDay(state, rng = Math.random) {
         tile.moisture = Math.min(60, tile.moisture + 0.55 * workerPower);
       }
 
-      // 作物生长（含 14m 内农技站长势 +10% 邻接光环）
+      // 作物生长（含 14m 内农技站长势 +10% 邻接光环与节气盛事增益）
       if (tile.cropId) {
         const crop = CROPS[tile.cropId];
         const winterPause = isWinterTerm(state.termIndex) && !crop.isWinterHardy;
@@ -1438,9 +1502,10 @@ export function tickDay(state, rng = Math.random) {
           const careBoost = 0.65 + Math.min(1.1, workerPower * 0.42);
           const waterPenalty = tile.moisture < 28 ? 0.6 : 1.0;
           const researchAuraBoost = (tile.synergies && tile.synergies.research) ? 1.10 : 1.0;
+          const festGrowthBoost = 1 + (festB.growthBonus || 0);
           tile.cropProgress = Math.min(
             100,
-            tile.cropProgress + basePerDay * careBoost * globalMult * contestBoost * waterPenalty * researchAuraBoost
+            tile.cropProgress + basePerDay * careBoost * globalMult * contestBoost * waterPenalty * researchAuraBoost * festGrowthBoost
           );
 
           if (tile.cropProgress >= 100) {
@@ -1450,6 +1515,9 @@ export function tickDay(state, rng = Math.random) {
       }
     }
   });
+
+  // 3f. P1 加工链日推进（磨坊/榨油坊/竹编社）
+  tickProcessingDay(state);
 
   // 4. 日历推进
   state.dayInTerm += 1;
@@ -1519,9 +1587,12 @@ export function harvestField(state, tile) {
   if (!crop) return 0;
 
   const yieldAmount = computeCropYield(state, tile, crop);
+  const usedBasket = getBasketHarvestBonus(state).bonus > 0;
   state.grain = Math.min(state.grainCap, state.grain + yieldAmount);
   state.seasonGrainHarvested += yieldAmount;
   recordOrderHarvest(state, crop.id, yieldAmount, tile.id);
+  recordLegacyHarvest(state, yieldAmount);
+  if (usedBasket) consumeBasketOnHarvest(state, 1);
 
   // 12m 内集体畜圈光环：地力衰减 -20%
   let fertDelta = crop.fertilityDelta;
@@ -1530,11 +1601,14 @@ export function harvestField(state, tile) {
   }
   tile.fertility = Math.max(15, Math.min(100, tile.fertility + fertDelta));
 
-  // 收获记工分（12m 内晒谷石碾场光环 +15%）
+  // 收获记工分（12m 内晒谷石碾场光环 +15% + 记分员特长 + 节气盛事）
   const baseHarvestWp = Math.max(10, Math.round(yieldAmount * 0.08));
   const hasThreshing = Boolean(tile.synergies && tile.synergies.threshing);
   const scorerBonus = getTeamSpecialtyBonus(state, 'harvestWp').value; // 社员特长：记分员
-  const harvestWp = Math.round((hasThreshing ? Math.round(baseHarvestWp * 1.15) : baseHarvestWp) * (1 + scorerBonus));
+  const festWpBonus = getFestivalBonuses(state).workpointsBonus || 0;
+  const harvestWp = Math.round(
+    (hasThreshing ? Math.round(baseHarvestWp * 1.15) : baseHarvestWp) * (1 + scorerBonus + festWpBonus)
+  );
   state.workpoints += harvestWp;
   state.seasonWorkpoints += harvestWp;
 
@@ -1605,6 +1679,17 @@ function advanceTerm(state, rng) {
   // 公社任务板：到期结算（只扣少量声望）+ 补单（不弹窗）
   onOrdersTermAdvance(state);
 
+  // P1 村委三岗自动化 + 季末村容评比（不弹窗）
+  runAutomationOnTermAdvance(state, {
+    deliverOrder,
+    isOrderDeliverable: (s, o) => getOrderProgress(s, o).deliverable
+  });
+  onVillageScoreTermAdvance(state);
+
+  // P2 二十四节气农谚点亮与限时盛事 + 社员小故事（均不弹窗，离线安静模式兼容）
+  onAlmanacTermAdvance(state);
+  maybeTriggerVillagerStory(state, rng);
+
   if (state.contest.active) {
     state.contest.remainingTerms -= 1;
     if (state.contest.remainingTerms <= 0) {
@@ -1640,7 +1725,10 @@ function advanceTerm(state, rng) {
   }
 
   if (state.termIndex >= 9 && state.termIndex <= 12 && !hasTech(state, 'granary_expand') && state.grain > 600) {
-    const keeperGuard = getTeamSpecialtyBonus(state, 'spoilGuard').value; // 社员特长：保管员
+    const keeperGuard = Math.min(
+      0.85,
+      getTeamSpecialtyBonus(state, 'spoilGuard').value + (getKeeperSpoilGuardBonus(state) || 0)
+    ); // 社员特长 + 保管员自动化防潮减损
     const spoil = Math.round((state.grain - 600) * 0.03 * (1 - keeperGuard));
     if (spoil > 0) {
       state.grain = Math.max(0, state.grain - spoil);

@@ -5,6 +5,8 @@ import { renderVillagerPortraitSvg } from './villagerPortrait.js';
 import { CROPS } from '../data/crops.js';
 import { DAYS_PER_TERM } from '../data/solarTerms.js';
 import { renderOrdersHudButtonHtml } from './ordersView.js';
+import { renderP1HudButtonHtml } from './p1Views.js';
+import { renderP2HudButtonHtml } from './p2Views.js';
 import {
   getMatchingSpecialtiesForTile,
   getIdleMatchingVillagers,
@@ -134,6 +136,8 @@ export function renderTopHudHtml({
           <button id="btn-speed-4" class="speed-btn tabular ${state.speed === 4 ? 'active' : ''}" data-action="speed" data-val="4" title="4倍速 (4)">4×</button>
         </div>
         ${renderOrdersHudButtonHtml({ state, mobile })}
+        ${renderP1HudButtonHtml({ state, mobile })}
+        ${renderP2HudButtonHtml({ state, mobile })}
         <button id="btn-mute" class="mute-btn ${muted ? 'muted' : ''}" data-action="toggle-mute" title="${muted ? '开启音效' : '静音'}" aria-label="${muted ? '开启音效' : '静音'}">${icon(muted ? 'sound-off' : 'sound-on', { size: 16 })}</button>
       </div>
 

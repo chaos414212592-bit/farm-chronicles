@@ -63,10 +63,19 @@ const PANTS_HEX = {
 
 let cachedPalette = null;
 let cachedGeos = null;
+let cachedContactShadowMat = null;
 const faceMatCache = new Map();
 const clothMatCache = new Map();
 const pantsMatCache = new Map();
 const hatTexCache = new Map();
+
+const VALID_EXPRESSIONS = new Set(['smile', 'determined', 'gentle', 'cheerful', 'focus', 'talk']);
+
+function smoothstep(edge0, edge1, x) {
+  if (edge0 === edge1) return x < edge0 ? 0 : 1;
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
 
 function canUseCanvas() {
   return typeof document !== 'undefined' && typeof document.createElement === 'function';
@@ -112,6 +121,44 @@ function tagSharedGeo(geo) {
   return geo;
 }
 
+/**
+ * Shared low-cost radial-gradient ground contact shadow material (Node-safe).
+ */
+function getContactShadowMaterial() {
+  if (cachedContactShadowMat) return cachedContactShadowMat;
+  const canvas = makeCanvas(64, 64);
+  if (!canvas) {
+    const fallback = new THREE.MeshBasicMaterial({
+      color: 0x16120d,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.34
+    });
+    fallback.userData.sharedVillagerMat = true;
+    cachedContactShadowMat = fallback;
+    return fallback;
+  }
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0.0, 'rgba(18, 14, 10, 0.96)');
+  g.addColorStop(0.42, 'rgba(18, 14, 10, 0.68)');
+  g.addColorStop(0.76, 'rgba(18, 14, 10, 0.24)');
+  g.addColorStop(1.0, 'rgba(18, 14, 10, 0.0)');
+  ctx.clearRect(0, 0, 64, 64);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = createSharedTex(canvas);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.34
+  });
+  mat.userData.sharedVillagerMat = true;
+  cachedContactShadowMat = mat;
+  return mat;
+}
+
 function seededRand(seedStr) {
   let s = 2166136261;
   for (let i = 0; i < seedStr.length; i++) {
@@ -142,11 +189,15 @@ function shadeHex(hex, factor) {
 /**
  * Generates a 256x256 hand-painted storybook face texture mapped onto the sculpted
  * LatheGeometry head (where u = 0.5 faces +Z, v = 1 is crown, v = 0 is chin).
+ * Supports blink state (closed curved lashes) and expression variants:
+ * 'smile' | 'determined' | 'gentle' | 'cheerful' | 'focus' | 'talk'.
  * Horizontal coordinates are aspect-corrected (~0.56x) for equirectangular projection.
  */
-function getFaceMaterial(skin, expression, gender, ageGroup, hasMustache, hairColor) {
+function getFaceMaterial(skin, expression, gender, ageGroup, hasMustache, hairColor, blink = false) {
+  const expr = VALID_EXPRESSIONS.has(expression) ? expression : 'smile';
+  const isBlink = Boolean(blink);
   const browTone = hairColor === 'silver_grey' ? 'silver_grey' : hairColor === 'warm_brown' ? 'warm_brown' : 'ink_black';
-  const key = `${skin}|${expression}|${gender}|${ageGroup}|${hasMustache ? 1 : 0}|${browTone}`;
+  const key = `${skin}|${expr}|${gender}|${ageGroup}|${hasMustache ? 1 : 0}|${browTone}|${isBlink ? 1 : 0}`;
   if (faceMatCache.has(key)) return faceMatCache.get(key);
 
   const skinHex = SKIN_HEX[skin] || SKIN_HEX.warm;
@@ -155,6 +206,7 @@ function getFaceMaterial(skin, expression, gender, ageGroup, hasMustache, hairCo
 
   if (!canvas) {
     const fallback = createSharedMat(skinHex, { roughness: 0.72 });
+    fallback.userData.faceKey = key;
     faceMatCache.set(key, fallback);
     return fallback;
   }
@@ -210,7 +262,32 @@ function getFaceMaterial(skin, expression, gender, ageGroup, hasMustache, hairCo
     ctx.save();
     ctx.translate(ex, eyeY);
 
-    if (expression === 'cheerful' && (isYouth || isFemale)) {
+    if (isBlink) {
+      // Closed relaxed curved eyelash arc (自然闭眼弯睫毛)
+      ctx.strokeStyle = 'rgba(132, 80, 56, 0.30)';
+      ctx.lineWidth = 1.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-4.8, -3.4 * eyeScaleY);
+      ctx.quadraticCurveTo(0, -1.2 * eyeScaleY, 4.8, -3.4 * eyeScaleY);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#221713';
+      ctx.lineWidth = isFemale ? 2.8 : 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-5.8, -0.4);
+      ctx.quadraticCurveTo(0, 4.4 * eyeScaleY, 5.8, -0.4);
+      ctx.stroke();
+
+      if (isFemale) {
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(side * 5.0, 0.2);
+        ctx.lineTo(side * 7.2, -1.5);
+        ctx.stroke();
+      }
+    } else if (expr === 'cheerful' && (isYouth || isFemale)) {
       // Joyful upturned curved storybook eyes + tiny warm cheek sparkle
       ctx.strokeStyle = '#241814';
       ctx.lineWidth = 3.2;
@@ -297,14 +374,15 @@ function getFaceMaterial(skin, expression, gender, ageGroup, hasMustache, hairCo
       ctx.ellipse(1.6, 3.0 * eyeScaleY, 0.95, 1.35, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Determined slight upper brow-lid shade
-      if (expression === 'determined') {
+      // Determined / focused slight upper brow-lid shade
+      if (expr === 'determined' || expr === 'focus') {
+        const lidDrop = expr === 'focus' ? 0.16 : 0.0;
         ctx.fillStyle = skinHex;
         ctx.beginPath();
         ctx.moveTo(-rx - 1.5, -ry - 2.5);
         ctx.lineTo(rx + 1.5, -ry - 2.5);
-        ctx.lineTo(rx + 1.5, side > 0 ? -ry * 0.65 : -ry * 0.28);
-        ctx.lineTo(-rx - 1.5, side > 0 ? -ry * 0.28 : -ry * 0.65);
+        ctx.lineTo(rx + 1.5, side > 0 ? -ry * (0.65 - lidDrop) : -ry * (0.28 - lidDrop));
+        ctx.lineTo(-rx - 1.5, side > 0 ? -ry * (0.28 - lidDrop) : -ry * (0.65 - lidDrop));
         ctx.closePath();
         ctx.fill();
       }
@@ -337,15 +415,21 @@ function getFaceMaterial(skin, expression, gender, ageGroup, hasMustache, hairCo
     ctx.lineWidth = isFemale ? 2.1 : 2.9;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    if (expression === 'determined') {
+    if (expr === 'focus') {
+      ctx.moveTo(-side * 5.8, 3.0);
+      ctx.quadraticCurveTo(0, -1.2, side * 5.6, -2.4);
+    } else if (expr === 'determined') {
       ctx.moveTo(-side * 5.6, 2.2);
       ctx.quadraticCurveTo(0, -1.4, side * 5.6, -2.0);
-    } else if (expression === 'gentle') {
+    } else if (expr === 'gentle') {
       ctx.moveTo(-side * 5.4, -1.2);
       ctx.quadraticCurveTo(0, -4.2, side * 5.6, 1.4);
-    } else if (expression === 'cheerful') {
+    } else if (expr === 'cheerful') {
       ctx.moveTo(-side * 5.2, 0.6);
       ctx.quadraticCurveTo(0, -4.8, side * 5.6, 0.4);
+    } else if (expr === 'talk') {
+      ctx.moveTo(-side * 5.4, -0.6);
+      ctx.quadraticCurveTo(0, -4.4, side * 5.6, 0.2);
     } else {
       ctx.moveTo(-side * 5.4, 0.2);
       ctx.quadraticCurveTo(0, -3.2, side * 5.6, 0.8);
@@ -383,7 +467,40 @@ function getFaceMaterial(skin, expression, gender, ageGroup, hasMustache, hairCo
   ctx.save();
   ctx.lineCap = 'round';
   ctx.strokeStyle = mouthStroke;
-  if (expression === 'cheerful') {
+  if (expr === 'talk') {
+    // Open conversational speaking mouth (张嘴说话)
+    ctx.fillStyle = '#a8443e';
+    ctx.beginPath();
+    ctx.ellipse(cx, mouthY + 1.8, 5.8, 5.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Soft tongue highlight
+    ctx.fillStyle = '#d46b62';
+    ctx.beginPath();
+    ctx.ellipse(cx, mouthY + 4.4, 3.6, 2.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Subtle upper teeth hint
+    ctx.fillStyle = '#fff9f2';
+    ctx.beginPath();
+    ctx.ellipse(cx, mouthY - 1.2, 4.0, 1.4, 0, 0, Math.PI);
+    ctx.fill();
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.ellipse(cx, mouthY + 1.8, 5.8, 5.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (expr === 'focus') {
+    // Firm focused effort mouth (发力专注)
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - 5.8, mouthY + 1.4);
+    ctx.quadraticCurveTo(cx, mouthY - 0.8, cx + 5.8, mouthY + 1.2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(130, 72, 52, 0.34)';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(cx - 3.2, mouthY + 4.8);
+    ctx.quadraticCurveTo(cx, mouthY + 6.0, cx + 3.2, mouthY + 4.8);
+    ctx.stroke();
+  } else if (expr === 'cheerful') {
     // Happy open warm smile
     ctx.fillStyle = '#c45b52';
     ctx.beginPath();
@@ -401,7 +518,7 @@ function getFaceMaterial(skin, expression, gender, ageGroup, hasMustache, hairCo
     ctx.moveTo(cx - 8.0, mouthY - 2.4);
     ctx.quadraticCurveTo(cx, mouthY + 8.8, cx + 8.0, mouthY - 2.4);
     ctx.stroke();
-  } else if (expression === 'determined') {
+  } else if (expr === 'determined') {
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(cx - 6.8, mouthY + 1.0);
@@ -414,7 +531,7 @@ function getFaceMaterial(skin, expression, gender, ageGroup, hasMustache, hairCo
     ctx.moveTo(cx - 3.6, mouthY + 4.4);
     ctx.quadraticCurveTo(cx, mouthY + 5.6, cx + 3.6, mouthY + 4.4);
     ctx.stroke();
-  } else if (expression === 'gentle') {
+  } else if (expr === 'gentle') {
     ctx.lineWidth = 2.1;
     ctx.beginPath();
     ctx.moveTo(cx - 5.6, mouthY - 0.4);
@@ -457,6 +574,7 @@ function getFaceMaterial(skin, expression, gender, ageGroup, hasMustache, hairCo
 
   const tex = createSharedTex(canvas);
   const mat = createSharedMat(skinHex, { map: tex, roughness: 0.72, metalness: 0.02 });
+  mat.userData.faceKey = key;
   faceMatCache.set(key, mat);
   return mat;
 }
@@ -1010,15 +1128,15 @@ function createBobShellGeo() {
 
 /**
  * Sculpted male & female tailored jacket/tunic torsos with rounded shoulders,
- * contoured waist, and softly flared coat hem (衣摆) overlapping the hips.
+ * contoured waist, and neatly tucked lower core overlapped by the swaying coat hem.
  * Evenly spaced in Y so garment textures align cleanly from collar (v=1) to hem (v=0).
  */
 function createTorsoGeo(isFemale) {
   const profile = isFemale
     ? [
-      [0.010, -0.055],
-      [0.214, -0.045], // graceful flared tunic hem
-      [0.198, 0.020],
+      [0.010, -0.050],
+      [0.168, -0.040], // tucked inner base beneath animated coat hem
+      [0.190, 0.025],
       [0.172, 0.095],  // gently nipped waist
       [0.168, 0.165],
       [0.182, 0.245],
@@ -1029,9 +1147,9 @@ function createTorsoGeo(isFemale) {
       [0.010, 0.488]
     ]
     : [
-      [0.010, -0.052],
-      [0.208, -0.042], // sturdy straighter coat hem
-      [0.196, 0.025],
+      [0.010, -0.048],
+      [0.166, -0.038], // tucked inner base beneath animated coat hem
+      [0.192, 0.028],
       [0.188, 0.105],  // contoured waist
       [0.194, 0.185],
       [0.206, 0.270],
@@ -1042,6 +1160,236 @@ function createTorsoGeo(isFemale) {
       [0.010, 0.492]
     ];
   return createOvalLatheGeo(profile, 20, 0.78);
+}
+
+/**
+ * Flared lower jacket/blouse coat hem (衣摆) pivoted at waist-hip (torso y = 0.045)
+ * for subtle secondary sway. UVs are remapped into [0.0, 0.15] so woven cloth grain,
+ * floral calico print, and bottom hem stitching continue seamlessly without pockets.
+ */
+function createCoatHemGeo(isFemale) {
+  const profile = isFemale
+    ? [
+      [0.186, -0.094], // subtle inward-turned hem lip for cloth thickness
+      [0.214, -0.104],
+      [0.220, -0.090],
+      [0.208, -0.036],
+      [0.192, 0.014]
+    ]
+    : [
+      [0.182, -0.088],
+      [0.206, -0.096],
+      [0.212, -0.082],
+      [0.202, -0.030],
+      [0.195, 0.014]
+    ];
+  const geo = createOvalLatheGeo(profile, 20, 0.79);
+  const uv = geo.attributes.uv;
+  if (uv) {
+    for (let i = 0; i < uv.count; i++) {
+      uv.setY(i, uv.getY(i) * 0.15);
+    }
+    uv.needsUpdate = true;
+  }
+  return geo;
+}
+
+/**
+ * Builds a continuous skinned tubular BufferGeometry from one or more ring segments.
+ * Each segment is `{ rings: [{ y, rx, rz?, zOffset?, v }], materialIndex }` ordered
+ * from bottom to top (increasing y) for outward-facing counter-clockwise normals.
+ * `weightFn(y)` returns `[w0, w1, w2]` for bones `[0, 1, 2]` (normalized to sum 1.0).
+ */
+function createSkinnedTubeGeo(segments, radialSegs, weightFn) {
+  const positions = [];
+  const uvs = [];
+  const skinIndices = [];
+  const skinWeights = [];
+  const indices = [];
+  const groups = [];
+  const cols = radialSegs + 1;
+  let baseVert = 0;
+
+  for (const seg of segments) {
+    const rings = seg.rings;
+    const indexStart = indices.length;
+
+    for (let i = 0; i < rings.length; i++) {
+      const ring = rings[i];
+      const y = ring.y;
+      const rx = Math.max(0.0015, ring.rx);
+      const rz = Math.max(0.0015, ring.rz ?? ring.rx);
+      const zOff = ring.zOffset || 0;
+      const v = ring.v ?? (rings.length > 1 ? i / (rings.length - 1) : 0);
+
+      const rawW = weightFn(y);
+      let w0 = Math.max(0, rawW[0] || 0);
+      let w1 = Math.max(0, rawW[1] || 0);
+      let w2 = Math.max(0, rawW[2] || 0);
+      const sum = w0 + w1 + w2;
+      if (sum > 1e-6) {
+        w0 /= sum;
+        w1 /= sum;
+        w2 /= sum;
+      } else {
+        w0 = 0;
+        w1 = 1;
+        w2 = 0;
+      }
+
+      for (let j = 0; j <= radialSegs; j++) {
+        const u = j / radialSegs;
+        const a = u * Math.PI * 2;
+        const x = rx * Math.sin(a);
+        const z = zOff + rz * Math.cos(a);
+        positions.push(x, y, z);
+        uvs.push(u, v);
+        skinIndices.push(0, 1, 2, 0);
+        skinWeights.push(w0, w1, w2, 0);
+      }
+    }
+
+    for (let i = 0; i < rings.length - 1; i++) {
+      for (let j = 0; j < radialSegs; j++) {
+        const a = baseVert + i * cols + j;
+        const b = baseVert + i * cols + (j + 1);
+        const c = baseVert + (i + 1) * cols + (j + 1);
+        const d = baseVert + (i + 1) * cols + j;
+        indices.push(a, b, c);
+        indices.push(a, c, d);
+      }
+    }
+
+    const indexCount = indices.length - indexStart;
+    groups.push({ start: indexStart, count: indexCount, materialIndex: seg.materialIndex ?? 0 });
+    baseVert += rings.length * cols;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+  geo.setIndex(indices);
+  if (groups.length > 1) {
+    for (const g of groups) {
+      geo.addGroup(g.start, g.count, g.materialIndex);
+    }
+  }
+  geo.computeVertexNormals();
+  return tagSharedGeo(geo);
+}
+
+/**
+ * Continuous skinned trouser leg tube (hip -> thigh -> knee -> calf -> ankle cuff).
+ * Local space origin is the hip bone (y = 0); knee bone is at y = -0.26.
+ * Bones: 0 = bodyRoot, 1 = hip (leftLeg/rightLeg), 2 = knee (leftKnee/rightKnee).
+ */
+function createSkinnedLegGeo() {
+  const rings = [
+    { y: -0.474, rx: 0.002, v: 0.00 },
+    { y: -0.468, rx: 0.054, v: 0.02 },
+    { y: -0.438, rx: 0.056, v: 0.08 },
+    { y: -0.400, rx: 0.058, v: 0.16 },
+    { y: -0.360, rx: 0.060, v: 0.24 },
+    { y: -0.325, rx: 0.061, v: 0.30 },
+    { y: -0.300, rx: 0.062, v: 0.35 },
+    { y: -0.280, rx: 0.063, zOffset: 0.002, v: 0.39 },
+    { y: -0.260, rx: 0.065, zOffset: 0.004, v: 0.43 }, // knee center
+    { y: -0.240, rx: 0.067, zOffset: 0.003, v: 0.47 },
+    { y: -0.215, rx: 0.070, v: 0.52 },
+    { y: -0.185, rx: 0.073, v: 0.58 },
+    { y: -0.140, rx: 0.076, v: 0.67 },
+    { y: -0.090, rx: 0.078, v: 0.77 },
+    { y: -0.045, rx: 0.078, v: 0.86 },
+    { y: -0.010, rx: 0.074, v: 0.93 },
+    { y: 0.018, rx: 0.056, v: 0.98 },
+    { y: 0.036, rx: 0.002, v: 1.00 }
+  ];
+
+  const legWeightFn = (y) => {
+    const tKnee = smoothstep(-0.205, -0.315, y); // smooth ±0.055m transition around knee (-0.26)
+    const wRoot = 0.35 * smoothstep(-0.02, 0.036, y); // gentle blend into bodyRoot at hip crown
+    const wKnee = (1 - wRoot) * tKnee;
+    const wHip = 1 - wRoot - wKnee;
+    return [wRoot, wHip, wKnee];
+  };
+
+  return createSkinnedTubeGeo([{ rings, materialIndex: 0 }], 12, legWeightFn);
+}
+
+function armSkinWeightFn(y) {
+  const tElbow = smoothstep(-0.152, -0.252, y); // smooth ±0.050m transition around elbow (-0.202)
+  const wTorso = 0.30 * smoothstep(0.005, 0.054, y); // gentle blend into torsoPivot at shoulder dome
+  const wElbow = (1 - wTorso) * tElbow;
+  const wShoulder = 1 - wTorso - wElbow;
+  return [wTorso, wShoulder, wElbow];
+}
+
+/**
+ * Continuous skinned long-sleeve arm tube (shoulder cap -> upper arm -> elbow -> forearm -> wrist).
+ * Local space origin is the shoulder bone (y = 0); elbow bone is at y = -0.202.
+ * Bones: 0 = torsoPivot, 1 = shoulder (leftArm/rightArm), 2 = elbow (leftElbow/rightElbow).
+ */
+function createSkinnedArmLongGeo() {
+  const rings = [
+    { y: -0.376, rx: 0.002, v: 0.00 },
+    { y: -0.365, rx: 0.040, v: 0.03 },
+    { y: -0.335, rx: 0.043, v: 0.10 },
+    { y: -0.300, rx: 0.046, v: 0.18 },
+    { y: -0.265, rx: 0.048, v: 0.26 },
+    { y: -0.235, rx: 0.049, v: 0.33 },
+    { y: -0.218, rx: 0.050, v: 0.37 },
+    { y: -0.202, rx: 0.050, zOffset: -0.002, v: 0.41 }, // elbow center
+    { y: -0.185, rx: 0.051, v: 0.45 },
+    { y: -0.165, rx: 0.052, v: 0.50 },
+    { y: -0.130, rx: 0.054, v: 0.58 },
+    { y: -0.085, rx: 0.056, v: 0.68 },
+    { y: -0.040, rx: 0.059, v: 0.78 },
+    { y: -0.005, rx: 0.060, v: 0.87 },
+    { y: 0.025, rx: 0.050, v: 0.94 },
+    { y: 0.045, rx: 0.030, v: 0.98 },
+    { y: 0.054, rx: 0.002, v: 1.00 }
+  ];
+  return createSkinnedTubeGeo([{ rings, materialIndex: 0 }], 12, armSkinWeightFn);
+}
+
+/**
+ * Continuous skinned short-sleeve arm tube using 2 material groups:
+ * group 0 (materialIndex 0 = cloth sleeve): shoulder dome -> short sleeve cuff hem
+ * group 1 (materialIndex 1 = skin): tucked upper bare arm -> elbow -> bare forearm -> wrist
+ */
+function createSkinnedArmShortGeo() {
+  const skinRings = [
+    { y: -0.378, rx: 0.002, v: 0.00 },
+    { y: -0.366, rx: 0.034, v: 0.06 },
+    { y: -0.330, rx: 0.038, v: 0.24 },
+    { y: -0.290, rx: 0.041, v: 0.44 },
+    { y: -0.252, rx: 0.042, v: 0.64 },
+    { y: -0.226, rx: 0.043, v: 0.77 },
+    { y: -0.202, rx: 0.043, zOffset: -0.002, v: 0.89 }, // bare elbow
+    { y: -0.180, rx: 0.044, v: 1.00 }                  // tucked cleanly inside sleeve cuff
+  ];
+  const sleeveRings = [
+    { y: -0.188, rx: 0.045, v: 0.00 }, // inner sleeve hem lip meeting skin
+    { y: -0.194, rx: 0.053, v: 0.03 }, // outer short-sleeve hem
+    { y: -0.165, rx: 0.054, v: 0.15 },
+    { y: -0.125, rx: 0.055, v: 0.31 },
+    { y: -0.080, rx: 0.057, v: 0.48 },
+    { y: -0.040, rx: 0.060, v: 0.64 },
+    { y: -0.005, rx: 0.060, v: 0.78 },
+    { y: 0.025, rx: 0.050, v: 0.90 },
+    { y: 0.045, rx: 0.030, v: 0.97 },
+    { y: 0.054, rx: 0.002, v: 1.00 }
+  ];
+  return createSkinnedTubeGeo(
+    [
+      { rings: sleeveRings, materialIndex: 0 },
+      { rings: skinRings, materialIndex: 1 }
+    ],
+    12,
+    armSkinWeightFn
+  );
 }
 
 /**
@@ -1157,13 +1505,13 @@ function createFivePointStarGeo(outerR = 0.028, innerR = 0.012) {
 function getCharacterGeometries() {
   if (cachedGeos) return cachedGeos;
 
-  // Curved organic braid paths
+  // Curved organic braid paths — rooted at (0, 0, 0) for secondary swing pivots!
   const makeTwinBraidGeo = (side) => {
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.175, 0.205, -0.055),
-      new THREE.Vector3(side * 0.212, 0.125, -0.068),
-      new THREE.Vector3(side * 0.222, 0.032, -0.045),
-      new THREE.Vector3(side * 0.205, -0.055, -0.012)
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(side * 0.037, -0.080, -0.013),
+      new THREE.Vector3(side * 0.047, -0.173, 0.010),
+      new THREE.Vector3(side * 0.030, -0.260, 0.043)
     ]);
     return createTaperedTubeGeo(
       curve,
@@ -1174,10 +1522,10 @@ function getCharacterGeometries() {
   };
 
   const singleBraidCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.185, -0.182),
-    new THREE.Vector3(0.015, 0.095, -0.218),
-    new THREE.Vector3(-0.012, -0.005, -0.226),
-    new THREE.Vector3(0.006, -0.105, -0.215)
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.015, -0.090, -0.036),
+    new THREE.Vector3(-0.012, -0.190, -0.044),
+    new THREE.Vector3(0.006, -0.290, -0.033)
   ]);
 
   // Sweeping curved forehead bangs (ZERO BoxGeometry bangs!)
@@ -1196,16 +1544,23 @@ function getCharacterGeometries() {
     new THREE.Vector3(0.162, 0.278, 0.088)
   ]);
 
-  // Draped shoulder towel (搭肩毛巾) continuous organic cloth curve
-  const towelCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.115, 0.195, 0.172),
+  // Draped shoulder towel (搭肩毛巾): rigid upper neck arch + pivot-rooted hanging ends
+  const towelArchCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.128, 0.345, 0.155),
     new THREE.Vector3(-0.118, 0.478, 0.038),
     new THREE.Vector3(0, 0.502, -0.118),
     new THREE.Vector3(0.118, 0.478, 0.038),
-    new THREE.Vector3(0.128, 0.345, 0.155),
-    new THREE.Vector3(0.115, 0.195, 0.172)
+    new THREE.Vector3(0.128, 0.345, 0.155)
   ]);
+
+  const makeTowelEndGeo = (side) => {
+    const c = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.006, 0),
+      new THREE.Vector3(-side * 0.006, -0.075, 0.010),
+      new THREE.Vector3(-side * 0.013, -0.150, 0.017)
+    ]);
+    return createTaperedTubeGeo(c, 8, (t) => 0.031 - 0.003 * t, 7);
+  };
 
   // Contoured diagonal satchel strap looping naturally around torso
   const satchelStrapCurve = new THREE.CatmullRomCurve3([
@@ -1239,14 +1594,15 @@ function getCharacterGeometries() {
     new THREE.Vector3(0.195, 0.225, 0.055)
   ]);
 
-  // Towel-wrap tucked side knot loops
+  // Towel-wrap tucked side knot loops (rooted at (0, 0, 0) for secondary tail pivot)
   const makeKnotLoop = (side) => {
     const c = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.09, 0.365, 0.155),
-      new THREE.Vector3(side * 0.165, 0.425, 0.132),
-      new THREE.Vector3(side * 0.135, 0.358, 0.145)
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(side * 0.070, 0.060, -0.023),
+      new THREE.Vector3(side * 0.042, -0.008, -0.010),
+      new THREE.Vector3(side * 0.056, -0.026, -0.006)
     ]);
-    return createTaperedTubeGeo(c, 8, (t) => 0.024 + 0.016 * Math.sin(t * Math.PI), 6);
+    return createTaperedTubeGeo(c, 8, (t) => 0.022 + 0.015 * Math.sin(t * Math.PI), 6);
   };
 
   // Sculpted winged ribbon bow loop
@@ -1331,14 +1687,20 @@ function getCharacterGeometries() {
     [0.002, 0.456]
   ], 20, 0.99, -Math.PI * 0.68, Math.PI * 1.36);
 
-  // Contoured linen apron skirt curving smoothly around front of torso
-  const apronFrontGeo = createOvalLatheGeo([
-    [0.224, -0.050],
-    [0.205, 0.045],
-    [0.188, 0.135],
+  // Contoured linen apron upper bib (rigid) + lower skirt flap (pivoted at y = 0.115 for secondary sway)
+  const apronBibGeo = createOvalLatheGeo([
+    [0.190, 0.105],
+    [0.187, 0.145],
     [0.185, 0.225],
     [0.194, 0.335]
   ], 14, 0.82, Math.PI * 0.72, Math.PI * 0.56);
+
+  const apronSkirtGeo = createOvalLatheGeo([
+    [0.226, -0.165],
+    [0.212, -0.095],
+    [0.200, -0.035],
+    [0.192, 0.005]
+  ], 14, 0.82, Math.PI * 0.70, Math.PI * 0.60);
 
   // Sculpted rounded satchel bag
   const satchelBagGeo = createOvalLatheGeo([
@@ -1350,19 +1712,28 @@ function getCharacterGeometries() {
     [0.002, 0.104]
   ], 14, 0.56);
 
+  // Low-cost circular ground contact shadow disk (lies flat in XZ plane)
+  const contactShadowGeo = new THREE.CircleGeometry(0.28, 16);
+  contactShadowGeo.rotateX(-Math.PI * 0.5);
+  tagSharedGeo(contactShadowGeo);
+
   cachedGeos = {
-    // Articulated 2-segment legs & rounded cloth shoes
-    thigh: tagSharedGeo(new THREE.CapsuleGeometry(0.072, 0.145, 6, 10)),
-    kneeJoint: tagSharedGeo(new THREE.SphereGeometry(0.064, 8, 6)),
-    calf: tagSharedGeo(new THREE.CapsuleGeometry(0.058, 0.125, 6, 10)),
+    // Continuous skinned limbs & rigid terminal cuffs/shoes/hands
+    legSkinned: createSkinnedLegGeo(),
+    armLongSkinned: createSkinnedArmLongGeo(),
+    armShortSkinned: createSkinnedArmShortGeo(),
+    contactShadow: contactShadowGeo,
+
     legCuff: tagSharedGeo(new THREE.TorusGeometry(0.059, 0.013, 6, 12)),
     ankle: tagSharedGeo(new THREE.CylinderGeometry(0.042, 0.038, 0.058, 8)),
     shoeSole: createShoeSoleGeo(),
     shoeUpper: createShoeUpperGeo(),
 
-    // Sculpted torsos, collars & vests
+    // Sculpted torsos, swaying coat hems, collars & vests
     torsoMale: createTorsoGeo(false),
     torsoFemale: createTorsoGeo(true),
+    coatHemMale: createCoatHemGeo(false),
+    coatHemFemale: createCoatHemGeo(true),
     vestMale: createVestGeo(false),
     vestFemale: createVestGeo(true),
     mandarinCollar: createOvalLatheGeo([
@@ -1395,11 +1766,14 @@ function getCharacterGeometries() {
     tinyButton: tagSharedGeo(new THREE.SphereGeometry(0.011, 6, 5)),
     overallStrapL: makeOverallStrap(1),
     overallStrapR: makeOverallStrap(-1),
-    apronFront: apronFrontGeo,
+    apronBib: apronBibGeo,
+    apronSkirt: apronSkirtGeo,
     apronTieBow: createTaperedTubeGeo(bowLoopCurve, 14, () => 0.015, 6),
 
     // Organic torso accessories
-    towelNeck: createTaperedTubeGeo(towelCurve, 22, (t) => 0.028 + 0.008 * Math.sin(t * Math.PI), 7),
+    towelNeckArch: createTaperedTubeGeo(towelArchCurve, 16, (t) => 0.029 + 0.007 * Math.sin(t * Math.PI), 7),
+    towelEndL: makeTowelEndGeo(1),
+    towelEndR: makeTowelEndGeo(-1),
     towelStripe: tagSharedGeo(new THREE.TorusGeometry(0.030, 0.006, 6, 10)),
     scarfCollar: tagSharedGeo(new THREE.TorusGeometry(0.096, 0.022, 7, 14)),
     scarfBib: createOvalLatheGeo([
@@ -1421,12 +1795,8 @@ function getCharacterGeometries() {
     satchelStrap: createTaperedTubeGeo(satchelStrapCurve, 24, () => 0.018, 6),
     satchelBag: satchelBagGeo,
 
-    // Articulated 2-segment arms & soft sculpted hands
-    shoulderCap: tagSharedGeo(new THREE.SphereGeometry(0.060, 10, 8)),
-    upperSleeve: tagSharedGeo(new THREE.CapsuleGeometry(0.050, 0.115, 6, 10)),
+    // Rigid arm cuff & soft sculpted hands
     sleeveCuff: tagSharedGeo(new THREE.TorusGeometry(0.049, 0.011, 6, 10)),
-    forearm: tagSharedGeo(new THREE.CapsuleGeometry(0.040, 0.110, 6, 10)),
-    forearmSleeve: tagSharedGeo(new THREE.CapsuleGeometry(0.045, 0.105, 6, 10)),
     handPalm: tagSharedGeo(new THREE.SphereGeometry(0.044, 10, 8)),
     handThumb: tagSharedGeo(new THREE.CapsuleGeometry(0.014, 0.024, 4, 6)),
 
@@ -1485,9 +1855,9 @@ function getCharacterGeometries() {
     kerchiefShell: kerchiefShellGeo,
     kerchiefTail: createTaperedTubeGeo(
       new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0.145, -0.185),
-        new THREE.Vector3(0.032, 0.075, -0.218),
-        new THREE.Vector3(0.055, 0.002, -0.232)
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.032, -0.070, -0.033),
+        new THREE.Vector3(0.055, -0.143, -0.047)
       ]),
       8,
       (t) => 0.034 * (1 - 0.55 * t),
@@ -1531,7 +1901,29 @@ function addPart(parent, geo, mat, x, y, z, opts = {}) {
   m.castShadow = Boolean(opts.castShadow);
   m.receiveShadow = false;
   parent.add(m);
+  if (opts.lodDetail) {
+    opts.lodDetail.push(m);
+  }
   return m;
+}
+
+function createSecondaryPivot(parent, x, y, z, secondaryList, spec, initRot = null) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, z);
+  if (initRot) {
+    pivot.rotation.set(initRot.x || 0, initRot.y || 0, initRot.z || 0);
+  }
+  pivot.userData.restRot = pivot.rotation.clone();
+  parent.add(pivot);
+  secondaryList.push({
+    pivot,
+    kind: spec.kind,
+    stiffness: spec.stiffness,
+    damping: spec.damping,
+    maxAngle: spec.maxAngle,
+    mass: spec.mass
+  });
+  return pivot;
 }
 
 function resolveVillagerMeta(villager) {
@@ -1576,64 +1968,121 @@ function normalizeAppearance(villager) {
 }
 
 /**
- * 2-segment articulated leg: hipPivot -> thigh -> kneePivot -> calf + rounded cloth shoe.
- * Hip pivot at y = 0.58; kneePivot at y = -0.26; shoe sole bottom at local y = -0.32 -> grounded at y = 0.000!
+ * Continuous skinned 2-bone leg: hipBone -> kneeBone + rigid cuff, ankle, cloth shoe & IK foot marker.
+ * Hip bone at y = 0.58; knee bone at y = -0.26; shoe sole bottom & footMarker at local y = -0.320 -> world y = 0.000!
  */
-function buildArticulatedLeg(geos, pal, pantsMat, skinMat) {
-  const hipPivot = new THREE.Group();
-  // Smooth tapered thigh overlapping hip & knee seamlessly
-  addPart(hipPivot, geos.thigh, pantsMat, 0, -0.135, 0, { sx: 1.04, sy: 1.0, sz: 1.04 });
-  addPart(hipPivot, geos.kneeJoint, pantsMat, 0, -0.258, 0);
+function buildSkinnedLegRig(root, bodyRoot, sideName, hipX, geos, pal, pantsMat, skinMat) {
+  const hipBone = new THREE.Bone();
+  hipBone.name = `${sideName}Leg`;
+  hipBone.position.set(hipX, 0.58, 0);
+  bodyRoot.add(hipBone);
 
-  const kneePivot = new THREE.Group();
-  kneePivot.position.set(0, -0.26, 0);
-  hipPivot.add(kneePivot);
+  const kneeBone = new THREE.Bone();
+  kneeBone.name = `${sideName}Knee`;
+  kneeBone.position.set(0, -0.26, 0);
+  hipBone.add(kneeBone);
 
-  addPart(kneePivot, geos.calf, pantsMat, 0, -0.105, 0);
-  addPart(kneePivot, geos.legCuff, pal.whiteCloth, 0, -0.208, 0, { rx: Math.PI * 0.5 });
-  addPart(kneePivot, geos.ankle, skinMat, 0, -0.244, 0);
+  // Rigid lower cuff, ankle, and rounded cloth shoe (千层底布鞋) resting strictly at local y = -0.320 (world y = 0.000)
+  addPart(kneeBone, geos.legCuff, pal.whiteCloth, 0, -0.208, 0, { rx: Math.PI * 0.5 });
+  addPart(kneeBone, geos.ankle, skinMat, 0, -0.244, 0);
+  addPart(kneeBone, geos.shoeSole, pal.shoeSole, 0, -0.320, 0);
+  addPart(kneeBone, geos.shoeUpper, pal.shoe, 0, -0.302, 0);
 
-  // Rounded cloth shoe (千层底布鞋) resting strictly at local y = -0.320 (world y = 0.000)
-  addPart(kneePivot, geos.shoeSole, pal.shoeSole, 0, -0.320, 0);
-  addPart(kneePivot, geos.shoeUpper, pal.shoe, 0, -0.302, 0);
+  // Ground-contact IK marker at exact shoe sole bottom
+  const footMarker = new THREE.Object3D();
+  footMarker.name = `${sideName}Foot`;
+  footMarker.position.set(0, -0.320, 0);
+  kneeBone.add(footMarker);
 
-  return { hipPivot, kneePivot };
+  // Continuous skinned trouser tube (bound after root.updateMatrixWorld(true) in unit rotation)
+  const legMesh = new THREE.SkinnedMesh(geos.legSkinned, pantsMat);
+  legMesh.name = `${sideName}LegMesh`;
+  legMesh.position.set(hipX, 0.58, 0);
+  legMesh.frustumCulled = false;
+  legMesh.castShadow = false;
+  legMesh.receiveShadow = false;
+  root.add(legMesh);
+
+  return {
+    hipBone,
+    kneeBone,
+    footMarker,
+    legMesh,
+    bones: [bodyRoot, hipBone, kneeBone]
+  };
 }
 
 /**
- * 2-segment articulated arm: shoulderPivot -> upperArm -> elbowPivot -> forearm + soft sculpted hand.
+ * Continuous skinned 2-bone arm: shoulderBone -> elbowBone + rigid cuff & soft sculpted hand.
+ * Bones remain at unit rotation until skeleton binding; default relaxed pose is applied post-bind.
  */
-function buildArticulatedArm(geos, pal, sleeveMat, cuffMat, skinMat, longSleeve, sideSign) {
-  const shoulderPivot = new THREE.Group();
-  addPart(shoulderPivot, geos.shoulderCap, sleeveMat, 0, -0.008, 0);
-  addPart(shoulderPivot, geos.upperSleeve, sleeveMat, 0, -0.105, 0);
-  if (!longSleeve) {
-    addPart(shoulderPivot, geos.sleeveCuff, cuffMat, 0, -0.192, 0, { rx: Math.PI * 0.5 });
-  }
+function buildSkinnedArmRig(
+  root,
+  torsoPivot,
+  sideName,
+  shoulderX,
+  geos,
+  pal,
+  sleeveMat,
+  cuffMat,
+  skinMat,
+  longSleeve,
+  sideSign,
+  lodDetail
+) {
+  const shoulderBone = new THREE.Bone();
+  shoulderBone.name = `${sideName}Arm`;
+  shoulderBone.position.set(shoulderX, 0.415, 0);
+  torsoPivot.add(shoulderBone);
 
-  const elbowPivot = new THREE.Group();
-  elbowPivot.position.set(0, -0.202, 0);
-  elbowPivot.rotation.x = -0.28; // Natural relaxed elbow bend
-  shoulderPivot.add(elbowPivot);
+  const elbowBone = new THREE.Bone();
+  elbowBone.name = `${sideName}Elbow`;
+  elbowBone.position.set(0, -0.202, 0);
+  shoulderBone.add(elbowBone);
 
   if (longSleeve) {
-    addPart(elbowPivot, geos.forearmSleeve, sleeveMat, 0, -0.088, 0);
-    addPart(elbowPivot, geos.sleeveCuff, cuffMat, 0, -0.158, 0, { rx: Math.PI * 0.5, sx: 0.90, sy: 0.90, sz: 0.90 });
+    addPart(elbowBone, geos.sleeveCuff, cuffMat, 0, -0.158, 0, {
+      rx: Math.PI * 0.5,
+      sx: 0.90,
+      sy: 0.90,
+      sz: 0.90
+    });
   } else {
-    addPart(elbowPivot, geos.forearm, skinMat, 0, -0.090, 0);
+    addPart(shoulderBone, geos.sleeveCuff, cuffMat, 0, -0.184, 0, { rx: Math.PI * 0.5 });
   }
 
-  // Soft sculpted hand with subtle thumb silhouette
-  addPart(elbowPivot, geos.handPalm, skinMat, 0, -0.188, 0.008, { sx: 0.88, sy: 1.05, sz: 0.95 });
-  addPart(elbowPivot, geos.handThumb, skinMat, -sideSign * 0.030, -0.182, 0.032, { rx: 0.55, rz: sideSign * 0.45 });
+  // Soft sculpted hand with subtle thumb silhouette (thumb listed in LOD details)
+  addPart(elbowBone, geos.handPalm, skinMat, 0, -0.188, 0.008, { sx: 0.88, sy: 1.05, sz: 0.95 });
+  addPart(elbowBone, geos.handThumb, skinMat, -sideSign * 0.030, -0.182, 0.032, {
+    rx: 0.55,
+    rz: sideSign * 0.45,
+    lodDetail
+  });
 
-  return { shoulderPivot, elbowPivot };
+  // Continuous skinned arm tube (long sleeve single-mat or short sleeve 2-material-group)
+  const armGeo = longSleeve ? geos.armLongSkinned : geos.armShortSkinned;
+  const armMat = longSleeve ? sleeveMat : [sleeveMat, skinMat];
+  const armMesh = new THREE.SkinnedMesh(armGeo, armMat);
+  armMesh.name = `${sideName}ArmMesh`;
+  armMesh.position.set(shoulderX, 0.57 + 0.415, 0);
+  armMesh.frustumCulled = false;
+  armMesh.castShadow = false;
+  armMesh.receiveShadow = false;
+  root.add(armMesh);
+
+  return {
+    shoulderBone,
+    elbowBone,
+    armMesh,
+    bones: [torsoPivot, shoulderBone, elbowBone]
+  };
 }
 
 /**
  * Attaches held working tool to the rightElbow hand socket at a natural working grip angle.
+ * Registers hanging bucket / bamboo basket pivots into `secondaryList`.
  */
-function attachToolToElbow(rightElbow, tool, geos, pal) {
+function attachToolToElbow(rightElbow, tool, geos, pal, secondaryList, lodDetail) {
   const toolGroup = new THREE.Group();
   toolGroup.position.set(0, -0.192, 0.020);
   rightElbow.add(toolGroup);
@@ -1647,10 +2096,15 @@ function attachToolToElbow(rightElbow, tool, geos, pal) {
     addPart(toolGroup, geos.sickleHandle, pal.toolWood, 0, -0.01, 0.08, { rx: Math.PI * 0.48 });
     addPart(toolGroup, geos.sickleArc, pal.toolIron, 0.06, 0.01, 0.24, { rx: Math.PI * 0.5, rz: -0.55, sy: 1.0, sz: 0.35 });
   } else if (tool === 'bucket') {
-    const hang = new THREE.Group();
-    hang.position.set(-0.02, -0.04, 0.02);
-    hang.rotation.x = 0.28; // Counter-rotate against elbow bend so bucket hangs plumb
-    toolGroup.add(hang);
+    const hang = createSecondaryPivot(
+      toolGroup,
+      -0.02,
+      -0.04,
+      0.02,
+      secondaryList,
+      { kind: 'hang', stiffness: 18, damping: 3.6, maxAngle: 0.45, mass: 1.4 },
+      { x: 0.28 } // Counter-rotate against elbow bend so bucket hangs plumb
+    );
     addPart(hang, geos.bucketBail, pal.toolIron, 0, -0.02, 0);
     addPart(hang, geos.bucketBody, pal.toolWood, 0, -0.155, 0);
     addPart(hang, geos.bucketHoop, pal.toolIron, 0, -0.085, 0, { rx: Math.PI * 0.5 });
@@ -1663,12 +2117,17 @@ function attachToolToElbow(rightElbow, tool, geos, pal) {
     toolGroup.add(board);
     addPart(board, geos.ledgerCover, pal.ledgerRed, 0, 0, 0);
     addPart(board, geos.ledgerPages, pal.ledgerPage, 0, 0, 0.004);
-    addPart(board, geos.pencil, pal.toolWood, 0.072, 0.02, 0.026, { rz: 0.22 });
+    addPart(board, geos.pencil, pal.toolWood, 0.072, 0.02, 0.026, { rz: 0.22, lodDetail });
   } else if (tool === 'basket') {
-    const basket = new THREE.Group();
-    basket.position.set(-0.03, -0.04, 0.03);
-    basket.rotation.x = 0.28;
-    toolGroup.add(basket);
+    const basket = createSecondaryPivot(
+      toolGroup,
+      -0.03,
+      -0.04,
+      0.03,
+      secondaryList,
+      { kind: 'hang', stiffness: 20, damping: 4.0, maxAngle: 0.42, mass: 1.1 },
+      { x: 0.28 }
+    );
     addPart(basket, geos.basketArch, pal.basketRim, 0, -0.02, 0, { ry: Math.PI * 0.5 });
     addPart(basket, geos.basketBody, pal.bambooBasket, 0, -0.145, 0);
     addPart(basket, geos.basketRim, pal.basketRim, 0, -0.03, 0, { rx: Math.PI * 0.5 });
@@ -1680,52 +2139,116 @@ function attachToolToElbow(rightElbow, tool, geos, pal) {
   }
 }
 
-function addOutfitDetails(torsoPivot, style, isFemale, outfitTexMat, pantsMat, geos, pal) {
+function addOutfitDetails(torsoPivot, style, isFemale, outfitTexMat, baseTorsoMat, pantsMat, geos, pal, secondaryList, lodDetail) {
+  // Flared coat / tunic hem with subtle secondary sway (all non-overalls outfits)
+  if (style !== 'work_overalls') {
+    const hemPivot = createSecondaryPivot(torsoPivot, 0, 0.045, 0, secondaryList, {
+      kind: 'hem',
+      stiffness: 30,
+      damping: 6.0,
+      maxAngle: 0.22,
+      mass: 0.70
+    });
+    const hemGeo = isFemale ? geos.coatHemFemale : geos.coatHemMale;
+    addPart(hemPivot, hemGeo, baseTorsoMat, 0, 0, 0);
+  }
+
   if (style === 'cotton_vest') {
     const vestGeo = isFemale ? geos.vestFemale : geos.vestMale;
     addPart(torsoPivot, vestGeo, outfitTexMat, 0, 0, 0);
     for (const by of [0.34, 0.25, 0.16]) {
-      addPart(torsoPivot, geos.tinyButton, pal.whiteCloth, 0, by, isFemale ? 0.158 : 0.172);
+      addPart(torsoPivot, geos.tinyButton, pal.whiteCloth, 0, by, isFemale ? 0.158 : 0.172, { lodDetail });
     }
   } else if (style === 'work_overalls') {
     addPart(torsoPivot, geos.overallStrapL, pantsMat, 0, 0, 0);
     addPart(torsoPivot, geos.overallStrapR, pantsMat, 0, 0, 0);
     for (const sx of [-0.092, 0.092]) {
-      addPart(torsoPivot, geos.tinyButton, pal.buckle, sx, 0.315, 0.164);
+      addPart(torsoPivot, geos.tinyButton, pal.buckle, sx, 0.315, 0.164, { lodDetail });
     }
   } else if (style === 'tech_shirt') {
     addPart(torsoPivot, geos.collarFlap, pal.whiteCloth, 0, 0.458, 0.01);
     addPart(torsoPivot, geos.collarFlap, pal.whiteCloth, 0, 0.458, 0.01, { sx: -1 });
   } else if (style === 'apron_tunic') {
-    addPart(torsoPivot, geos.apronFront, pal.apronCloth, 0, 0, 0);
-    addPart(torsoPivot, geos.apronTieBow, pal.apronCloth, 0, 0.105, -0.162, { sx: 1.5, sy: 1.5, sz: 1.2 });
+    addPart(torsoPivot, geos.apronBib, pal.apronCloth, 0, 0, 0);
+    const apronSkirtPivot = createSecondaryPivot(torsoPivot, 0, 0.115, 0, secondaryList, {
+      kind: 'hem',
+      stiffness: 24,
+      damping: 5.0,
+      maxAngle: 0.28,
+      mass: 0.55
+    });
+    addPart(apronSkirtPivot, geos.apronSkirt, pal.apronCloth, 0, 0, 0);
+    addPart(torsoPivot, geos.apronTieBow, pal.apronCloth, 0, 0.105, -0.162, {
+      sx: 1.5,
+      sy: 1.5,
+      sz: 1.2,
+      lodDetail
+    });
   } else if (style === 'mao_jacket') {
     for (const by of [0.36, 0.27, 0.18]) {
-      addPart(torsoPivot, geos.tinyButton, pal.button, 0, by, isFemale ? 0.150 : 0.166);
+      addPart(torsoPivot, geos.tinyButton, pal.button, 0, by, isFemale ? 0.150 : 0.166, { lodDetail });
     }
   }
   // 'floral_blouse' carries its rich woven calico print + diagonal 斜襟 piping in the Cloth CanvasTexture
 }
 
-function addTorsoAccessory(torsoPivot, accessory, geos, pal) {
+function addTorsoAccessory(torsoPivot, accessory, geos, pal, secondaryList, lodDetail) {
   if (accessory === 'red_scarf') {
     addPart(torsoPivot, geos.scarfCollar, pal.redRibbon, 0, 0.468, 0.01, { rx: Math.PI * 0.52 });
     addPart(torsoPivot, geos.scarfBib, pal.redRibbon, 0, 0.455, 0.135, { rx: -0.18 });
-    addPart(torsoPivot, geos.scarfTail, pal.redRibbon, -0.008, 0.435, 0.148, { sx: -1 });
-    addPart(torsoPivot, geos.scarfTail, pal.redRibbon, 0.008, 0.435, 0.148);
+    const leftTailPivot = createSecondaryPivot(torsoPivot, -0.008, 0.435, 0.148, secondaryList, {
+      kind: 'tail',
+      stiffness: 28,
+      damping: 4.6,
+      maxAngle: 0.40,
+      mass: 0.42
+    });
+    addPart(leftTailPivot, geos.scarfTail, pal.redRibbon, 0, 0, 0, { sx: -1 });
+    const rightTailPivot = createSecondaryPivot(torsoPivot, 0.008, 0.435, 0.148, secondaryList, {
+      kind: 'tail',
+      stiffness: 26,
+      damping: 4.5,
+      maxAngle: 0.40,
+      mass: 0.44
+    });
+    addPart(rightTailPivot, geos.scarfTail, pal.redRibbon, 0, 0, 0);
   } else if (accessory === 'towel_neck') {
-    // Organic continuous cotton towel draped over both shoulders (搭肩毛巾)
-    addPart(torsoPivot, geos.towelNeck, pal.whiteCloth, 0, 0, 0);
-    addPart(torsoPivot, geos.towelStripe, pal.redRibbon, -0.118, 0.225, 0.170, { rx: Math.PI * 0.5 });
-    addPart(torsoPivot, geos.towelStripe, pal.redRibbon, 0.118, 0.225, 0.170, { rx: Math.PI * 0.5 });
+    // Organic draped cotton towel over shoulders + independent swaying front ends (搭肩毛巾)
+    addPart(torsoPivot, geos.towelNeckArch, pal.whiteCloth, 0, 0, 0);
+    const rightEndPivot = createSecondaryPivot(torsoPivot, -0.128, 0.345, 0.155, secondaryList, {
+      kind: 'tail',
+      stiffness: 26,
+      damping: 5.0,
+      maxAngle: 0.36,
+      mass: 0.60
+    });
+    addPart(rightEndPivot, geos.towelEndR, pal.whiteCloth, 0, 0, 0);
+    addPart(rightEndPivot, geos.towelStripe, pal.redRibbon, 0.010, -0.120, 0.015, { rx: Math.PI * 0.5, lodDetail });
+
+    const leftEndPivot = createSecondaryPivot(torsoPivot, 0.128, 0.345, 0.155, secondaryList, {
+      kind: 'tail',
+      stiffness: 25,
+      damping: 4.9,
+      maxAngle: 0.36,
+      mass: 0.62
+    });
+    addPart(leftEndPivot, geos.towelEndL, pal.whiteCloth, 0, 0, 0);
+    addPart(leftEndPivot, geos.towelStripe, pal.redRibbon, -0.010, -0.120, 0.015, { rx: Math.PI * 0.5, lodDetail });
   } else if (accessory === 'satchel') {
-    // Contoured curved strap + sculpted rounded canvas bag on left hip (+X)
+    // Contoured curved strap + swinging canvas bag pivoted at top strap attachment on left hip (+X)
     addPart(torsoPivot, geos.satchelStrap, pal.satchelStrap, 0, 0, 0);
-    addPart(torsoPivot, geos.satchelBag, pal.satchelCanvas, 0.212, 0.082, 0.005, { ry: Math.PI * 0.5 });
+    const bagPivot = createSecondaryPivot(torsoPivot, 0.212, 0.172, 0.005, secondaryList, {
+      kind: 'bag',
+      stiffness: 22,
+      damping: 4.5,
+      maxAngle: 0.34,
+      mass: 1.2
+    });
+    addPart(bagPivot, geos.satchelBag, pal.satchelCanvas, 0, -0.090, 0, { ry: Math.PI * 0.5 });
   }
 }
 
-function addHairStyle(headGroup, hairStyle, hairMat, hat, geos, pal) {
+function addHairStyle(headGroup, hairStyle, hairMat, hat, geos, pal, secondaryList, lodDetail) {
   const wearingTightCap = hat === 'liberation_cap' || hat === 'blue_worker_cap';
 
   if (hairStyle === 'balding_elder') {
@@ -1745,32 +2268,48 @@ function addHairStyle(headGroup, hairStyle, hairMat, hat, geos, pal) {
 
   if (hairStyle === 'short_crop') {
     addPart(headGroup, geos.sideSweepFringe, hairMat, 0, -0.004, -0.008, { sx: 0.94, sy: 0.88, sz: 0.92 });
-    addPart(headGroup, geos.sideburnLock, hairMat, -0.184, 0.212, 0.032);
-    addPart(headGroup, geos.sideburnLock, hairMat, 0.184, 0.212, 0.032);
+    addPart(headGroup, geos.sideburnLock, hairMat, -0.184, 0.212, 0.032, { lodDetail });
+    addPart(headGroup, geos.sideburnLock, hairMat, 0.184, 0.212, 0.032, { lodDetail });
   } else if (hairStyle === 'side_part') {
     addPart(headGroup, geos.sideSweepFringe, hairMat, 0, 0.004, 0);
-    addPart(headGroup, geos.sideburnLock, hairMat, -0.184, 0.212, 0.032);
-    addPart(headGroup, geos.sideburnLock, hairMat, 0.184, 0.212, 0.032);
+    addPart(headGroup, geos.sideburnLock, hairMat, -0.184, 0.212, 0.032, { lodDetail });
+    addPart(headGroup, geos.sideburnLock, hairMat, 0.184, 0.212, 0.032, { lodDetail });
   } else if (hairStyle === 'twin_braids') {
-    // Organic sweeping curved bangs + dual tapering curved pigtails + sculpted red ribbon bows
+    // Organic sweeping curved bangs + dual swinging pigtails with red ribbon bows
     addPart(headGroup, geos.archBangs, hairMat, 0, 0, 0);
-    addPart(headGroup, geos.twinBraidL, hairMat, 0, 0, 0);
-    addPart(headGroup, geos.twinBraidR, hairMat, 0, 0, 0);
     for (const side of [-1, 1]) {
-      addPart(headGroup, geos.ribbonBow, pal.redRibbon, side * 0.212, -0.025, -0.020, { rz: side * 0.22 });
-      addPart(headGroup, geos.ribbonKnot, pal.redRibbon, side * 0.212, -0.025, -0.012);
+      const braidPivot = createSecondaryPivot(headGroup, side * 0.175, 0.205, -0.055, secondaryList, {
+        kind: 'braid',
+        stiffness: 26,
+        damping: 5.2,
+        maxAngle: 0.42,
+        mass: 0.85
+      });
+      addPart(braidPivot, side > 0 ? geos.twinBraidL : geos.twinBraidR, hairMat, 0, 0, 0);
+      addPart(braidPivot, geos.ribbonBow, pal.redRibbon, side * 0.037, -0.230, 0.035, {
+        rz: side * 0.22,
+        lodDetail
+      });
+      addPart(braidPivot, geos.ribbonKnot, pal.redRibbon, side * 0.037, -0.230, 0.043, { lodDetail });
     }
   } else if (hairStyle === 'single_braid') {
     addPart(headGroup, geos.archBangs, hairMat, 0, 0.004, -0.004, { sx: 0.96 });
-    addPart(headGroup, geos.singleBraid, hairMat, 0, 0, 0);
-    addPart(headGroup, geos.ribbonBow, pal.redRibbon, 0.004, -0.072, -0.228);
-    addPart(headGroup, geos.ribbonKnot, pal.redRibbon, 0.004, -0.072, -0.236);
+    const braidPivot = createSecondaryPivot(headGroup, 0, 0.185, -0.182, secondaryList, {
+      kind: 'braid',
+      stiffness: 22,
+      damping: 4.8,
+      maxAngle: 0.45,
+      mass: 1.0
+    });
+    addPart(braidPivot, geos.singleBraid, hairMat, 0, 0, 0);
+    addPart(braidPivot, geos.ribbonBow, pal.redRibbon, 0.004, -0.257, -0.046, { lodDetail });
+    addPart(braidPivot, geos.ribbonKnot, pal.redRibbon, 0.004, -0.257, -0.054, { lodDetail });
   } else if (hairStyle === 'bun') {
     addPart(headGroup, geos.sideSweepFringe, hairMat, 0, 0.004, -0.006, { sx: 0.92, sy: 0.85, sz: 0.90 });
     const bunY = wearingTightCap ? 0.205 : 0.258;
     addPart(headGroup, geos.hairBun, hairMat, 0, bunY, -0.208);
-    addPart(headGroup, geos.hairpin, pal.woodPin, 0, bunY + 0.008, -0.218, { rz: 0.72 });
-    addPart(headGroup, geos.hairpinBead, pal.redRibbon, 0.075, bunY + 0.082, -0.218);
+    addPart(headGroup, geos.hairpin, pal.woodPin, 0, bunY + 0.008, -0.218, { rz: 0.72, lodDetail });
+    addPart(headGroup, geos.hairpinBead, pal.redRibbon, 0.075, bunY + 0.082, -0.218, { lodDetail });
   } else if (hairStyle === 'bob') {
     // Smooth enveloping curved chin-length bob + sweeping curved bangs
     addPart(headGroup, geos.bobShell, hairMat, 0, 0, 0);
@@ -1778,14 +2317,21 @@ function addHairStyle(headGroup, hairStyle, hairMat, hat, geos, pal) {
   }
 }
 
-function addHeadwear(headGroup, hat, geos, pal) {
+function addHeadwear(headGroup, hat, geos, pal, secondaryList, lodDetail) {
   if (!hat || hat === 'none') return;
 
   if (hat === 'straw_conical') {
-    // Gracefully curved flared woven bamboo hat (斗笠)
+    // Gracefully curved flared woven bamboo hat (斗笠) + swaying chin cord
     addPart(headGroup, geos.strawConical, pal.bambooHat, 0, 0.355, -0.006, { castShadow: true });
-    addPart(headGroup, geos.strawConicalInner, pal.hatBand, 0, 0.362, -0.006, { rx: Math.PI * 0.5 });
-    addPart(headGroup, geos.strawConicalCord, pal.hatBand, 0, 0.228, 0.012, { rx: Math.PI });
+    addPart(headGroup, geos.strawConicalInner, pal.hatBand, 0, 0.362, -0.006, { rx: Math.PI * 0.5, lodDetail });
+    const cordPivot = createSecondaryPivot(headGroup, 0, 0.228, 0.012, secondaryList, {
+      kind: 'cord',
+      stiffness: 20,
+      damping: 4.2,
+      maxAngle: 0.35,
+      mass: 0.35
+    });
+    addPart(cordPivot, geos.strawConicalCord, pal.hatBand, 0, 0, 0, { rx: Math.PI });
   } else if (hat === 'straw_brim') {
     // Softly undulating wide-brim woven straw sunhat (草帽)
     addPart(headGroup, geos.strawBrim, pal.strawHat, 0, 0.352, -0.006, { castShadow: true });
@@ -1798,7 +2344,7 @@ function addHeadwear(headGroup, hat, geos, pal) {
     headGroup.add(cap);
     addPart(cap, geos.libCapCrown, pal.liberationCap, 0, 0, 0, { castShadow: true });
     addPart(cap, geos.curvedVisor, pal.liberationCap, 0, 0.015, 0.165, { rx: 0.16 });
-    addPart(cap, geos.redStar, pal.redRibbon, 0, 0.068, 0.214);
+    addPart(cap, geos.redStar, pal.redRibbon, 0, 0.068, 0.214, { lodDetail });
   } else if (hat === 'blue_worker_cap') {
     // Soft rounded blue worker cap + curved visor (蓝布工帽)
     const cap = new THREE.Group();
@@ -1808,23 +2354,45 @@ function addHeadwear(headGroup, hat, geos, pal) {
     addPart(cap, geos.workerCapCrown, pal.blueWorkerCap, 0, 0, 0, { castShadow: true });
     addPart(cap, geos.curvedVisor, pal.capVisor, 0, 0.014, 0.168, { rx: 0.16 });
   } else if (hat === 'towel_wrap') {
-    // Iconic knotted white farmer headcloth with organic tucked side loops (白羊肚手巾)
+    // Iconic knotted white farmer headcloth with fluttering side knot loops (白羊肚手巾)
     addPart(headGroup, geos.towelWrapBand, pal.whiteCloth, 0, 0.356, -0.004, { rx: Math.PI * 0.52, castShadow: true });
     addPart(headGroup, geos.towelWrapTop, pal.whiteCloth, 0, 0.012, -0.004);
-    addPart(headGroup, geos.towelKnotL, pal.whiteCloth, 0, 0, 0);
-    addPart(headGroup, geos.towelKnotR, pal.whiteCloth, 0, 0, 0);
+    for (const side of [-1, 1]) {
+      const knotPivot = createSecondaryPivot(headGroup, side * 0.095, 0.365, 0.155, secondaryList, {
+        kind: 'tail',
+        stiffness: 32,
+        damping: 5.5,
+        maxAngle: 0.30,
+        mass: 0.45
+      });
+      addPart(knotPivot, side > 0 ? geos.towelKnotL : geos.towelKnotR, pal.whiteCloth, 0, 0, 0);
+    }
   } else if (hat === 'red_kerchief') {
-    // Soft draped calico headscarf framing the face (红花头巾)
+    // Soft draped calico headscarf framing the face + fluttering rear tails (红花头巾)
     addPart(headGroup, geos.kerchiefShell, pal.redKerchief, 0, 0.006, -0.006, { castShadow: true });
-    addPart(headGroup, geos.kerchiefTail, pal.redKerchief, 0, 0, 0);
-    addPart(headGroup, geos.kerchiefTail, pal.redKerchief, 0, 0, 0, { sx: -1 });
+    const leftTailPivot = createSecondaryPivot(headGroup, 0.006, 0.145, -0.185, secondaryList, {
+      kind: 'tail',
+      stiffness: 24,
+      damping: 4.5,
+      maxAngle: 0.44,
+      mass: 0.50
+    });
+    addPart(leftTailPivot, geos.kerchiefTail, pal.redKerchief, 0, 0, 0);
+    const rightTailPivot = createSecondaryPivot(headGroup, -0.006, 0.145, -0.185, secondaryList, {
+      kind: 'tail',
+      stiffness: 23,
+      damping: 4.4,
+      maxAngle: 0.44,
+      mass: 0.52
+    });
+    addPart(rightTailPivot, geos.kerchiefTail, pal.redKerchief, 0, 0, 0, { sx: -1 });
   }
 }
 
 /**
- * Builds a refined, storybook-sculpted, multi-joint 3D villager (~1.58m tall at scale 1.0)
- * with hand-painted stylized face texture, woven cloth textures, 2-segment arms/legs,
- * and organic Lathe/Tube hair & headwear.
+ * Builds a refined, storybook-sculpted, skinned-mesh 3D villager (~1.58m tall at scale 1.0)
+ * with 11-bone hierarchy, continuous smoothstep-skinned limbs, secondary motion pivots,
+ * blinking/expressive face rig, LOD detail list, ground contact shadow, and IK foot markers.
  */
 export function createSculptedVillager3D(villager, { mode = 'work', idx = 0 } = {}) {
   const pal = getCharacterPalette();
@@ -1837,38 +2405,46 @@ export function createSculptedVillager3D(villager, { mode = 'work', idx = 0 } = 
   const hairMat = pal.hair[app.hairColor] || pal.hair.ink_black;
   const pantsMat = pal.pants[app.pantsColor] || pal.pants.deep_navy;
   const clothMat = getClothMaterial(app.outfitStyle, app.outfitColor, app.pantsColor);
+  const baseExpression = VALID_EXPRESSIONS.has(app.expression) ? app.expression : 'smile';
+  const hasMustache = app.accessory === 'mustache';
   const faceMat = getFaceMaterial(
     app.skin,
-    app.expression,
+    baseExpression,
     gender,
     ageGroup,
-    app.accessory === 'mustache',
-    app.hairColor
+    hasMustache,
+    app.hairColor,
+    false
   );
 
-  const root = new THREE.Group();
-  root.scale.set(app.bodyScale.w, app.bodyScale.h, app.bodyScale.w);
+  const secondary = [];
+  const lodDetail = [];
 
-  // Body root allows knee-bend squat lowering while keeping shoes grounded at y = 0.000
-  const bodyRoot = new THREE.Group();
+  // Keep root at identity scale until after SkinnedMesh.bind() so bind poses are clean & unscaled
+  const root = new THREE.Group();
+
+  // Ground contact shadow disk directly under root so squats on bodyRoot keep shadow planted
+  const contactShadow = addPart(root, geos.contactShadow, getContactShadowMaterial(), 0, 0.006, 0);
+  contactShadow.name = 'contactShadow';
+
+  // Body root bone allows knee-bend squat lowering while keeping shoes grounded at y = 0.000
+  const bodyRoot = new THREE.Bone();
+  bodyRoot.name = 'bodyRoot';
   root.add(bodyRoot);
 
-  // 1. Articulated 2-Segment Legs (hips at y = 0.58; knees at -0.26; soles at -0.32 -> y = 0.000)
+  // 1. Continuous Skinned 2-Bone Legs (hips at y = 0.58; knees at -0.26; soles at -0.32 -> y = 0.000)
   const hipX = isFemale ? 0.088 : 0.096;
-  const leftLegBuilt = buildArticulatedLeg(geos, pal, pantsMat, skinMat);
-  const leftLeg = leftLegBuilt.hipPivot;
-  const leftKnee = leftLegBuilt.kneePivot;
-  leftLeg.position.set(hipX, 0.58, 0);
-  bodyRoot.add(leftLeg);
+  const leftLegBuilt = buildSkinnedLegRig(root, bodyRoot, 'left', hipX, geos, pal, pantsMat, skinMat);
+  const leftLeg = leftLegBuilt.hipBone;
+  const leftKnee = leftLegBuilt.kneeBone;
 
-  const rightLegBuilt = buildArticulatedLeg(geos, pal, pantsMat, skinMat);
-  const rightLeg = rightLegBuilt.hipPivot;
-  const rightKnee = rightLegBuilt.kneePivot;
-  rightLeg.position.set(-hipX, 0.58, 0);
-  bodyRoot.add(rightLeg);
+  const rightLegBuilt = buildSkinnedLegRig(root, bodyRoot, 'right', -hipX, geos, pal, pantsMat, skinMat);
+  const rightLeg = rightLegBuilt.hipBone;
+  const rightKnee = rightLegBuilt.kneeBone;
 
-  // 2. Sculpted Tailored Torso (pivoted at waist y = 0.57 inside bodyRoot)
-  const torsoPivot = new THREE.Group();
+  // 2. Sculpted Tailored Torso Bone (pivoted at waist y = 0.57 inside bodyRoot)
+  const torsoPivot = new THREE.Bone();
+  torsoPivot.name = 'torsoPivot';
   torsoPivot.position.set(0, 0.57, 0);
   bodyRoot.add(torsoPivot);
 
@@ -1884,13 +2460,24 @@ export function createSculptedVillager3D(villager, { mode = 'work', idx = 0 } = 
   if (app.outfitStyle !== 'floral_blouse' && app.outfitStyle !== 'apron_tunic') {
     const beltGeo = isFemale ? geos.waistBeltFemale : geos.waistBelt;
     addPart(torsoPivot, beltGeo, pal.belt, 0, 0.105, 0);
-    addPart(torsoPivot, geos.beltBuckle, pal.buckle, 0, 0.105, isFemale ? 0.146 : 0.162);
+    addPart(torsoPivot, geos.beltBuckle, pal.buckle, 0, 0.105, isFemale ? 0.146 : 0.162, { lodDetail });
   }
 
-  addOutfitDetails(torsoPivot, app.outfitStyle, isFemale, clothMat, pantsMat, geos, pal);
-  addTorsoAccessory(torsoPivot, app.accessory, geos, pal);
+  addOutfitDetails(
+    torsoPivot,
+    app.outfitStyle,
+    isFemale,
+    clothMat,
+    baseTorsoMat,
+    pantsMat,
+    geos,
+    pal,
+    secondary,
+    lodDetail
+  );
+  addTorsoAccessory(torsoPivot, app.accessory, geos, pal, secondary, lodDetail);
 
-  // 3. Articulated 2-Segment Arms (tucked organically into rounded shoulders)
+  // 3. Continuous Skinned 2-Bone Arms (tucked organically into rounded shoulders)
   // Facing +Z: anatomical left is +X, anatomical right is -X.
   const shoulderX = isFemale ? 0.198 : 0.214;
   const sleeveBaseMat = app.outfitStyle === 'cotton_vest' || app.outfitStyle === 'work_overalls'
@@ -1899,48 +2486,134 @@ export function createSculptedVillager3D(villager, { mode = 'work', idx = 0 } = 
   const cuffMat = app.outfitStyle === 'mao_jacket' ? sleeveBaseMat : pal.whiteCloth;
   const longSleeve = app.outfitStyle === 'mao_jacket' || app.outfitStyle === 'floral_blouse';
 
-  const leftArmBuilt = buildArticulatedArm(geos, pal, sleeveBaseMat, cuffMat, skinMat, longSleeve, 1);
-  const leftArm = leftArmBuilt.shoulderPivot;
-  const leftElbow = leftArmBuilt.elbowPivot;
-  leftArm.position.set(shoulderX, 0.415, 0);
-  leftArm.rotation.z = 0.14;
-  torsoPivot.add(leftArm);
+  const leftArmBuilt = buildSkinnedArmRig(
+    root,
+    torsoPivot,
+    'left',
+    shoulderX,
+    geos,
+    pal,
+    sleeveBaseMat,
+    cuffMat,
+    skinMat,
+    longSleeve,
+    1,
+    lodDetail
+  );
+  const leftArm = leftArmBuilt.shoulderBone;
+  const leftElbow = leftArmBuilt.elbowBone;
 
-  const rightArmBuilt = buildArticulatedArm(geos, pal, sleeveBaseMat, cuffMat, skinMat, longSleeve, -1);
-  const rightArm = rightArmBuilt.shoulderPivot;
-  const rightElbow = rightArmBuilt.elbowPivot;
-  rightArm.position.set(-shoulderX, 0.415, 0);
-  rightArm.rotation.z = -0.14;
-  torsoPivot.add(rightArm);
+  const rightArmBuilt = buildSkinnedArmRig(
+    root,
+    torsoPivot,
+    'right',
+    -shoulderX,
+    geos,
+    pal,
+    sleeveBaseMat,
+    cuffMat,
+    skinMat,
+    longSleeve,
+    -1,
+    lodDetail
+  );
+  const rightArm = rightArmBuilt.shoulderBone;
+  const rightElbow = rightArmBuilt.elbowBone;
 
   if (mode === 'work') {
-    attachToolToElbow(rightElbow, app.tool, geos, pal);
+    attachToolToElbow(rightElbow, app.tool, geos, pal, secondary, lodDetail);
   }
 
-  // 4. Sculpted Head with Hand-Painted Face Texture (pivoted at neck y = 0.515 inside torsoPivot)
-  const headGroup = new THREE.Group();
+  // 4. Sculpted Head Bone with Blinking/Expressive Face Rig (pivoted at neck y = 0.515 inside torsoPivot)
+  const headGroup = new THREE.Bone();
+  headGroup.name = 'headGroup';
   headGroup.position.set(0, 0.515, 0);
   torsoPivot.add(headGroup);
 
   addPart(headGroup, geos.neck, skinMat, 0, 0.032, 0);
-  addPart(headGroup, geos.sculptedHead, faceMat, 0, 0, 0, { castShadow: true });
-  addPart(headGroup, geos.ear, skinMat, -0.188, 0.215, -0.004, { sx: 0.58, sy: 1.05, sz: 0.78 });
-  addPart(headGroup, geos.ear, skinMat, 0.188, 0.215, -0.004, { sx: 0.58, sy: 1.05, sz: 0.78 });
+  const headMesh = addPart(headGroup, geos.sculptedHead, faceMat, 0, 0, 0, { castShadow: true });
+  addPart(headGroup, geos.ear, skinMat, -0.188, 0.215, -0.004, { sx: 0.58, sy: 1.05, sz: 0.78, lodDetail });
+  addPart(headGroup, geos.ear, skinMat, 0.188, 0.215, -0.004, { sx: 0.58, sy: 1.05, sz: 0.78, lodDetail });
   // Very subtle sculpted nose hint to catch warm sunlight from 3/4 diorama angles
-  addPart(headGroup, geos.noseTip, skinMat, 0, 0.182, 0.180, { sx: 0.85, sy: 0.78, sz: 0.65 });
+  addPart(headGroup, geos.noseTip, skinMat, 0, 0.182, 0.180, { sx: 0.85, sy: 0.78, sz: 0.65, lodDetail });
 
   // Delicate metallic wire-frame glasses when accessory === 'glasses'
   if (app.accessory === 'glasses') {
-    addPart(headGroup, geos.glassesLens, pal.glassesRim, -0.068, 0.228, 0.184);
-    addPart(headGroup, geos.glassesLens, pal.glassesRim, 0.068, 0.228, 0.184);
-    addPart(headGroup, geos.glassesBridge, pal.glassesRim, 0, 0.232, 0.186, { rz: Math.PI * 0.5 });
-    addPart(headGroup, geos.glassesArm, pal.glassesRim, -0.114, 0.228, 0.122, { rx: Math.PI * 0.5, rz: 0.30 });
-    addPart(headGroup, geos.glassesArm, pal.glassesRim, 0.114, 0.228, 0.122, { rx: Math.PI * 0.5, rz: -0.30 });
+    addPart(headGroup, geos.glassesLens, pal.glassesRim, -0.068, 0.228, 0.184, { lodDetail });
+    addPart(headGroup, geos.glassesLens, pal.glassesRim, 0.068, 0.228, 0.184, { lodDetail });
+    addPart(headGroup, geos.glassesBridge, pal.glassesRim, 0, 0.232, 0.186, { rz: Math.PI * 0.5, lodDetail });
+    addPart(headGroup, geos.glassesArm, pal.glassesRim, -0.114, 0.228, 0.122, { rx: Math.PI * 0.5, rz: 0.30, lodDetail });
+    addPart(headGroup, geos.glassesArm, pal.glassesRim, 0.114, 0.228, 0.122, { rx: Math.PI * 0.5, rz: -0.30, lodDetail });
   }
 
-  // Organic Sculpted Hair & Woven Period Headwear
-  addHairStyle(headGroup, app.hairStyle, hairMat, app.hat, geos, pal);
-  addHeadwear(headGroup, app.hat, geos, pal);
+  // Organic Sculpted Hair & Woven Period Headwear (with secondary pivots & LOD detail tagging)
+  addHairStyle(headGroup, app.hairStyle, hairMat, app.hat, geos, pal, secondary, lodDetail);
+  addHeadwear(headGroup, app.hat, geos, pal, secondary, lodDetail);
+
+  // 5. Bind all SkinnedMeshes in strict unit-rotation rest pose, then apply relaxed pose & bodyScale
+  root.updateMatrixWorld(true);
+  leftLegBuilt.legMesh.bind(new THREE.Skeleton(leftLegBuilt.bones));
+  rightLegBuilt.legMesh.bind(new THREE.Skeleton(rightLegBuilt.bones));
+  leftArmBuilt.armMesh.bind(new THREE.Skeleton(leftArmBuilt.bones));
+  rightArmBuilt.armMesh.bind(new THREE.Skeleton(rightArmBuilt.bones));
+
+  // Apply natural relaxed arm pose AFTER skeleton binding
+  leftArm.rotation.z = 0.14;
+  rightArm.rotation.z = -0.14;
+  leftElbow.rotation.x = -0.28;
+  rightElbow.rotation.x = -0.28;
+
+  root.scale.set(app.bodyScale.w, app.bodyScale.h, app.bodyScale.w);
+  root.updateMatrixWorld(true);
+
+  // 6. Face Rig controller (shared cached material swap, Node-safe)
+  let faceBlinking = false;
+  let faceExpression = baseExpression;
+  const syncFaceMaterial = () => {
+    const nextMat = getFaceMaterial(
+      app.skin,
+      faceExpression,
+      gender,
+      ageGroup,
+      hasMustache,
+      app.hairColor,
+      faceBlinking
+    );
+    if (headMesh.material !== nextMat) {
+      headMesh.material = nextMat;
+    }
+  };
+  const face = {
+    mesh: headMesh,
+    baseExpression,
+    setBlink(closed) {
+      const next = Boolean(closed);
+      if (next === faceBlinking) return;
+      faceBlinking = next;
+      syncFaceMaterial();
+    },
+    setExpression(name) {
+      const next = typeof name === 'string' && VALID_EXPRESSIONS.has(name) ? name : baseExpression;
+      if (next === faceExpression) return;
+      faceExpression = next;
+      syncFaceMaterial();
+    }
+  };
+
+  // 7. Capture initial Euler restPose for all 11 bones
+  const restPose = {
+    bodyRoot: bodyRoot.rotation.clone(),
+    torsoPivot: torsoPivot.rotation.clone(),
+    headGroup: headGroup.rotation.clone(),
+    leftArm: leftArm.rotation.clone(),
+    leftElbow: leftElbow.rotation.clone(),
+    rightArm: rightArm.rotation.clone(),
+    rightElbow: rightElbow.rotation.clone(),
+    leftLeg: leftLeg.rotation.clone(),
+    leftKnee: leftKnee.rotation.clone(),
+    rightLeg: rightLeg.rotation.clone(),
+    rightKnee: rightKnee.rotation.clone()
+  };
 
   const phase = idx * 2.1;
   root.userData.villagerId = villager?.id || null;
@@ -1959,7 +2632,15 @@ export function createSculptedVillager3D(villager, { mode = 'work', idx = 0 } = 
     rightKnee,
     mode,
     phase,
-    tool: app.tool
+    tool: app.tool,
+    secondary,
+    face,
+    lod: { detail: lodDetail },
+    contactShadow,
+    feet: { left: leftLegBuilt.footMarker, right: rightLegBuilt.footMarker },
+    legLengths: { thigh: 0.26, shin: 0.32 },
+    armLengths: { upper: 0.202, lower: 0.19 },
+    restPose
   };
 
   return root;

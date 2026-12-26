@@ -1,0 +1,465 @@
+// P2 长线留存统一抽屉 UI：节气农谚图鉴 & 节气限时盛事 + 社员故事人物志 + 时代传承（村志点）
+// 全部交互按钮统一使用 `data-p2-action` 以便 app.js 单点事件委托接线。
+
+import { icon } from './icons.js';
+import {
+  LEGACY_PERKS,
+  ensureLegacyState,
+  calculateChroniclePoints,
+  canAscendEra,
+  canPurchaseLegacyPerk,
+  getLegacyBonuses,
+  getAffordableLegacyPerkCount
+} from '../engine/legacy.js';
+import { getAlmanacSummary } from '../engine/solarFestivals.js';
+import { getStoriesSummary, STORY_THEMES } from '../engine/villagerStories.js';
+
+export const P2_TABS = [
+  { id: 'almanac', label: '节气农谚', icon: 'season-spring' },
+  { id: 'stories', label: '社员故事', icon: 'workers' },
+  { id: 'legacy', label: '时代传承', icon: 'tab-chronicle' }
+];
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatRewardBadges(reward) {
+  if (!reward || typeof reward !== 'object') return '';
+  const parts = [];
+  if (reward.grain) parts.push(`<span class="p2-reward-pill grain tabular">${icon('grain', { size: 11 })}余粮 +${reward.grain}</span>`);
+  if (reward.workpoints) parts.push(`<span class="p2-reward-pill wp tabular">${icon('workpoints', { size: 11 })}工分 +${reward.workpoints}</span>`);
+  if (reward.manure) parts.push(`<span class="p2-reward-pill manure tabular">${icon('manure', { size: 11 })}农家肥 +${reward.manure}</span>`);
+  if (reward.reputation) parts.push(`<span class="p2-reward-pill rep tabular">${icon('red-flag', { size: 11 })}声望 +${reward.reputation}</span>`);
+  if (reward.morale) parts.push(`<span class="p2-reward-pill morale tabular">${icon('morale', { size: 11 })}士气 +${reward.morale}</span>`);
+  return parts.join('');
+}
+
+/** 计算 P2 抽屉各维度角标计数（待读故事 + 可领节气奖 + 可购传承项） */
+export function getP2BadgeCount(state) {
+  if (!state || typeof state !== 'object') {
+    return { total: 0, stories: 0, almanac: 0, legacy: 0 };
+  }
+  const almanac = getAlmanacSummary(state);
+  const stories = getStoriesSummary(state);
+  const legacy = getAffordableLegacyPerkCount(state);
+  const almanacCount = almanac.totalClaimableCount;
+  const storiesCount = stories.pendingCount;
+  return {
+    total: storiesCount + almanacCount + legacy,
+    stories: storiesCount,
+    almanac: almanacCount,
+    legacy
+  };
+}
+
+/** 顶部 HUD 按钮缓存签名（用于 app.js topKey 失效检测） */
+export function getP2HudKey(state) {
+  if (!state || typeof state !== 'object') return 'p2:none';
+  const badge = getP2BadgeCount(state);
+  const af = state.almanac && state.almanac.activeFestival;
+  const gen = (state.legacy && state.legacy.generation) || 1;
+  return `p2:${badge.total}:${badge.stories}:${badge.almanac}:${badge.legacy}:${af ? `${af.id}.${af.completed}.${af.claimed}` : 'nofest'}:g${gen}`;
+}
+
+/** 顶部 HUD「风物志 / 村志传承」入口按钮（附综合角标） */
+export function renderP2HudButtonHtml({ state, mobile = false } = {}) {
+  if (!state || typeof state !== 'object') return '';
+  const badge = getP2BadgeCount(state);
+  const af = state.almanac && state.almanac.activeFestival;
+  const titleParts = [];
+  if (badge.stories > 0) titleParts.push(`${badge.stories} 篇待读社员故事`);
+  if (badge.almanac > 0) titleParts.push(`${badge.almanac} 项节气奖励可领`);
+  if (badge.legacy > 0) titleParts.push(`${badge.legacy} 项村志传承可升`);
+  const title = titleParts.length > 0
+    ? `风物与传承：${titleParts.join('、')}`
+    : '风物与传承（节气农谚 · 社员故事 · 时代传承）';
+  return `<button id="btn-p2" class="p2-hud-btn ${badge.total > 0 ? 'has-badge' : ''} ${af && !af.claimed ? 'has-festival' : ''}" data-action="drawer" data-drawer="p2" data-p2-action="open-drawer" title="${esc(title)}" aria-label="${esc(title)}">
+    ${icon('tab-chronicle', { size: 15 })}${mobile ? '' : '<span class="p2-hud-label">风物志</span>'}
+    ${badge.total > 0 ? `<em class="p2-hud-badge tabular">${badge.total}</em>` : ''}
+  </button>`;
+}
+
+/** P2 抽屉缓存签名（用于 app.js panelKey 失效检测） */
+export function getP2PanelKey(state, tab = 'almanac', mobile = false) {
+  if (!state || typeof state !== 'object') return `drawer|p2|${tab}|none`;
+  const activeTab = P2_TABS.some((t) => t.id === tab) ? tab : 'almanac';
+  const badge = getP2BadgeCount(state);
+  const alm = state.almanac || {};
+  const st = state.stories || {};
+  const leg = state.legacy || {};
+  const af = alm.activeFestival;
+  return [
+    'drawer|p2',
+    activeTab,
+    Boolean(mobile),
+    state.year,
+    state.termIndex,
+    Math.floor(state.grain || 0),
+    Math.floor(state.workpoints || 0),
+    Math.floor(state.seasonGrainHarvested || 0),
+    Math.floor(state.seasonWorkpoints || 0),
+    Math.round(state.reputation || 0),
+    Math.round(state.morale || 0),
+    state.redFlags || 0,
+    Boolean(state.victoryAchieved),
+    badge.total,
+    (alm.collectedIds || []).length,
+    (alm.claimedSeasons || []).join(','),
+    af ? `${af.id}:${af.completed}:${af.claimed}` : 'nf',
+    (st.pending || []).map((p) => p.id).join(','),
+    (st.unlockedIds || []).length,
+    st.migrationBoostTerms || 0,
+    leg.generation || 1,
+    leg.points || 0,
+    LEGACY_PERKS.map((p) => (leg.perks && leg.perks[p.id]) || 0).join('.')
+  ].join('|');
+}
+
+// ==================== Tab 1: 节气农谚 & 节气限时盛事 ====================
+function renderFestivalBanner(af) {
+  if (!af) {
+    return `
+      <section class="p2-festival-card idle">
+        <div class="p2-festival-head">
+          <span class="p2-festival-tag">节气盛事</span>
+          <span class="p2-festival-sub">本节气暂无限时盛事</span>
+        </div>
+        <p class="p2-festival-desc">到达清明「抢种大会战」、谷雨「育秧比武」、芒种「双抢突击」、大暑「抗旱护苗」、秋分「丰收庆典」、冬至「冬修水利节」时自动开启盛事增益与限时嘉奖。</p>
+      </section>`;
+  }
+  const pct = Math.round((af.ratio || 0) * 100);
+  const btnText = af.claimed ? '已领嘉奖' : af.canClaim ? '领取盛事嘉奖' : '进行中';
+  return `
+    <section class="p2-festival-card active ${af.canClaim ? 'ready' : ''} ${af.claimed ? 'claimed' : ''}">
+      <div class="p2-festival-head">
+        <div class="p2-festival-title-row">
+          <span class="p2-festival-ico">${icon(af.def.icon || 'red-flag', { size: 16 })}</span>
+          <h3 class="p2-festival-title">${esc(af.name)}</h3>
+        </div>
+        <span class="p2-festival-atmo">${esc(af.atmosphereTag)}</span>
+      </div>
+      <p class="p2-festival-desc">${esc(af.desc)}</p>
+      <div class="p2-festival-buff">
+        <strong>节气增益：</strong>${esc(af.buffLabel)}
+      </div>
+      <div class="p2-festival-goal">
+        <div class="p2-festival-goal-row">
+          <span>限时目标：${esc(af.goalLabel)}</span>
+          <span class="tabular">${esc(af.detail)}</span>
+        </div>
+        <div class="p2-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+          <div class="p2-progress-fill" style="width:${pct}%"></div>
+        </div>
+      </div>
+      <footer class="p2-festival-foot">
+        <div class="p2-reward-list">${formatRewardBadges(af.reward)}</div>
+        <button class="btn-primary btn-sm p2-claim-btn" data-p2-action="claim-festival" ${af.canClaim ? '' : 'disabled'}>${btnText}</button>
+      </footer>
+    </section>`;
+}
+
+function renderAlmanacTab(state) {
+  const summary = getAlmanacSummary(state);
+  return `
+    <div class="p2-tab-pane p2-almanac-pane">
+      ${renderFestivalBanner(summary.activeFestival)}
+      <div class="p2-section-bar">
+        <div class="p2-section-title">二十四节气农谚图鉴</div>
+        <div class="p2-section-stat tabular">已点亮 <strong>${summary.collectedCount}</strong> / ${summary.totalCount}</div>
+      </div>
+      <div class="p2-season-groups">
+        ${summary.seasons.map((s) => `
+          <section class="p2-season-block season-${s.key}" style="--p2-season-color:${s.color};--p2-season-tint:${s.tint}">
+            <header class="p2-season-head">
+              <div class="p2-season-info">
+                <span class="p2-season-seal">${esc(s.seal)}</span>
+                <div>
+                  <div class="p2-season-name">${esc(s.title)}</div>
+                  <div class="p2-season-progress tabular">集齐进度 ${s.litCount}/${s.total} 张 · 奖励：${formatRewardBadges(s.reward)}</div>
+                </div>
+              </div>
+              <button class="btn-sm ${s.canClaim ? 'btn-primary' : 'btn-ghost'} p2-season-claim" data-p2-action="claim-season" data-p2-season="${esc(s.season)}" ${s.canClaim ? '' : 'disabled'}>
+                ${s.claimed ? '已领取' : s.canClaim ? '领季节奖' : `差 ${s.total - s.litCount} 张`}
+              </button>
+            </header>
+            <div class="p2-almanac-grid">
+              ${s.cards.map((c) => `
+                <article class="p2-almanac-card ${c.collected ? 'lit' : 'locked'} ${c.isCurrent ? 'current' : ''}">
+                  <div class="p2-almanac-top">
+                    <span class="p2-almanac-emblem" aria-hidden="true">${c.collected ? c.emblem : '？'}</span>
+                    <strong class="p2-almanac-name">${esc(c.name)}</strong>
+                    ${c.isCurrent ? '<span class="p2-now-pill">今节</span>' : ''}
+                    ${c.festival ? `<span class="p2-fest-dot" title="${esc(c.festival.name)}">盛</span>` : ''}
+                  </div>
+                  ${c.collected ? `
+                    <div class="p2-almanac-pheno">${esc(c.phenology)}</div>
+                    <p class="p2-almanac-proverb">「${esc(c.proverb)}」</p>
+                    <p class="p2-almanac-tip"><strong>农事：</strong>${esc(c.farmingTip)}</p>
+                    <p class="p2-almanac-hist">${esc(c.historyNote)}</p>
+                  ` : `
+                    <p class="p2-almanac-locked-hint">随节气自然推进经过「${esc(c.name)}」即可自动点亮收藏卡。</p>
+                  `}
+                </article>
+              `).join('')}
+            </div>
+          </section>
+        `).join('')}
+      </div>
+    </div>`;
+}
+
+// ==================== Tab 2: 社员小故事 & 人物志图鉴 ====================
+function renderStoryPendingCard(story) {
+  const theme = STORY_THEMES[story.theme] || STORY_THEMES.craft;
+  const castText = story.partnerName
+    ? `${story.leadName}（${story.leadRole}） · ${story.partnerName}（${story.partnerRole}）`
+    : `${story.leadName}（${story.leadRole}）`;
+  return `
+    <article class="p2-story-card" style="--p2-theme-color:${theme.color}">
+      <header class="p2-story-head">
+        <span class="p2-story-theme-pill">${esc(theme.name)} · ${esc(story.badge)}</span>
+        <span class="p2-story-stamp">${esc(story.stamp)}</span>
+      </header>
+      <h3 class="p2-story-title">${esc(story.title)}</h3>
+      <div class="p2-story-cast">${icon('workers', { size: 13 })}<span>${esc(castText)}</span></div>
+      <p class="p2-story-text">${esc(story.text)}</p>
+      <div class="p2-story-choices">
+        ${story.choices.map((ch) => `
+          <button class="p2-choice-btn" data-p2-action="story-choice" data-p2-story="${esc(story.id)}" data-p2-choice="${esc(ch.id)}">
+            <span class="p2-choice-label">${esc(ch.label)}</span>
+            <span class="p2-choice-hint">${esc(ch.hint)}</span>
+          </button>
+        `).join('')}
+      </div>
+    </article>`;
+}
+
+function renderStoriesTab(state) {
+  const summary = getStoriesSummary(state);
+  return `
+    <div class="p2-tab-pane p2-stories-pane">
+      ${summary.migrationBoost.active ? `
+        <div class="p2-boost-banner">
+          ${icon('red-flag', { size: 14 })}
+          <span>喜事传十里：邻村投亲迁入概率 +${Math.round(summary.migrationBoost.bonus * 100)}%（余 ${summary.migrationBoost.remainingTerms} 节气）</span>
+        </div>
+      ` : ''}
+
+      <div class="p2-section-bar">
+        <div class="p2-section-title">待阅社员小故事</div>
+        <div class="p2-section-stat tabular">待回应 <strong>${summary.pendingCount}</strong> 篇</div>
+      </div>
+
+      ${summary.pending.length > 0 ? `
+        <div class="p2-story-list">
+          ${summary.pending.map(renderStoryPendingCard).join('')}
+        </div>
+      ` : `
+        <div class="p2-empty-card">
+          暂无待回应的村里故事。随着节气推进，老把式传艺、知青夜读、婚嫁添丁与邻里巧手革新会陆续悄悄记在册中，绝不打断你的排兵布阵。
+        </div>
+      `}
+
+      ${summary.resolvedHistory.length > 0 ? `
+        <div class="p2-section-bar">
+          <div class="p2-section-title">近期佳话记录</div>
+          <div class="p2-section-stat tabular">共 ${summary.resolvedHistory.length} 篇</div>
+        </div>
+        <ul class="p2-story-log">
+          ${summary.resolvedHistory.slice(0, 6).map((h) => `
+            <li>
+              <div class="p2-story-log-head">
+                <strong>${esc(h.title)}</strong>
+                <span>${esc(h.castNames.join('、'))} · ${esc(h.stamp)}</span>
+              </div>
+              <p>${esc(h.outcomeText)}${h.effectsSummary ? ` <em>（${esc(h.effectsSummary)}）</em>` : ''}</p>
+            </li>
+          `).join('')}
+        </ul>
+      ` : ''}
+
+      <div class="p2-section-bar">
+        <div class="p2-section-title">青禾人物志图鉴</div>
+        <div class="p2-section-stat tabular">已收录 <strong>${summary.unlockedCount}</strong> / ${summary.totalTemplates}</div>
+      </div>
+      <div class="p2-theme-grid">
+        ${summary.themes.map((th) => `
+          <section class="p2-theme-card" style="--p2-theme-color:${th.color}">
+            <header class="p2-theme-head">
+              <strong>${icon(th.icon, { size: 14 })} ${esc(th.name)}</strong>
+              <span class="tabular">${th.unlockedCount}/${th.total}</span>
+            </header>
+            <div class="p2-theme-chips">
+              ${th.items.map((it) => `
+                <span class="p2-story-chip ${it.unlocked ? 'unlocked' : 'locked'}" title="${it.unlocked ? esc(it.title) : '尚未触发'}">
+                  ${it.unlocked ? esc(it.title) : '未收录'}
+                </span>
+              `).join('')}
+            </div>
+          </section>
+        `).join('')}
+      </div>
+    </div>`;
+}
+
+// ==================== Tab 3: 时代传承 / 村志点 ====================
+function renderLegacyTab(state) {
+  const legacy = ensureLegacyState(state, null);
+  const calc = calculateChroniclePoints(state);
+  const ascend = canAscendEra(state);
+  const bonuses = getLegacyBonuses(state);
+
+  return `
+    <div class="p2-tab-pane p2-legacy-pane">
+      <section class="p2-legacy-hero">
+        <div class="p2-legacy-seal" aria-hidden="true">第${legacy.generation}世</div>
+        <div class="p2-legacy-hero-body">
+          <div class="p2-legacy-hero-top">
+            <h3>青禾村志 · 时代传承</h3>
+            <span class="p2-points-pill tabular">可用村志点 <strong>${legacy.points}</strong></span>
+          </div>
+          <p class="p2-legacy-hero-sub">
+            累计村志点 ${legacy.lifetimePoints} · 已保留农谚 ${legacy.archiveAlmanacIds.length}/24 · 已保留人物志 ${legacy.archiveStoryIds.length} 篇
+          </p>
+          ${bonuses.activePerks.length > 0 ? `
+            <div class="p2-active-perks">
+              ${bonuses.activePerks.map((p) => `<span class="p2-active-perk-chip">${esc(p.name)} Lv.${p.level}</span>`).join('')}
+            </div>
+          ` : '<div class="p2-active-perks-empty">尚无已生效传承天赋；完成本周目载入村志后可用村志点永久解锁。</div>'}
+        </div>
+      </section>
+
+      <section class="p2-ascend-card ${ascend.ok ? 'ready' : 'locked'}">
+        <header class="p2-ascend-head">
+          <div>
+            <h4>本周目村志点预估结算</h4>
+            <p>${esc(ascend.reason)}</p>
+          </div>
+          <div class="p2-ascend-total tabular">+${calc.total} 点</div>
+        </header>
+        <div class="p2-breakdown-grid">
+          ${calc.breakdown.map((row) => `
+            <div class="p2-breakdown-row ${row.points > 0 ? 'has-pts' : ''}">
+              <span class="p2-bd-label">${esc(row.label)}</span>
+              <span class="p2-bd-detail tabular">${esc(row.detail)}</span>
+              <strong class="p2-bd-pts tabular">+${row.points}</strong>
+            </div>
+          `).join('')}
+        </div>
+        <footer class="p2-ascend-foot">
+          <span class="p2-ascend-note">载入村志将重置至 1965 惊蛰开启第 ${legacy.generation + 1} 世，永久保留村志点、天赋、节气农谚与人物志图鉴。</span>
+          <button class="btn-primary p2-ascend-btn" data-p2-action="ascend-era" ${ascend.ok ? '' : 'disabled'}>
+            载入村志 · 开启第 ${legacy.generation + 1} 世
+          </button>
+        </footer>
+      </section>
+
+      <div class="p2-section-bar">
+        <div class="p2-section-title">村志永久传承天赋（Lv.1–3）</div>
+        <div class="p2-section-stat tabular">余额 <strong>${legacy.points}</strong> 点</div>
+      </div>
+      <div class="p2-perks-grid">
+        ${LEGACY_PERKS.map((perk) => {
+          const check = canPurchaseLegacyPerk(legacy, perk.id);
+          const lv = check.currentLevel;
+          const maxed = lv >= perk.maxLevel;
+          const nextSummary = maxed ? perk.levelSummary[perk.maxLevel - 1] : perk.levelSummary[lv];
+          return `
+            <article class="p2-perk-card ${lv > 0 ? 'owned' : ''} ${check.ok ? 'affordable' : ''}">
+              <header class="p2-perk-head">
+                <span class="p2-perk-ico">${icon(perk.icon, { size: 16 })}</span>
+                <div class="p2-perk-title-wrap">
+                  <strong>${esc(perk.name)}</strong>
+                  <span class="p2-perk-tag">${esc(perk.shortTag)}</span>
+                </div>
+                <div class="p2-perk-pips" aria-label="等级 ${lv}/${perk.maxLevel}">
+                  ${Array.from({ length: perk.maxLevel }).map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}
+                </div>
+              </header>
+              <p class="p2-perk-desc">${esc(perk.desc)}</p>
+              <div class="p2-perk-effect">
+                <span>${maxed ? '满级效果：' : `Lv.${lv + 1} 效果：`}</span>${esc(nextSummary)}
+              </div>
+              <footer class="p2-perk-foot">
+                <span class="p2-perk-lv tabular">当前 Lv.${lv}/${perk.maxLevel}</span>
+                <button class="btn-sm ${check.ok ? 'btn-primary' : 'btn-ghost'}" data-p2-action="buy-perk" data-p2-perk="${esc(perk.id)}" ${check.ok ? '' : 'disabled'}>
+                  ${maxed ? '已满级' : `升级（${check.cost} 点）`}
+                </button>
+              </footer>
+            </article>`;
+        }).join('')}
+      </div>
+
+      ${legacy.eraHistory.length > 0 ? `
+        <div class="p2-section-bar">
+          <div class="p2-section-title">历代村志碑录</div>
+          <div class="p2-section-stat tabular">已载 ${legacy.eraHistory.length} 世</div>
+        </div>
+        <div class="p2-history-list">
+          ${legacy.eraHistory.slice(0, 8).map((h) => `
+            <div class="p2-history-row tabular">
+              <strong>第 ${h.generation} 世</strong>
+              <span>止于 ${h.endYear}年·${esc(h.endTerm || '')}</span>
+              <span>产粮 ${h.totalGrain} 斤 · ${h.population} 人 · 红旗 ${h.redFlags}</span>
+              <em class="p2-history-pts">+${h.pointsEarned} 点${h.victory ? ' · 胜利' : ''}</em>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>`;
+}
+
+/**
+ * 渲染 P2 综合抽屉 HTML（3 个标签页：「节气农谚」「社员故事」「时代传承」）
+ * 全部交互控件均带 `data-p2-action`，便于 coordinator 在 app.js 统一委托接线。
+ */
+export function renderP2DrawerHtml(state, { activeTab = 'almanac', mobile = false, enterAnim = false } = {}) {
+  if (!state || typeof state !== 'object') return '';
+  const tab = P2_TABS.some((t) => t.id === activeTab) ? activeTab : 'almanac';
+  const badge = getP2BadgeCount(state);
+  const tabBadges = {
+    almanac: badge.almanac,
+    stories: badge.stories,
+    legacy: badge.legacy
+  };
+  const bodyHtml = tab === 'stories'
+    ? renderStoriesTab(state)
+    : tab === 'legacy'
+      ? renderLegacyTab(state)
+      : renderAlmanacTab(state);
+
+  return `
+    <section class="hud-drawer drawer-p2 ${mobile ? 'is-mobile' : ''} ${enterAnim ? 'enter-anim' : ''}" aria-label="风物图鉴与时代传承">
+      <header class="sheet-head drawer-sheet-head">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="drawer-head">
+          <div class="drawer-title-wrap">
+            <span class="drawer-title-ico">${icon('tab-chronicle', { size: 17 })}</span>
+            <span class="drawer-title">青禾风物志 · 时代传承</span>
+            ${badge.total > 0 ? `<span class="drawer-pill p2-pill-hot tabular">${badge.total} 待办</span>` : ''}
+          </div>
+          <button class="insp-close" data-action="close-drawer" data-p2-action="close-drawer" title="关闭抽屉" aria-label="关闭抽屉">${icon('close', { size: 15 })}</button>
+        </div>
+        <nav class="p2-tabbar" role="tablist" aria-label="风物与传承分页">
+          ${P2_TABS.map((t) => {
+            const count = tabBadges[t.id] || 0;
+            const active = t.id === tab;
+            return `
+              <button class="p2-tab-btn ${active ? 'active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" data-p2-action="switch-tab" data-p2-tab="${t.id}">
+                ${icon(t.icon, { size: 14 })}
+                <span>${t.label}</span>
+                ${count > 0 ? `<em class="p2-tab-badge tabular">${count}</em>` : ''}
+              </button>`;
+          }).join('')}
+        </nav>
+      </header>
+      <div class="sheet-body drawer-body p2-body">
+        ${bodyHtml}
+      </div>
+    </section>`;
+}

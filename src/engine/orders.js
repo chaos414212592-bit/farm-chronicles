@@ -13,6 +13,7 @@
 
 import { CROPS, getUnlockedCrops } from '../data/crops.js';
 import { ORDER_TEMPLATES, getOrderTemplate } from '../data/orders.js';
+import { getLegacyBonuses } from './legacy.js';
 import { addChronicle, pushFeedback, getMilestones } from './simulation.js';
 
 export const BASE_ORDER_SLOTS = 3;
@@ -507,7 +508,15 @@ export function deliverOrder(state, orderId) {
     spent.workpoints = req.amount;
   }
 
-  const reward = order.reward || {};
+  const rawReward = order.reward || {};
+  const legacyOrderMult = getLegacyBonuses(state).orderRewardMult || 1;
+  const reward = legacyOrderMult > 1
+    ? {
+        ...rawReward,
+        ...(rawReward.workpoints ? { workpoints: Math.round(rawReward.workpoints * legacyOrderMult) } : {}),
+        ...(rawReward.reputation ? { reputation: Math.max(1, Math.round(rawReward.reputation * legacyOrderMult)) } : {})
+      }
+    : rawReward;
   if (reward.workpoints) state.workpoints += reward.workpoints;
   if (reward.grain) state.grain = Math.min(state.grainCap || Infinity, state.grain + reward.grain);
   if (reward.manure) state.manure += reward.manure;

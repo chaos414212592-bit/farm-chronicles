@@ -1,4 +1,4 @@
-// 自由建造图鉴目录（15 项定义：2 项初始核心地标 + 13 项可建造蓝图）
+// 自由建造图鉴目录（19 项定义：2 项初始核心地标 + 17 项可建造蓝图）
 
 export const BUILDING_CATEGORIES = [
   { id: 'all', label: '全部' },
@@ -381,6 +381,120 @@ export const BUILDING_CATALOG = {
     labelY: 0.5,
     icon: 'road',
     desc: '1×1 自由铺设江淮青石板路，美化村落主街'
+  },
+  mill: {
+    id: 'mill',
+    name: '集体磨坊',
+    kind: 'mill',
+    category: 'prod',
+    w: 3,
+    d: 3,
+    maxCount: 4,
+    starterOnly: false,
+    movable: true,
+    demolishable: true,
+    enterable: false,
+    buildMode: 'construct',
+    costGrain: 65,
+    costWorkpoints: 45,
+    workRequired: 105,
+    placementRule: 'flat',
+    unlock: { kind: 'fields', count: 3, label: '拥有3块熟田解锁' },
+    maxWorkers: 2,
+    labelY: 4.5,
+    icon: 'threshing',
+    aura: {
+      radius: 0,
+      kind: 'mill',
+      color: '#c88c22',
+      label: '余粮40斤 → 精面粉25斤（可1:2.2兑回口粮）'
+    },
+    desc: '石磨水轮精研面粉（余粮 40 斤 → 精面粉 25 斤），可随时兑回口粮应急或由供销社统购换工分声望'
+  },
+  oil_press: {
+    id: 'oil_press',
+    name: '土法榨油坊',
+    kind: 'oil_press',
+    category: 'prod',
+    w: 3,
+    d: 3,
+    maxCount: 3,
+    starterOnly: false,
+    movable: true,
+    demolishable: true,
+    enterable: false,
+    buildMode: 'construct',
+    costGrain: 75,
+    costWorkpoints: 60,
+    workRequired: 120,
+    placementRule: 'flat',
+    unlock: { kind: 'fields', count: 4, label: '拥有4块熟田解锁' },
+    maxWorkers: 2,
+    labelY: 4.6,
+    icon: 'crop-soybean',
+    aura: {
+      radius: 0,
+      kind: 'oil_press',
+      color: '#8a5830',
+      label: '余粮35斤+农家肥1份 → 菜籽油15斤'
+    },
+    desc: '木楔撞榨土法榨油（余粮 35 斤 + 农家肥 1 份 → 菜籽油 15 斤），供销社统购可换高额工分与声望'
+  },
+  bamboo_shop: {
+    id: 'bamboo_shop',
+    name: '竹编社',
+    kind: 'bamboo_shop',
+    category: 'prod',
+    w: 3,
+    d: 2,
+    maxCount: 4,
+    starterOnly: false,
+    movable: true,
+    demolishable: true,
+    enterable: false,
+    buildMode: 'instant',
+    costGrain: 40,
+    costWorkpoints: 35,
+    placementRule: 'flat',
+    unlock: { kind: 'always' },
+    maxWorkers: 2,
+    labelY: 4.0,
+    icon: 'manure',
+    aura: {
+      radius: 0,
+      kind: 'bamboo_shop',
+      color: '#2f6a37',
+      label: '工分12 → 竹编箩筐6只（持仓全场收获最高+12%）'
+    },
+    desc: '巧手编织江淮竹箩筐（每批耗工分 12 → 产 6 只箩筐），持有提供全场收获加成或售卖换工分；瞬间落成'
+  },
+  canteen: {
+    id: 'canteen',
+    name: '大队食堂',
+    kind: 'canteen',
+    category: 'village',
+    w: 4,
+    d: 3,
+    maxCount: 3,
+    starterOnly: false,
+    movable: true,
+    demolishable: true,
+    enterable: false,
+    buildMode: 'instant',
+    costGrain: 70,
+    costWorkpoints: 50,
+    placementRule: 'flat',
+    unlock: { kind: 'fields', count: 3, label: '拥有3块熟田解锁' },
+    maxWorkers: 0,
+    labelY: 4.8,
+    icon: 'dorm',
+    aura: {
+      radius: 14,
+      kind: 'canteen',
+      color: '#b53126',
+      label: '14m内民房体力恢复 +25% · 村容加分'
+    },
+    desc: '大锅灶热饭暖人心：14m 内相邻社员民房体力恢复加速 +25%，并提升村容卫生分区评分；瞬间落成'
   }
 };
 
@@ -394,7 +508,11 @@ export const BUILDABLE_IDS = [
   'terrace',
   'well',
   'outpost',
+  'mill',
+  'oil_press',
+  'bamboo_shop',
   'dorm',
+  'canteen',
   'threshing',
   'road_dirt',
   'road_stone'

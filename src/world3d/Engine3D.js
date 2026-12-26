@@ -18,6 +18,7 @@ import {
 } from './TerrainAndFoliage.js';
 import { buildNodeGroup, buildGhostGroup } from './BuildingModels.js';
 import { createInteriorScene } from './InteriorScenes.js';
+import { VillagerAnimator } from './VillagerAnimator.js';
 import { isCanalUnlocked } from '../engine/simulation.js';
 import { isWinterTerm, getSolarTerm } from '../data/solarTerms.js';
 
@@ -127,24 +128,6 @@ function createFallbackGridTexture() {
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
-}
-
-// 非对称农作发力曲线：0..0.62 蓄力上扬 -> 0.62..0.82 干脆下劈/落锹 -> 0.82..1.00 落地缓冲回弹
-function evalWorkStrikeCycle(u) {
-  const t = ((u % 1) + 1) % 1;
-  if (t < 0.62) {
-    const k = t / 0.62;
-    const lift = 0.5 - 0.5 * Math.cos(Math.PI * k);
-    return { lift, impact: 0 };
-  }
-  if (t < 0.82) {
-    const k = (t - 0.62) / 0.20;
-    const ease = k * k * (3 - 2 * k);
-    return { lift: 1 - ease, impact: ease };
-  }
-  const k = (t - 0.82) / 0.18;
-  const settle = (1 - k) * (1 - k);
-  return { lift: 0, impact: settle };
 }
 
 export class FarmWorld3D {
@@ -277,6 +260,7 @@ export class FarmWorld3D {
     };
 
     this.animRefs = this._createEmptyAnimRefs();
+    this.villagerAnimator = new VillagerAnimator();
     this.lastCanalState = null;
     this.lastEntityLayoutSig = null;
     this.lastRoadsSig = null;
@@ -2508,220 +2492,13 @@ export class FarmWorld3D {
         drone.position.y = 3.45 + Math.sin(timeSec * 3.5) * 0.16;
         drone.rotation.y = timeSec * 0.8;
       }
-      for (const fig of this.animRefs.villagers) {
-        const rig = fig.userData && fig.userData.rig;
-        const phaseOffset = fig.userData.phase ?? (rig && rig.phase) ?? 0;
-        // 脚踏实地：彻底杜绝左右滑冰位移，所有起伏发力均通过双膝屈伸与 bodyRoot 重心下沉实现
-        if (fig.userData.baseX !== undefined) fig.position.x = fig.userData.baseX;
-        if (fig.userData.baseY !== undefined) fig.position.y = fig.userData.baseY;
-        if (fig.userData.baseZ !== undefined) fig.position.z = fig.userData.baseZ;
-        if (fig.userData.baseRotY !== undefined) fig.rotation.y = fig.userData.baseRotY;
-
-        if (rig) {
-          const {
-            bodyRoot,
-            torsoPivot,
-            headGroup,
-            leftArm,
-            leftElbow,
-            rightArm,
-            rightElbow,
-            leftLeg,
-            leftKnee,
-            rightLeg,
-            rightKnee
-          } = rig;
-
-          if (rig.mode === 'idle') {
-            // 自然呼吸 + 非对称放松站姿 + 轻柔交谈手势与好奇转头
-            const t = timeSec + phaseOffset;
-            const breath = Math.sin(t * 2.1);
-            const talkGate = Math.pow(Math.max(0, Math.sin(t * 0.55 + 0.4)), 2);
-            const gestureWave = Math.sin(t * 3.1) * talkGate;
-
-            if (bodyRoot) {
-              bodyRoot.position.y = -0.006 - breath * 0.002;
-              bodyRoot.rotation.y = Math.sin(t * 0.42) * 0.055;
-            }
-            torsoPivot.scale.y = 1 + breath * 0.014;
-            torsoPivot.rotation.set(
-              0.025 + breath * 0.014,
-              Math.sin(t * 0.36) * 0.06,
-              Math.sin(t * 0.48) * 0.024
-            );
-
-            // 非对称放松站姿（一脚微前、膝盖微松）
-            leftLeg.rotation.set(-0.07, 0, 0);
-            rightLeg.rotation.set(0.06, 0, 0);
-            if (leftKnee) leftKnee.rotation.x = 0.09;
-            if (rightKnee) rightKnee.rotation.x = 0.06;
-
-            // 自然微屈双臂 + 偶发交谈抬手
-            leftArm.rotation.set(
-              -0.06 - talkGate * 0.22 + gestureWave * 0.14,
-              0,
-              0.14 + breath * 0.015
-            );
-            if (leftElbow) leftElbow.rotation.set(-0.28 - talkGate * 0.42 + gestureWave * 0.16, 0, 0);
-
-            rightArm.rotation.set(
-              -0.08 + Math.sin(t * 0.72) * 0.05,
-              0,
-              -0.14 - breath * 0.015
-            );
-            if (rightElbow) rightElbow.rotation.set(-0.30 + Math.sin(t * 0.72) * 0.06, 0, 0);
-
-            headGroup.rotation.set(
-              0.03 + Math.sin(t * 1.15) * 0.045 + gestureWave * 0.05,
-              Math.sin(t * 0.52) * 0.28 + Math.sin(t * 0.21) * 0.12,
-              Math.sin(t * 0.44) * 0.048
-            );
-          } else {
-            const t = timeSec + phaseOffset;
-            if (rig.tool === 'clipboard') {
-              // 农技巡田记录：右臂曲肘稳托红皮本，左手轻点书写，抬头看苗低头记录
-              const breath = Math.sin(t * 1.9);
-              const writeTick = Math.sin(t * 4.6) * Math.max(0, Math.sin(t * 1.1));
-              const lookUp = Math.sin(t * 0.85);
-
-              if (bodyRoot) {
-                bodyRoot.position.y = -0.008;
-                bodyRoot.rotation.y = Math.sin(t * 0.45) * 0.05;
-              }
-              torsoPivot.scale.y = 1 + breath * 0.012;
-              torsoPivot.rotation.set(0.06 + breath * 0.015, Math.sin(t * 0.55) * 0.08, 0.015);
-
-              leftLeg.rotation.set(-0.07, 0, 0);
-              rightLeg.rotation.set(0.06, 0, 0);
-              if (leftKnee) leftKnee.rotation.x = 0.09;
-              if (rightKnee) rightKnee.rotation.x = 0.07;
-
-              rightArm.rotation.set(-0.46 + breath * 0.02, 0.12, -0.06);
-              if (rightElbow) rightElbow.rotation.set(-0.84 + Math.sin(t * 1.4) * 0.04, 0.15, 0);
-
-              leftArm.rotation.set(-0.54 + writeTick * 0.07, -0.18, -0.26);
-              if (leftElbow) leftElbow.rotation.set(-0.76 + writeTick * 0.12, -0.22, 0);
-
-              headGroup.rotation.set(
-                0.15 - lookUp * 0.13,
-                Math.sin(t * 0.52) * 0.22,
-                Math.sin(t * 0.48) * 0.04
-              );
-            } else if (rig.tool === 'sickle') {
-              // 俯身割麦/割稻：屈膝弓腰，腰腹带动右臂弯弧收割，左手搂禾
-              const ph = timeSec * 2.9 + phaseOffset;
-              const sweep = Math.sin(ph);
-              const cutAccel = Math.pow(Math.max(0, sweep), 1.6) - Math.pow(Math.max(0, -sweep), 1.2);
-
-              if (bodyRoot) {
-                bodyRoot.position.y = -0.062 + Math.cos(ph) * 0.010;
-                bodyRoot.rotation.y = cutAccel * 0.06;
-              }
-              torsoPivot.scale.y = 1;
-              torsoPivot.rotation.set(
-                0.34 + Math.max(0, cutAccel) * 0.08,
-                -0.12 + cutAccel * 0.34,
-                cutAccel * 0.06
-              );
-
-              leftLeg.rotation.set(-0.22, 0, 0);
-              rightLeg.rotation.set(0.14, 0, 0);
-              if (leftKnee) leftKnee.rotation.x = 0.36;
-              if (rightKnee) rightKnee.rotation.x = 0.26;
-
-              rightArm.rotation.set(
-                -0.60 + cutAccel * 0.22,
-                -0.22 + cutAccel * 0.62,
-                -0.18
-              );
-              if (rightElbow) rightElbow.rotation.set(-0.50 - cutAccel * 0.20, 0.12, 0);
-
-              leftArm.rotation.set(-0.72 - cutAccel * 0.16, 0.12, -0.18);
-              if (leftElbow) leftElbow.rotation.set(-0.56 + cutAccel * 0.16, -0.14, 0);
-
-              headGroup.rotation.set(0.16, cutAccel * 0.20, -cutAccel * 0.05);
-            } else if (rig.tool === 'bucket' || rig.tool === 'basket') {
-              // 提桶/挎筐：重心自然微晃、躯干对侧微倾平衡承重、舒缓环顾
-              const ph = timeSec * 2.2 + phaseOffset;
-              const sway = Math.sin(ph);
-
-              if (bodyRoot) {
-                bodyRoot.position.y = -0.014 - Math.abs(sway) * 0.016;
-                bodyRoot.rotation.y = sway * 0.08;
-              }
-              torsoPivot.scale.y = 1 + Math.sin(ph * 0.9) * 0.012;
-              torsoPivot.rotation.set(
-                0.07 + Math.max(0, sway) * 0.04,
-                sway * 0.12,
-                0.055 + sway * 0.045
-              );
-
-              leftLeg.rotation.set(-0.09 + sway * 0.05, 0, 0);
-              rightLeg.rotation.set(0.08 - sway * 0.05, 0, 0);
-              if (leftKnee) leftKnee.rotation.x = 0.12 + Math.abs(sway) * 0.05;
-              if (rightKnee) rightKnee.rotation.x = 0.10 + Math.abs(sway) * 0.05;
-
-              rightArm.rotation.set(-0.14 + sway * 0.10, 0, -0.16);
-              if (rightElbow) rightElbow.rotation.set(-0.36 + sway * 0.07, 0, 0);
-
-              leftArm.rotation.set(-0.10 - sway * 0.14, 0, 0.20 + sway * 0.04);
-              if (leftElbow) leftElbow.rotation.set(-0.42 - sway * 0.09, 0, 0);
-
-              headGroup.rotation.set(
-                0.05 + Math.sin(ph * 0.8) * 0.04,
-                Math.sin(ph * 0.55) * 0.24,
-                -sway * 0.04
-              );
-            } else {
-              // 铁锄/铁锹：双手协同非对称蓄力-干脆下劈-屈膝缓冲发力！
-              const u = timeSec * 0.66 + phaseOffset * 0.19;
-              const { lift, impact } = evalWorkStrikeCycle(u);
-
-              if (bodyRoot) {
-                bodyRoot.position.y = -0.014 - impact * 0.048;
-                bodyRoot.rotation.y = -0.05 + lift * 0.06 - impact * 0.04;
-              }
-              torsoPivot.scale.y = 1;
-              torsoPivot.rotation.set(
-                0.14 - lift * 0.16 + impact * 0.30,
-                -0.14 + lift * 0.20 - impact * 0.16,
-                -0.04 + lift * 0.06
-              );
-
-              // 前后错步扎实下盘 + 落锄瞬间双膝缓冲弯曲
-              leftLeg.rotation.set(-0.14 - impact * 0.11, 0, 0);
-              rightLeg.rotation.set(0.12 - impact * 0.05, 0, 0);
-              if (leftKnee) leftKnee.rotation.x = 0.15 + impact * 0.24;
-              if (rightKnee) rightKnee.rotation.x = 0.12 + impact * 0.21;
-
-              // 右臂主力举锄挥劈 + 左臂斜向内收双手扶柄协同发力
-              rightArm.rotation.set(
-                -0.56 - lift * 0.82 + impact * 0.72,
-                0.12,
-                -0.12 + impact * 0.08
-              );
-              if (rightElbow) {
-                rightElbow.rotation.set(-0.44 - lift * 0.52 + impact * 0.36, 0.08, 0);
-              }
-
-              leftArm.rotation.set(
-                -0.48 - lift * 0.66 + impact * 0.58,
-                -0.22,
-                -0.34
-              );
-              if (leftElbow) {
-                leftElbow.rotation.set(-0.42 - lift * 0.42 + impact * 0.26, -0.24, 0);
-              }
-
-              headGroup.rotation.set(
-                0.12 - lift * 0.10 + impact * 0.18,
-                0.08 - lift * 0.08 + impact * 0.06,
-                0
-              );
-            }
-          }
-        }
-      }
+      this.villagerAnimator.update(
+        this.animRefs.villagers,
+        timeSec,
+        safeDt,
+        this.camera,
+        getTerrainHeight
+      );
 
       if (this.animRefs.animals && this.animRefs.animals.length) {
         for (let i = 0; i < this.animRefs.animals.length; i++) {
