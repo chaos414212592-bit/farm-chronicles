@@ -87,6 +87,15 @@
   letter-spacing: 0.02em;
 }
 
+.dock-label-short {
+  display: none;
+  font-family: var(--font-serif);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
 .dock-badge {
   display: inline-flex;
   align-items: center;
@@ -167,11 +176,24 @@
 
 .sheet-handle {
   display: none;
-  width: 38px;
-  height: 4px;
+  width: 42px;
+  height: 4.5px;
   border-radius: var(--r-pill);
-  background: rgba(112, 88, 56, 0.34);
-  margin: -3px auto 8px;
+  background: rgba(112, 88, 56, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 252, 245, 0.45);
+  margin: -2px auto 9px;
+  transition:
+    background-color var(--dur-fast) var(--ease-tactile),
+    width var(--dur-fast) var(--ease-tactile),
+    transform var(--dur-fast) var(--ease-tactile);
+}
+
+.inspector-card.is-swiping .sheet-handle,
+.hud-drawer.is-swiping .sheet-handle,
+.sheet-head:active .sheet-handle {
+  background: var(--corner-red);
+  width: 48px;
+  transform: scaleY(1.08);
 }
 
 .sheet-body,
@@ -475,20 +497,58 @@
   gap: 10px;
 }
 
-/* Editorial Diary Quote */
+/* Editorial Diary Quote — Folded Field-Log Notebook Slip (手账折角便笺) */
 .diary-note {
   margin: 0;
   position: relative;
-  background: var(--paper-recess);
+  background-color: var(--paper-recess);
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 19px,
+    rgba(138, 114, 79, 0.09) 20px
+  );
+  background-position: 0 5px;
   border: 1px solid var(--border-hairline);
-  border-left: 3px solid var(--harvest-gold);
-  border-radius: 0 var(--r-sm) var(--r-sm) 0;
-  padding: 8px 10px 8px 11px;
+  border-left: 2.5px solid var(--wood-rim);
+  border-radius: 2px 0 var(--r-sm) 2px;
+  padding: 9px 18px 9px 16px;
   font-family: var(--font-serif);
   font-size: 12.5px;
   color: var(--ink-2);
   line-height: 1.58;
   box-shadow: var(--bevel-recess);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+}
+
+.diary-note::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 8px;
+  width: 1px;
+  background: var(--ledger-rule);
+  pointer-events: none;
+}
+
+.diary-note::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  background: linear-gradient(
+    225deg,
+    transparent 47%,
+    rgba(252, 248, 240, 0.96) 50%,
+    #e5d6ba 100%
+  );
+  border-bottom: 1px solid rgba(138, 114, 79, 0.36);
+  border-left: 1px solid rgba(138, 114, 79, 0.36);
+  border-bottom-left-radius: 3px;
+  box-shadow: -2px 2px 4px rgba(35, 24, 12, 0.14);
 }
 
 /* Building Ops */
@@ -836,6 +896,54 @@
 
 .hud-drawer.enter-anim {
   animation: qb-slide-up var(--dur-med) var(--ease-tactile);
+}
+
+/* Thread-Bound Ledger Spine & Red Margin Rule (线装账本装订孔与朱丝栏线) */
+.hud-drawer.drawer-ledger,
+.hud-drawer.drawer-chronicle {
+  padding-left: 22px;
+  border-left: 2px solid var(--wood-rim);
+}
+
+.hud-drawer.drawer-ledger::before,
+.hud-drawer.drawer-chronicle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 22px;
+  pointer-events: none;
+  z-index: 4;
+  border-right: 1px solid var(--ledger-rule);
+  background-image:
+    radial-gradient(
+      circle at 10px 30px,
+      rgba(74, 48, 26, 0.56) 0 2.1px,
+      rgba(255, 250, 240, 0.85) 2.4px 3.6px,
+      transparent 4px
+    ),
+    linear-gradient(
+      180deg,
+      transparent 29px,
+      var(--stitch-ink) 29px 31px,
+      transparent 31px
+    ),
+    linear-gradient(
+      90deg,
+      transparent 9.25px,
+      var(--stitch-ink) 9.25px 10.75px,
+      transparent 10.75px
+    ),
+    linear-gradient(
+      90deg,
+      rgba(228, 214, 188, 0.58) 0 18px,
+      var(--ledger-rule) 18px 19px,
+      rgba(246, 239, 224, 0.38) 19px 22px
+    );
+  background-size: 22px 64px, 10px 64px, 22px 100%, 22px 100%;
+  background-repeat: repeat-y, repeat-y, no-repeat, no-repeat;
+  background-position: 0 0, 0 0, 0 0, 0 0;
 }
 
 .drawer-head {
@@ -1220,6 +1328,7 @@
 }
 
 .redflag-hero {
+  position: relative;
   border-radius: var(--r-md);
   overflow: hidden;
   background: var(--paper-card);
@@ -1680,10 +1789,11 @@
 
 /* ---------- 4D. Chronicle & Milestones Drawer ---------- */
 .chron-hero {
+  position: relative;
   background: var(--paper-recess);
   border: 1px solid var(--border-warm);
   border-radius: var(--r-md);
-  padding: 10px 12px;
+  padding: 11px 13px;
   margin-bottom: 10px;
   display: flex;
   flex-direction: column;
@@ -1891,11 +2001,22 @@
 }
 
 .chron-entry {
-  background: var(--paper-card);
+  background-color: var(--paper-card);
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 23px,
+    rgba(138, 114, 79, 0.11) 24px
+  );
+  background-position: 0 4px;
   border: 1px solid var(--border-hairline);
+  border-left: 2px solid var(--ledger-rule);
   border-radius: var(--r-sm);
-  padding: 7px 10px;
+  padding: 7px 10px 8px 11px;
   box-shadow: var(--bevel-top);
+}
+
+.chron-item.latest .chron-entry {
+  border-left-color: var(--corner-red);
 }
 
 .chron-entry-head {
@@ -1947,6 +2068,7 @@
 }
 
 .modal-sheet {
+  position: relative;
   width: min(540px, 100%);
   max-height: 86dvh;
   display: flex;
@@ -1969,6 +2091,70 @@
   border: 2.5px solid var(--seal-red);
   outline: 2px solid var(--harvest-gold);
   outline-offset: -6px;
+}
+
+/* Pure-CSS Woodblock Corner Brackets (木刻红框角花) */
+.modal-sheet::after,
+.redflag-hero::after,
+.chron-hero::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  z-index: 6;
+  --cb-top: var(--corner-red);
+  --cb-btm: var(--corner-red);
+  --cb-len: 11px;
+  --cb-t: 1.75px;
+  background-repeat: no-repeat;
+  background-image:
+    linear-gradient(var(--cb-top), var(--cb-top)),
+    linear-gradient(var(--cb-top), var(--cb-top)),
+    linear-gradient(var(--cb-top), var(--cb-top)),
+    linear-gradient(var(--cb-top), var(--cb-top)),
+    linear-gradient(var(--cb-btm), var(--cb-btm)),
+    linear-gradient(var(--cb-btm), var(--cb-btm)),
+    linear-gradient(var(--cb-btm), var(--cb-btm)),
+    linear-gradient(var(--cb-btm), var(--cb-btm));
+  background-size:
+    var(--cb-len) var(--cb-t), var(--cb-t) var(--cb-len),
+    var(--cb-len) var(--cb-t), var(--cb-t) var(--cb-len),
+    var(--cb-len) var(--cb-t), var(--cb-t) var(--cb-len),
+    var(--cb-len) var(--cb-t), var(--cb-t) var(--cb-len);
+  background-position:
+    top left, top left,
+    top right, top right,
+    bottom left, bottom left,
+    bottom right, bottom right;
+}
+
+.modal-sheet::after {
+  inset: 7px;
+  --cb-len: 14px;
+  --cb-t: 2px;
+}
+
+.modal-sheet.modal-rescue::after {
+  --cb-top: rgba(184, 67, 22, 0.78);
+  --cb-btm: rgba(184, 67, 22, 0.78);
+}
+
+.modal-sheet.modal-victory::after {
+  inset: 9px;
+  --cb-top: rgba(200, 140, 34, 0.88);
+  --cb-btm: rgba(200, 140, 34, 0.88);
+}
+
+.redflag-hero::after {
+  inset: 4px;
+  --cb-top: rgba(255, 224, 146, 0.82);
+  --cb-btm: var(--corner-red);
+  --cb-len: 10px;
+}
+
+.chron-hero::after {
+  inset: 4px;
+  --cb-len: 10px;
 }
 
 /* Red-Header Masthead */
@@ -2379,7 +2565,43 @@
 }
 
 /* ============================================================================
- * 6. Mobile Portrait & Narrow Viewport Overrides (≤ 768px)
+ * 6. iPad / Tablet Viewport Overrides (769px – 1120px)
+ * ============================================================================ */
+@media (min-width: 769px) and (max-width: 1120px) {
+  .hud-dock {
+    padding: 6px 7px;
+    gap: 5px;
+  }
+
+  .dock-btn {
+    min-height: 44px;
+    padding: 9px 13px;
+  }
+
+  .inspector-card {
+    width: 340px;
+    max-height: calc(100dvh - 160px);
+  }
+
+  .hud-drawer {
+    width: min(760px, calc(100vw - 24px));
+    max-height: min(56vh, 460px);
+  }
+
+  .inspector-card button:not(.insp-close):not(.w-pill-x):not(.qb-link-btn),
+  .hud-drawer button:not(.insp-close),
+  .modal-sheet button {
+    min-height: 42px;
+  }
+
+  .insp-close {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* ============================================================================
+ * 7. Mobile Portrait & Narrow Viewport Overrides (≤ 768px)
  * ============================================================================ */
 @media (max-width: 768px) {
   /* Full-width 4 equal vertical icon+label tabs */
@@ -2433,6 +2655,17 @@
     border-left: none;
     border-right: none;
     z-index: 28;
+  }
+
+  .hud-drawer.drawer-ledger,
+  .hud-drawer.drawer-chronicle {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .hud-drawer.drawer-ledger::before,
+  .hud-drawer.drawer-chronicle::before {
+    display: none;
   }
 
   .inspector-card.enter-anim,
@@ -2522,5 +2755,201 @@
 @media (max-width: 520px) {
   .tech-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================================
+ * 8. Landscape Mobile Overrides (e.g., 844×390 / 667×375)
+ *    Right-side vertical icon rail (.hud-dock) + right-docked side panel
+ * ============================================================================ */
+@media (max-height: 540px) and (orientation: landscape) {
+  .hud-dock {
+    position: fixed;
+    left: auto;
+    right: calc(8px + var(--safe-right, 0px));
+    top: 52px;
+    bottom: 8px;
+    transform: none;
+    width: 58px;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: stretch;
+    padding: 5px 4px;
+    gap: 4px;
+    border-radius: 14px;
+  }
+
+  .dock-btn {
+    width: 100%;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px;
+    border-radius: 10px;
+  }
+
+  .dock-text {
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    max-width: 100%;
+  }
+
+  .dock-label {
+    display: none;
+  }
+
+  .dock-label-short {
+    display: inline;
+    font-size: 10.5px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .dock-badge {
+    padding: 0 4px;
+    font-size: 9px;
+    line-height: 1.3;
+    max-width: 100%;
+  }
+
+  /* Right-docked side panel sitting cleanly left of the 58px vertical dock */
+  .inspector-card,
+  .hud-drawer {
+    position: fixed;
+    top: 52px;
+    bottom: 8px;
+    right: calc(74px + var(--safe-right, 0px));
+    left: auto;
+    transform: none;
+    width: min(400px, 54vw);
+    max-height: calc(100dvh - 60px);
+    border-radius: 14px;
+    border: 1px solid var(--border-warm);
+    border-top: 2.5px solid var(--seal-red);
+    z-index: 28;
+  }
+
+  .hud-drawer.drawer-ledger,
+  .hud-drawer.drawer-chronicle {
+    padding-left: 0;
+    border-left: 2px solid var(--wood-rim);
+  }
+
+  .hud-drawer.drawer-ledger::before,
+  .hud-drawer.drawer-chronicle::before {
+    display: none;
+  }
+
+  .inspector-card.enter-anim,
+  .hud-drawer.enter-anim {
+    animation: sheet-slide-up var(--dur-med) var(--ease-tactile);
+  }
+
+  .sheet-handle {
+    display: none;
+  }
+
+  .sheet-head {
+    padding: 8px 11px 7px;
+  }
+
+  .insp-body,
+  .drawer-body {
+    padding: 8px 11px 11px;
+  }
+
+  .inspector-card button:not(.insp-close):not(.w-pill-x),
+  .hud-drawer button:not(.insp-close) {
+    min-height: 34px;
+  }
+
+  .insp-close {
+    width: 30px;
+    height: 30px;
+  }
+
+  .ledger-grid,
+  .contest-grid,
+  .ms-grid,
+  .tech-grid {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+
+  .v-actions {
+    flex-direction: row;
+    gap: 5px;
+  }
+
+  /* Short-screen landscape modal fit */
+  .modal-backdrop {
+    padding: 8px 14px;
+  }
+
+  .modal-sheet {
+    width: min(520px, calc(100vw - 28px));
+    max-height: calc(100dvh - 20px);
+    border-radius: 13px;
+  }
+
+  .modal-sheet::after {
+    inset: 5px;
+    --cb-len: 11px;
+    --cb-t: 1.75px;
+  }
+
+  .modal-masthead {
+    padding: 10px 14px 8px;
+  }
+
+  .masthead-rule {
+    margin: 5px 0 6px;
+  }
+
+  .modal-title {
+    font-size: 16px;
+  }
+
+  .modal-scroll {
+    padding: 4px 14px 12px;
+    gap: 8px;
+  }
+
+  .modal-body {
+    padding: 8px 11px;
+    font-size: 12.5px;
+    line-height: 1.52;
+  }
+
+  .choice-btn {
+    min-height: 44px;
+    padding: 8px 10px;
+    gap: 4px;
+  }
+
+  .choice-chips,
+  .choice-hint {
+    padding-left: 0;
+  }
+
+  .modal-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .kpi-cell {
+    padding: 6px 8px;
+  }
+
+  .kpi-v {
+    font-size: 14.5px;
+  }
+
+  .modal-sheet button {
+    min-height: 36px;
   }
 }

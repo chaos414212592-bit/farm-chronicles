@@ -154,13 +154,14 @@ export function renderSubHudHtml({ state, inMode, inTile, guide, guideCollapsed,
       </div>`;
   } else if (guide) {
     primaryBanner = `
-      <div class="guide-chip ${guideCollapsed ? 'collapsed' : ''}">
+      <div class="guide-chip ${guideCollapsed ? 'collapsed' : 'expanded'}">
         <div class="guide-head">
-          <button type="button" class="guide-toggle" data-action="toggle-guide" aria-expanded="${!guideCollapsed}">
+          <button type="button" class="guide-toggle" data-action="toggle-guide" aria-expanded="${!guideCollapsed}" title="${guide.title}">
+            <span class="guide-seal-dot" aria-hidden="true"></span>
             <span class="guide-tag">${guide.title}</span>
-            <span class="guide-chev" aria-hidden="true">${icon(guideCollapsed ? 'chevron-down' : 'chevron-up', { size: 13 })}</span>
+            <span class="guide-chev" aria-hidden="true">${icon(guideCollapsed ? 'chevron-down' : 'chevron-up', { size: 12 })}</span>
           </button>
-          <button class="btn-sm guide-locate-btn" data-action="focus-tile" data-tile="${guide.focusTileId}">${icon('locate', { size: 13 })}<span>定位</span></button>
+          <button class="btn-sm guide-locate-btn" data-action="focus-tile" data-tile="${guide.focusTileId}" title="定位至任务地块">${icon('locate', { size: 12 })}<span>定位</span></button>
         </div>
         <div class="guide-msg">${guide.text}</div>
       </div>`;

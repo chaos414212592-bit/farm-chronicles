@@ -1,0 +1,538 @@
+/* 青禾村编年史 3D · 触感反馈与国风微动效样式（飞穗入仓 / 朱红印章 / 节气水墨横幅 / 抽屉拖拽） */
+
+/* 提升特效层至 HUD 之上、弹窗之下（pointer-events: none 不阻挡交互） */
+#fx-layer,
+.fx-layer {
+  z-index: 42;
+}
+
+/* ============================================================================
+ * 1. 飞入 HUD 的资源颗粒（Flying Resource Tokens）
+ * ============================================================================ */
+.fx-fly-token {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+  contain: layout style;
+}
+
+/* 金谷粒（饱满稻麦颗粒 + 暖金光晕） */
+.fx-fly-token.kind-grain {
+  width: 11px;
+  height: 14px;
+  margin: -7px 0 0 -5.5px;
+  border-radius: 56% 56% 48% 48% / 64% 64% 36% 36%;
+  background: radial-gradient(
+    circle at 36% 30%,
+    #fff9e2 0%,
+    #f5ca5e 42%,
+    #c88c22 82%,
+    #8a5708 100%
+  );
+  box-shadow:
+    0 0 9px rgba(232, 174, 48, 0.78),
+    0 0 2px rgba(255, 250, 224, 0.95);
+}
+
+/* 农家肥（翡翠绿叶滴 + 润玉光晕） */
+.fx-fly-token.kind-manure {
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 2px 58% 58% 58%;
+  background: radial-gradient(
+    circle at 34% 32%,
+    #e8fae6 0%,
+    #63b060 44%,
+    #2f6a37 86%,
+    #1d4923 100%
+  );
+  box-shadow:
+    0 0 9px rgba(76, 154, 78, 0.72),
+    0 0 2px rgba(235, 255, 236, 0.92);
+}
+
+/* 工分（暖琥珀算盘珠 / 铜钱光泽） */
+.fx-fly-token.kind-workpoints {
+  width: 13px;
+  height: 10px;
+  margin: -5px 0 0 -6.5px;
+  border-radius: var(--r-pill, 999px);
+  background: radial-gradient(
+    circle at 36% 30%,
+    #fff1d0 0%,
+    #e59d3c 44%,
+    #ad5f1c 84%,
+    #6e360c 100%
+  );
+  box-shadow:
+    0 0 9px rgba(212, 132, 38, 0.74),
+    inset 0 1px 1px rgba(255, 248, 226, 0.85);
+}
+
+/* 扩展语义回退（红旗 / 水利） */
+.fx-fly-token.kind-redFlags,
+.fx-fly-token.kind-flag {
+  background: radial-gradient(
+    circle at 35% 30%,
+    #ffe6e0 0%,
+    #dc4a3c 45%,
+    #b53126 85%,
+    #7e1b13 100%
+  );
+  box-shadow: 0 0 9px rgba(181, 49, 38, 0.74);
+}
+
+.fx-fly-token.kind-water {
+  border-radius: 50% 50% 50% 18%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    #e4f8ff 0%,
+    #4ba0bf 46%,
+    #1f617a 88%,
+    #144254 100%
+  );
+  box-shadow: 0 0 9px rgba(31, 97, 122, 0.7);
+}
+
+/* 目标资源槽抵达脉冲光环（320ms） */
+.fx-target-glow {
+  border-radius: var(--r-sm, 8px);
+  animation: fx-target-pulse 320ms var(--ease-tactile, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes fx-target-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(200, 140, 34, 0.56);
+    filter: brightness(1);
+  }
+  42% {
+    transform: scale(1.09);
+    box-shadow:
+      0 0 0 6px rgba(200, 140, 34, 0.24),
+      0 0 14px rgba(232, 174, 48, 0.48);
+    filter: brightness(1.1);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 11px rgba(200, 140, 34, 0);
+    filter: brightness(1);
+  }
+}
+
+/* ============================================================================
+ * 2. 中式朱红/鎏金双框印章落印（Chinese Chop Seal Stamp）
+ * ============================================================================ */
+.fx-seal-overlay {
+  --fx-seal-ink: var(--seal-red, #b53126);
+  --fx-seal-deep: var(--seal-red-deep, #8e2118);
+  --fx-seal-bg: rgba(252, 246, 236, 0.93);
+  --fx-seal-rule: rgba(181, 49, 38, 0.34);
+  --fx-seal-halo: rgba(181, 49, 38, 0.52);
+
+  position: absolute;
+  left: 50%;
+  top: 32%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition:
+    opacity 240ms ease-out,
+    transform 240ms var(--ease-tactile, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.fx-seal-overlay.is-fading {
+  opacity: 0;
+  transform: translate(-50%, -55%) scale(0.95);
+}
+
+.fx-seal-overlay.tone-gold {
+  --fx-seal-ink: #b07412;
+  --fx-seal-deep: var(--harvest-gold-ink, #8a5708);
+  --fx-seal-bg: rgba(254, 249, 236, 0.95);
+  --fx-seal-rule: rgba(200, 140, 34, 0.42);
+  --fx-seal-halo: rgba(200, 140, 34, 0.56);
+}
+
+.fx-seal-overlay.tone-green {
+  --fx-seal-ink: var(--jade-green, #2f6a37);
+  --fx-seal-deep: var(--jade-green-deep, #225129);
+  --fx-seal-bg: rgba(244, 251, 243, 0.94);
+  --fx-seal-rule: rgba(47, 106, 55, 0.36);
+  --fx-seal-halo: rgba(47, 106, 55, 0.48);
+}
+
+.fx-seal-overlay.tone-blue {
+  --fx-seal-ink: var(--canal-blue, #1f617a);
+  --fx-seal-deep: var(--canal-blue-deep, #174b5f);
+  --fx-seal-bg: rgba(240, 249, 253, 0.94);
+  --fx-seal-rule: rgba(31, 97, 122, 0.36);
+  --fx-seal-halo: rgba(31, 97, 122, 0.48);
+}
+
+.fx-seal-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 10px;
+  border: 2px solid var(--fx-seal-halo);
+  box-shadow: 0 0 16px var(--fx-seal-halo);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: seal-ring-bloom 580ms var(--ease-tactile, cubic-bezier(0.22, 1, 0.36, 1)) 110ms forwards;
+}
+
+.fx-seal-box {
+  position: relative;
+  padding: 4px;
+  border-radius: 6px;
+  border: 3px solid var(--fx-seal-ink);
+  background-color: var(--fx-seal-bg);
+  background-image: var(--paper-fiber-uri);
+  box-shadow:
+    0 12px 30px rgba(38, 18, 10, 0.24),
+    inset 0 0 0 1px rgba(255, 251, 244, 0.72);
+  will-change: transform, opacity;
+  animation: seal-slam 340ms var(--ease-tactile, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+}
+
+.fx-seal-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 112px;
+  padding: 9px 18px;
+  border-radius: 3px;
+  border: 1.5px solid var(--fx-seal-ink);
+  text-align: center;
+}
+
+.fx-seal-label {
+  font-family: var(--font-serif);
+  font-size: clamp(20px, 5vw, 26px);
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  padding-left: 0.16em;
+  line-height: 1.18;
+  color: var(--fx-seal-ink);
+  white-space: nowrap;
+}
+
+.fx-seal-sub {
+  font-family: var(--font-serif);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding-left: 0.08em;
+  color: var(--fx-seal-deep);
+  border-top: 1px solid var(--fx-seal-rule);
+  padding-top: 3px;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+@keyframes seal-slam {
+  0% {
+    opacity: 0;
+    transform: scale(2.1) rotate(-14deg);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(0.95) rotate(-6.2deg);
+  }
+  76% {
+    opacity: 1;
+    transform: scale(1.03) rotate(-7.4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-7deg);
+  }
+}
+
+@keyframes seal-ring-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) rotate(-7deg);
+  }
+  22% {
+    opacity: 0.75;
+    transform: scale(1.02) rotate(-7deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.58) rotate(-7deg);
+  }
+}
+
+/* ============================================================================
+ * 3. 二十四节气宣纸水墨横幅（Solar-Term Calligraphic Ink Banner）
+ * ============================================================================ */
+.fx-term-banner {
+  --fx-season-accent: #4c8c4a;
+  --fx-season-ink: #357342;
+  --fx-season-line: rgba(76, 140, 74, 0.42);
+  --fx-season-wash: rgba(76, 140, 74, 0.08);
+
+  position: absolute;
+  left: 50%;
+  top: max(24%, calc(var(--top-chrome-h, 74px) + var(--safe-top, 0px) + 14px));
+  transform: translate(-50%, 0);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  max-width: min(92vw, 560px);
+  padding: 12px 32px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(251, 246, 236, 0) 0%,
+      rgba(251, 246, 236, 0.88) 14%,
+      rgba(248, 241, 228, 0.95) 50%,
+      rgba(251, 246, 236, 0.88) 86%,
+      rgba(251, 246, 236, 0) 100%
+    );
+  animation: term-wash 1550ms var(--ease-tactile, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
+}
+
+.fx-term-banner::before,
+.fx-term-banner::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--fx-season-line) 24%,
+    var(--fx-season-accent) 50%,
+    var(--fx-season-line) 76%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.fx-term-banner::before {
+  top: 0;
+}
+
+.fx-term-banner::after {
+  bottom: 0;
+}
+
+.fx-term-banner.season-spring {
+  --fx-season-accent: #4c8c4a;
+  --fx-season-ink: #357342;
+  --fx-season-line: rgba(76, 140, 74, 0.42);
+  --fx-season-wash: rgba(76, 140, 74, 0.08);
+}
+
+.fx-term-banner.season-summer {
+  --fx-season-accent: #277a72;
+  --fx-season-ink: #1f6a64;
+  --fx-season-line: rgba(39, 122, 114, 0.42);
+  --fx-season-wash: rgba(39, 122, 114, 0.08);
+}
+
+.fx-term-banner.season-autumn {
+  --fx-season-accent: #c8851d;
+  --fx-season-ink: #9e5c10;
+  --fx-season-line: rgba(200, 133, 29, 0.46);
+  --fx-season-wash: rgba(200, 133, 29, 0.09);
+}
+
+.fx-term-banner.season-winter {
+  --fx-season-accent: #4c728f;
+  --fx-season-ink: #385d7a;
+  --fx-season-line: rgba(76, 114, 143, 0.44);
+  --fx-season-wash: rgba(76, 114, 143, 0.09);
+}
+
+/* 左右四季细墨线装饰 */
+.fx-term-rule {
+  position: relative;
+  flex-shrink: 0;
+  width: clamp(20px, 5vw, 44px);
+  height: 1px;
+  pointer-events: none;
+}
+
+.fx-term-rule-l {
+  background: linear-gradient(90deg, transparent 0%, var(--fx-season-accent) 100%);
+}
+
+.fx-term-rule-r {
+  background: linear-gradient(270deg, transparent 0%, var(--fx-season-accent) 100%);
+}
+
+.fx-term-rule::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  background: var(--fx-season-accent);
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.fx-term-rule-l::after {
+  right: -2px;
+}
+
+.fx-term-rule-r::after {
+  left: -2px;
+}
+
+.fx-term-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fx-term-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  flex-wrap: nowrap;
+}
+
+.fx-term-title {
+  font-family: var(--font-serif);
+  font-size: clamp(19px, 4.8vw, 25px);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding-left: 0.14em;
+  line-height: 1.2;
+  color: var(--ink-1, #231b12);
+  text-shadow: 0 1px 0 rgba(255, 253, 247, 0.9);
+  white-space: nowrap;
+}
+
+.fx-term-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1.5px solid var(--seal-red, #b53126);
+  background: rgba(181, 49, 38, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 250, 242, 0.55);
+  color: var(--seal-red, #b53126);
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.fx-term-proverb {
+  max-width: min(82vw, 440px);
+  font-family: var(--font-serif);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+  color: var(--fx-season-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes term-wash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.97);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -6px) scale(0.985);
+  }
+}
+
+/* ============================================================================
+ * 4. 移动端抽屉/详情卡跟手拖拽态（Sheet Swipe-to-Dismiss）
+ * ============================================================================ */
+.inspector-card.is-swiping,
+.hud-drawer.is-swiping,
+.is-swiping {
+  transition: none !important;
+  animation: none !important;
+  will-change: transform;
+}
+
+@media (max-width: 768px) and (orientation: portrait) {
+  .inspector-card .sheet-head,
+  .hud-drawer .sheet-head,
+  .sheet-handle {
+    touch-action: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .fx-term-banner {
+    gap: 10px;
+    padding: 10px 20px;
+  }
+
+  .fx-term-proverb {
+    font-size: 11px;
+  }
+}
+
+/* ============================================================================
+ * 5. 减弱动态效果回退（Respect prefers-reduced-motion）
+ * ============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .fx-fly-token,
+  .fx-seal-ring {
+    display: none !important;
+  }
+
+  .fx-target-glow {
+    animation: none !important;
+    box-shadow: 0 0 0 2px rgba(200, 140, 34, 0.52);
+  }
+
+  .fx-seal-overlay {
+    transition: none !important;
+  }
+
+  .fx-seal-box {
+    animation: none !important;
+    opacity: 1;
+    transform: scale(1) rotate(-7deg);
+  }
+
+  .fx-term-banner {
+    animation: none !important;
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}

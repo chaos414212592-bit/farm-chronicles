@@ -51,12 +51,21 @@ import {
   renderDrawerHtml,
   renderModalHtml
 } from './sheetViews.js';
+import {
+  launchFlyingTokens,
+  triggerSealStamp,
+  triggerTermTransition,
+  attachSheetSwipeDismiss
+} from './fxJuice.js';
 
 const SAVE_KEY = 'farm_chronicles_three_v1';
 const isMobileViewport = () => window.innerWidth <= 768;
+const isLandscapePhone = () => window.innerHeight <= 540 && window.innerWidth > window.innerHeight;
 const _projVec = new THREE.Vector3();
 
 let state = loadState();
+let lastTermStamp = `${state.year}|${state.termIndex}`;
+let lastRedFlagCount = state.redFlags || 0;
 let openDrawer = null;
 // 两级渐进式面板：'none'（全屏欣赏村庄） -> 'quick'（轻量底部快捷栏） -> 'detail'（按需展开完整卡片）
 let panelMode = 'none';
@@ -256,6 +265,22 @@ function spawnWorldPopup(tileId, text, tone = 'gold', staggerIdx = 0) {
   setTimeout(cleanup, 1250);
 }
 
+function projectTileScreen(tileId) {
+  let x = window.innerWidth * 0.5;
+  let y = window.innerHeight * 0.42;
+  if (world3d && world3d.mode === 'outdoor' && tileId && NODE_WORLD_POS[tileId]) {
+    const pos = NODE_WORLD_POS[tileId];
+    const baseY = getTerrainHeight(pos.x, pos.z);
+    _projVec.set(pos.x, baseY + (pos.labelY || 2.2) + 0.55, pos.z);
+    const scr = world3d.projectToScreen(_projVec);
+    if (scr && scr.x >= 20 && scr.x <= window.innerWidth - 20 && scr.y >= 40 && scr.y <= window.innerHeight - 40) {
+      x = scr.x;
+      y = scr.y;
+    }
+  }
+  return { x, y };
+}
+
 function drainFeedback() {
   const empty = { burstKeys: new Set(), playedHarvest: false, playedUpgrade: false };
   if (!Array.isArray(state.recentFeedback) || state.recentFeedback.length === 0) return empty;
@@ -269,16 +294,30 @@ function drainFeedback() {
   fresh.forEach((fb, idx) => {
     if (fb.id > lastFeedbackId) lastFeedbackId = fb.id;
     spawnWorldPopup(fb.tileId, fb.text, fb.tone || 'gold', idx);
+    const origin = projectTileScreen(fb.tileId);
 
     let burstKind = null;
     if (fb.type === 'harvest' || fb.type === 'self_plot') {
       burstKind = 'harvest';
+      launchFlyingTokens({
+        fromX: origin.x,
+        fromY: origin.y,
+        targetSelector: '#res-val-grain',
+        count: fb.type === 'harvest' ? 7 : 4,
+        kind: 'grain',
+        onArrive: () => triggerResBump('grain', 'bump-up')
+      });
       if (!playedHarvest) {
         sfx.harvest();
         playedHarvest = true;
       }
     } else if (fb.type === 'upgrade' || fb.type === 'project' || fb.type === 'unlock' || fb.type === 'tech') {
       burstKind = 'upgrade';
+      triggerSealStamp({
+        label: fb.type === 'upgrade' ? '建筑蜕变' : fb.type === 'tech' ? '农技已推广' : '工程落成',
+        sub: fb.text,
+        tone: fb.type === 'upgrade' ? 'gold' : 'red'
+      });
       if (!playedUpgrade) {
         sfx.upgrade();
         playedUpgrade = true;
@@ -287,6 +326,14 @@ function drainFeedback() {
       burstKind = 'water';
     } else if (fb.type === 'manure') {
       burstKind = 'manure';
+      launchFlyingTokens({
+        fromX: origin.x,
+        fromY: origin.y,
+        targetSelector: '#res-val-manure',
+        count: 4,
+        kind: 'manure',
+        onArrive: () => triggerResBump('manure', 'bump-up')
+      });
     } else if (fb.type === 'work' || fb.type === 'contest') {
       burstKind = 'work';
     }
@@ -328,14 +375,21 @@ function scheduleMeasureBounds() {
   boundsRaf = requestAnimationFrame(() => {
     boundsRaf = 0;
     const mobile = isMobileViewport();
+    const landscapeShort = isLandscapePhone();
     const topArea = document.querySelector('.hud-top-area');
     if (topArea) {
       const r = topArea.getBoundingClientRect();
       const bottomPx = Math.ceil(r.bottom);
       document.documentElement.style.setProperty('--top-chrome-h', `${bottomPx}px`);
-      cachedTopSafeY = Math.max(mobile ? 112 : 68, bottomPx + 8);
+      cachedTopSafeY = Math.max(landscapeShort ? 52 : mobile ? 112 : 68, bottomPx + 8);
     } else {
-      cachedTopSafeY = mobile ? 156 : 76;
+      cachedTopSafeY = landscapeShort ? 56 : mobile ? 156 : 76;
+    }
+
+    if (landscapeShort) {
+      // 横屏手机底栏位于右侧竖轨、快捷栏位于左下，不影响整屏垂直裁剪区
+      cachedBottomSafeY = window.innerHeight - 24;
+      return;
     }
 
     const qb = document.getElementById('quick-bar');
@@ -432,6 +486,13 @@ function initHudMounts() {
     dock: document.getElementById('hud-dock-mount'),
     modal: document.getElementById('hud-modal-mount')
   };
+  attachSheetSwipeDismiss(mounts.panel, () => {
+    sfx.tap();
+    haptic(6);
+    openDrawer = null;
+    clearSelectionInWorld();
+    renderHud();
+  });
 }
 
 function bindWorldLabelDragPassthrough() {
@@ -543,6 +604,7 @@ function updateFloatingLabels() {
 
   if (world3d.mode === 'interior') {
     wrap.classList.remove('compact');
+    delete wrap.dataset.lod;
     const spots = world3d.interiorHotspots || [];
     const spotStates = spots.map((sp) => {
       if (!isActionableIndoorKind(sp.kind)) return '';
@@ -580,9 +642,13 @@ function updateFloatingLabels() {
     return;
   }
 
-  // 远景拉远时精简非紧急名牌信息
-  const farZoom = world3d.outdoorCam && world3d.outdoorCam.dist > 46;
-  wrap.classList.toggle('compact', Boolean(farZoom));
+  // 三档焦距分级显隐（近景完整招牌 / 中景标准名牌 / 远景极简微标）
+  const camDist = world3d.outdoorCam ? world3d.outdoorCam.dist : 34;
+  const nextLod = camDist < 28 ? 'close' : camDist > 44 ? 'far' : 'mid';
+  if (wrap.dataset.lod !== nextLod) {
+    wrap.dataset.lod = nextLod;
+  }
+  wrap.classList.toggle('compact', nextLod === 'far');
 
   if (wrap.dataset.modeSig !== 'outdoor') {
     wrap.dataset.modeSig = 'outdoor';
@@ -1162,8 +1228,14 @@ document.addEventListener('click', (e) => {
     }
     case 'tech': {
       haptic(16);
+      const techObj = STAGE1_TECHS.find((t) => t.id === el.dataset.tech);
       const res = researchTech(state, el.dataset.tech);
-      if (handleSimAction(res, { onOk: (_r, d) => { if (!d.playedUpgrade) sfx.upgrade(); } })) {
+      if (handleSimAction(res, {
+        onOk: (_r, d) => {
+          if (!d.playedUpgrade) sfx.upgrade();
+          triggerSealStamp({ label: '农技已推广', sub: techObj ? techObj.name : '', tone: 'red' });
+        }
+      })) {
         markDirty();
       }
       break;
@@ -1184,6 +1256,8 @@ document.addEventListener('click', (e) => {
       sfx.tap();
       state = createInitialState();
       lastFeedbackId = getMaxFeedbackId(state);
+      lastTermStamp = `${state.year}|${state.termIndex}`;
+      lastRedFlagCount = state.redFlags || 0;
       openDrawer = null;
       panelMode = 'none';
       cropPickerOpen = false;
@@ -1267,6 +1341,27 @@ setInterval(() => {
   }
   syncToastFromState();
   drainFeedback();
+
+  // 节气交替水墨印章过场 & 流动红旗朱红落印
+  const curTermStamp = `${state.year}|${state.termIndex}`;
+  if (curTermStamp !== lastTermStamp) {
+    lastTermStamp = curTermStamp;
+    if (!state.activeModal) {
+      const term = getSolarTerm(state.termIndex);
+      triggerTermTransition({
+        year: state.year,
+        termName: term.name,
+        seasonKey: seasonKey(term.season),
+        keyNode: term.keyNode || '',
+        proverb: term.proverb || ''
+      });
+    }
+  }
+  if ((state.redFlags || 0) > lastRedFlagCount) {
+    lastRedFlagCount = state.redFlags;
+    triggerSealStamp({ label: '流动红旗', sub: `累计获颁 ${state.redFlags} 面`, tone: 'red' });
+  }
+
   markDirty();
   if (state.dayInTerm === 1) saveState();
   renderHud();

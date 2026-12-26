@@ -128,6 +128,7 @@ export function renderDockHtml({
       drawer: 'ledger',
       ico: 'tab-ledger',
       label: mobile ? '账本' : '账本派工',
+      shortLabel: '账本',
       badge: '10',
       dotCls: ledgerAlert ? 'warn' : ''
     },
@@ -136,6 +137,7 @@ export function renderDockHtml({
       drawer: 'contest',
       ico: 'tab-contest',
       label: mobile ? '竞赛' : '劳动竞赛',
+      shortLabel: '竞赛',
       badge: contestActive ? '赛中' : '',
       badgeCls: contestActive ? 'live' : '',
       dotCls: contestActive ? 'active' : ''
@@ -145,6 +147,7 @@ export function renderDockHtml({
       drawer: 'tech',
       ico: 'tab-tech',
       label: mobile ? '农技' : '土法农技',
+      shortLabel: '农技',
       badge: `${techCount}/${techTotal}`,
       dotCls: techReady ? 'ready' : ''
     },
@@ -153,6 +156,7 @@ export function renderDockHtml({
       drawer: 'chronicle',
       ico: 'tab-chronicle',
       label: mobile ? '村志' : '村志跃迁',
+      shortLabel: '村志',
       badge: `${msDone}/4`,
       dotCls: ''
     }
@@ -176,6 +180,7 @@ export function renderDockHtml({
             </span>
             <span class="dock-text">
               <span class="dock-label">${t.label}</span>
+              <span class="dock-label-short" aria-hidden="true">${t.shortLabel}</span>
               ${t.badge ? `<span class="dock-badge tabular ${t.badgeCls || ''}">${t.badge}</span>` : ''}
             </span>
           </button>`;
