@@ -4,6 +4,8 @@ import { GRID_CELL, gridToWorld } from './terrainMath.js';
 import { BUILDING_CATALOG } from './buildingCatalog.js';
 import { VILLAGER_ROSTER, cloneAppearance } from './villagerRoster.js';
 import { recomputeSpatialSynergies } from '../engine/gridSystem.js';
+import { ensureOrdersState } from '../engine/orders.js';
+import { ensureSpecialtyState } from '../engine/specialties.js';
 
 const STARTER_PRESETS = [
   { stamina: 95, assignedTileId: 'B1' },
@@ -228,5 +230,7 @@ export function createInitialState() {
   };
 
   recomputeSpatialSynergies(state);
+  ensureOrdersState(state);
+  ensureSpecialtyState(state);
   return state;
 }

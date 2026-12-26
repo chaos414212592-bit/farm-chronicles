@@ -4345,3 +4345,148 @@
     min-height: 36px;
   }
 }
+
+/* ============================================================================
+ * 社员特长与熟练度（卡片标签、星级、经验条、百人名录筛选、地块快捷栏对口提示）
+ * ============================================================================ */
+.v-spec-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.roster-card .v-spec-row {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border-hairline);
+}
+
+.v-spec-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--spec-c, var(--ink-2));
+  background: color-mix(in srgb, var(--spec-c, var(--ink-2)) 11%, var(--paper-base));
+  border: 1px solid color-mix(in srgb, var(--spec-c, var(--ink-2)) 34%, transparent);
+  white-space: nowrap;
+}
+
+.v-spec-ico {
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.v-spec-stars {
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--harvest-gold);
+  text-shadow: 0 1px 0 rgba(255, 252, 240, 0.8);
+  white-space: nowrap;
+}
+
+.v-spec-exp-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 62px;
+  min-width: 56px;
+  max-width: 112px;
+}
+
+.v-spec-exp-track {
+  flex: 1 1 auto;
+  height: 5px;
+  border-radius: var(--r-pill);
+  background: var(--paper-recess);
+  border: 1px solid var(--border-hairline);
+  overflow: hidden;
+}
+
+.v-spec-exp-fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--harvest-gold) 0%, #dfa63b 100%);
+  transition: width 220ms var(--ease-tactile);
+}
+
+.v-spec-exp-fill.maxed {
+  background: linear-gradient(90deg, var(--seal-red) 0%, var(--harvest-gold) 100%);
+}
+
+.v-spec-exp-val {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.roster-spec-filters {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border-hairline);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.roster-spec-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.spec-filter-btn {
+  padding: 2px 8px;
+  min-height: 24px;
+  font-size: 10.5px;
+}
+
+.spec-filter-btn.active,
+.spec-filter-btn.active:hover:not(:disabled) {
+  background: var(--spec-c, var(--ink-1));
+  border-color: var(--spec-c, var(--ink-1));
+  color: var(--ink-inverse);
+}
+
+.qb-spec-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink-3);
+  background: var(--paper-recess);
+  border: 1px solid var(--border-hairline);
+  white-space: nowrap;
+  max-width: 136px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qb-spec-hint.has-match {
+  color: var(--jade-green-deep);
+  background: var(--jade-green-soft);
+  border-color: rgba(47, 106, 55, 0.34);
+}
+
+@media (max-width: 768px) {
+  .qb-spec-hint {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    max-width: 90px;
+  }
+
+  .v-spec-exp-wrap {
+    max-width: 86px;
+  }
+}
+

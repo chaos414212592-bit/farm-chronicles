@@ -1,0 +1,189 @@
+// 公社任务板 · 订单模板（1965–1978 江淮农村：公粮、统购统销、支援兄弟队、战备粮、积肥、劳动竞赛……）
+//
+// 需求类型 req.kind：
+//   grain        —— 从集体粮仓直接交付 N 斤口粮（交付时扣库存）
+//   crop         —— 自挂单起收获指定作物累计 N 斤，且粮仓有 N 斤可交（交付时扣库存）
+//   manure       —— 交付 N 份农家肥（扣库存）
+//   workpoints   —— 出义务工，折合 N 工分（扣集体工分）
+//   field_yield  —— 劳动竞赛指标：自挂单起任意一块田单季收获 ≥ N 斤（不扣库存）
+//   sown_fields  —— 同时有 N 块已落成田地在种庄稼（不扣库存）
+//   fertility    —— 任意一块田地力达到 N（不扣库存）
+//
+// 数量 = base × 年份系数 × 人口系数（取整到 step），奖励按 rewardPer 折算，最后再乘声望档位系数。
+
+export const ORDER_TEMPLATES = [
+  {
+    id: 'summer_levy_wheat',
+    title: '交夏征公粮 · 小麦',
+    issuer: '公社粮管所',
+    text: '夏粮入库，颗粒归公。粮管所通知本队按任务交售新麦，过秤记账、开具收据。',
+    req: { kind: 'crop', cropIds: ['wheat', 'dwarf_wheat'], base: 150, step: 10 },
+    reward: { workpoints: 0.35, reputation: 5 },
+    terms: [6, 7, 8, 9, 10, 11],
+    duration: [4, 6],
+    weight: 3
+  },
+  {
+    id: 'autumn_levy_rice',
+    title: '交秋征公粮 · 稻谷',
+    issuer: '公社粮管所',
+    text: '秋收稻谷晒干扬净，送到粮站“爱国粮”大秤上。完成征购任务，队里脸上有光。',
+    req: { kind: 'crop', cropIds: ['rice', 'hybrid_rice'], base: 180, step: 10 },
+    reward: { workpoints: 0.35, reputation: 5 },
+    terms: [10, 11, 12, 13, 14, 15, 16, 17],
+    duration: [4, 6],
+    weight: 3
+  },
+  {
+    id: 'coop_soybean',
+    title: '统购统销 · 供销社收购大豆',
+    issuer: '公社供销合作社',
+    text: '供销社按统购价收购黄豆，榨油、做豆腐供应城镇。交售后按价折记工分。',
+    req: { kind: 'crop', cropIds: ['soybean'], base: 90, step: 10 },
+    reward: { workpoints: 0.55, reputation: 3 },
+    duration: [3, 6],
+    weight: 2
+  },
+  {
+    id: 'hybrid_seed_county',
+    title: '制种上交 · 县良种场杂交稻种',
+    issuer: '县农业局良种场',
+    text: '三系杂交稻制种成功的消息传到县里，良种场点名要本队上交一批稻种推广全县。',
+    req: { kind: 'crop', cropIds: ['hybrid_rice'], base: 160, step: 10 },
+    reward: { workpoints: 0.5, reputation: 8 },
+    requiresTech: 'hybrid_rice',
+    duration: [4, 6],
+    weight: 2
+  },
+  {
+    id: 'dwarf_wheat_seed',
+    title: '良种繁育 · 矮秆麦种外调',
+    issuer: '地区农科所',
+    text: '矮秆抗倒伏小麦在本队试种成功，农科所请队里留足种子后外调一批给兄弟公社。',
+    req: { kind: 'crop', cropIds: ['dwarf_wheat'], base: 140, step: 10 },
+    reward: { workpoints: 0.45, reputation: 6 },
+    requiresTech: 'dwarf_wheat',
+    duration: [4, 6],
+    weight: 2
+  },
+  {
+    id: 'aid_brother_team',
+    title: '支援兄弟生产队 · 救急口粮',
+    issuer: '红星大队部',
+    text: '邻队遭了雹灾，青黄不接。大队号召“一方有难，八方支援”，请本队匀出一批口粮。',
+    req: { kind: 'grain', base: 70, step: 10 },
+    reward: { workpoints: 0.3, reputation: 6 },
+    duration: [2, 4],
+    weight: 3
+  },
+  {
+    id: 'war_reserve_grain',
+    title: '战备储备粮 · 深挖洞广积粮',
+    issuer: '公社人民武装部',
+    text: '“深挖洞，广积粮，不称霸。”公社要求各队上缴一批战备储备粮，封存入国家粮库。',
+    req: { kind: 'grain', base: 120, step: 10 },
+    reward: { workpoints: 0.25, reputation: 8 },
+    minYear: 1969,
+    duration: [4, 6],
+    weight: 2
+  },
+  {
+    id: 'army_support',
+    title: '拥军优属 · 慰问驻军',
+    issuer: '红星大队部',
+    text: '八一前后，队里挑上新粮、挎着鸡蛋篮子去慰问驻地解放军，军民鱼水情深。',
+    req: { kind: 'grain', base: 45, step: 5 },
+    reward: { workpoints: 0.4, reputation: 5 },
+    terms: [11, 12, 13, 22, 23, 0],
+    duration: [2, 3],
+    weight: 2
+  },
+  {
+    id: 'spring_manure',
+    title: '春耕备肥 · 积肥送肥',
+    issuer: '公社农技站',
+    text: '“庄稼一枝花，全靠肥当家。”春耕在即，请各队把沤好的农家肥挑到公社示范田。',
+    req: { kind: 'manure', base: 2, step: 1 },
+    reward: { workpoints: 18, grain: 14, reputation: 3 },
+    terms: [22, 23, 0, 1, 2, 3, 4],
+    duration: [3, 5],
+    weight: 3
+  },
+  {
+    id: 'pig_manure_drive',
+    title: '一猪一亩 · 积肥竞赛',
+    issuer: '红星大队部',
+    text: '大队开展“一人一猪、一亩一猪”积肥运动，各队比一比谁送的农家肥多。',
+    req: { kind: 'manure', base: 3, step: 1 },
+    reward: { workpoints: 16, grain: 12, reputation: 4 },
+    duration: [4, 6],
+    weight: 1
+  },
+  {
+    id: 'commune_waterworks',
+    title: '公社水利工地 · 出义务工',
+    issuer: '公社水利指挥部',
+    text: '公社大会战开挖干渠，各队抽调劳力上工地。队里按工分出义务工，指挥部拨回口粮补助。',
+    req: { kind: 'workpoints', base: 60, step: 10 },
+    reward: { grain: 0.9, reputation: 5 },
+    duration: [3, 5],
+    weight: 2
+  },
+  {
+    id: 'dazhai_winter_works',
+    title: '农业学大寨 · 冬修水利',
+    issuer: '县革委会生产指挥组',
+    text: '冬闲变冬忙！学大寨、赶昔阳，各队冬季抽劳力修塘筑坝，开春受益。',
+    req: { kind: 'workpoints', base: 80, step: 10 },
+    reward: { grain: 0.8, reputation: 7 },
+    terms: [17, 18, 19, 20, 21, 22],
+    minYear: 1966,
+    duration: [3, 5],
+    weight: 3
+  },
+  {
+    id: 'contest_field_yield',
+    title: '劳动竞赛指标 · 高产田',
+    issuer: '公社生产竞赛办公室',
+    text: '公社评比“高产卫星田”：任意一块田单季收获达到指标，就给队里记上一功。',
+    req: { kind: 'field_yield', base: 360, step: 10, popScale: false },
+    reward: { workpoints: 40, reputation: 6 },
+    duration: [4, 6],
+    weight: 2
+  },
+  {
+    id: 'spring_sowing_rush',
+    title: '抢季节 · 春播下种',
+    issuer: '红星大队部',
+    text: '“清明前后，种瓜点豆。”大队要求各队不误农时，田里一块不空。',
+    req: { kind: 'sown_fields', base: 2, step: 1, popScale: false, yearScale: false, fieldScale: true },
+    reward: { workpoints: 30, grain: 20, reputation: 3 },
+    terms: [2, 3, 4, 5, 6, 7, 8],
+    duration: [2, 4],
+    weight: 2
+  },
+  {
+    id: 'model_test_field',
+    title: '科学种田 · 样板田地力达标',
+    issuer: '公社农技站',
+    text: '农技站要在本队挑一块样板田，请把地力养到标准，好让各队来参观学习。',
+    req: { kind: 'fertility', base: 78, step: 1, popScale: false, yearScale: false, cap: 95 },
+    reward: { workpoints: 24, reputation: 4 },
+    duration: [3, 6],
+    weight: 2
+  }
+];
+
+export const ORDER_KIND_LABELS = {
+  grain: '口粮',
+  crop: '作物',
+  manure: '农家肥',
+  workpoints: '义务工',
+  field_yield: '单田产量',
+  sown_fields: '在种田块',
+  fertility: '地力'
+};
+
+export function getOrderTemplate(templateId) {
+  return ORDER_TEMPLATES.find((t) => t.id === templateId) || null;
+}

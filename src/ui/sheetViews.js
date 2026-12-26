@@ -14,6 +14,12 @@ import {
   BUILDABLE_IDS,
   BUILDING_CATEGORIES
 } from '../data/buildingCatalog.js';
+import {
+  SPECIALTIES,
+  SPECIALTY_IDS,
+  MAX_STARS,
+  getVillagerSpecialty
+} from '../engine/specialties.js';
 
 const CN_INDEX = ['一', '二', '三', '四', '五', '六'];
 
@@ -55,30 +61,55 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-export function renderRosterGalleryItemsHtml(state, { rosterFilter = 'all', rosterSearch = '' } = {}) {
+function renderSpecialtyRowHtml(spec) {
+  if (!spec || !spec.def) return '';
+  const starsText = `${'★'.repeat(spec.stars)}${'☆'.repeat(Math.max(0, MAX_STARS - spec.stars))}`;
+  const isMax = spec.stars >= MAX_STARS;
+  const expPct = isMax ? 100 : Math.max(0, Math.min(100, Math.round((spec.progress || 0) * 100)));
+  const expText = isMax ? '满星' : `${spec.exp}/${spec.need}`;
+  const tagTitle = `${spec.name}（${spec.def.effectLabel}）· 对口：${spec.def.duty} — ${spec.def.desc}`;
+  const starTitle = `${spec.stars}星·${spec.title}，当前特长系数 ×${spec.mult.toFixed(2)}`;
+  const expTitle = isMax ? '已达 5 星满级熟练度' : `对口岗位每干满 1 节气 +1 经验（当前 ${spec.exp}/${spec.need}）`;
+  return `
+    <div class="v-spec-row">
+      <span class="v-spec-tag" style="--spec-c:${spec.def.color}" title="${escapeHtml(tagTitle)}"><span class="v-spec-ico" aria-hidden="true">${spec.def.icon}</span><span>${escapeHtml(spec.name)}</span></span>
+      <span class="v-spec-stars tabular" title="${escapeHtml(starTitle)}">${starsText}</span>
+      <div class="v-spec-exp-wrap" title="${escapeHtml(expTitle)}">
+        <div class="v-spec-exp-track"><div class="v-spec-exp-fill ${isMax ? 'maxed' : ''}" style="width:${expPct}%"></div></div>
+        <span class="v-spec-exp-val tabular">${expText}</span>
+      </div>
+    </div>`;
+}
+
+export function renderRosterGalleryItemsHtml(state, { rosterFilter = 'all', rosterSpecFilter = 'all', rosterSearch = '' } = {}) {
   const roster = Array.isArray(VILLAGER_ROSTER) ? VILLAGER_ROSTER : [];
-  const activeRosterIds = new Set();
-  const activeNames = new Set();
+  const activeByRosterId = new Map();
+  const activeByName = new Map();
   for (const v of (state && Array.isArray(state.villagers) ? state.villagers : [])) {
-    if (v.rosterId) activeRosterIds.add(v.rosterId);
-    if (v.name) activeNames.add(v.name);
+    if (v.rosterId) activeByRosterId.set(v.rosterId, v);
+    if (v.name) activeByName.set(v.name, v);
   }
 
   const q = String(rosterSearch || '').trim().toLowerCase();
   const filtered = roster.filter((ch) => {
     if (rosterFilter !== 'all' && ch.tier !== rosterFilter) return false;
+    const liveV = (ch.rosterId && activeByRosterId.get(ch.rosterId)) || activeByName.get(ch.name) || null;
+    const spec = getVillagerSpecialty(liveV || ch);
+    if (rosterSpecFilter !== 'all' && (!spec || spec.id !== rosterSpecFilter)) return false;
     if (!q) return true;
     const toolName = TOOL_LABELS[resolveVillagerAppearance(ch).tool] || '';
     const tierName = TIER_LABELS[ch.tier] || '';
-    const hay = `${ch.name || ''} ${ch.role || ''} ${ch.bio || ''} ${toolName} ${tierName}`.toLowerCase();
+    const specName = spec ? spec.name : '';
+    const hay = `${ch.name || ''} ${ch.role || ''} ${ch.bio || ''} ${toolName} ${tierName} ${specName}`.toLowerCase();
     return hay.includes(q);
   });
 
   if (filtered.length === 0) {
+    const reason = rosterSearch ? `符合「${escapeHtml(rosterSearch)}」` : '符合当前筛选条件';
     return {
       matchCount: 0,
       totalCount: roster.length,
-      html: `<div class="roster-empty">未找到符合「${escapeHtml(rosterSearch)}」的社员档案，试试清空筛选条件。</div>`
+      html: `<div class="roster-empty">未找到${reason}的社员档案，试试清空筛选条件。</div>`
     };
   }
 
@@ -87,7 +118,9 @@ export function renderRosterGalleryItemsHtml(state, { rosterFilter = 'all', rost
     const tierLabel = TIER_LABELS[tier] || '社员';
     const app = resolveVillagerAppearance(ch);
     const toolLabel = TOOL_LABELS[app.tool] || '农具';
-    const inTeam = Boolean((ch.rosterId && activeRosterIds.has(ch.rosterId)) || activeNames.has(ch.name));
+    const liveV = (ch.rosterId && activeByRosterId.get(ch.rosterId)) || activeByName.get(ch.name) || null;
+    const inTeam = Boolean(liveV);
+    const spec = getVillagerSpecialty(liveV || ch);
 
     return `
       <article class="roster-card ${inTeam ? 'in-team' : ''}" data-roster-id="${escapeHtml(ch.rosterId || ch.name)}">
@@ -111,6 +144,7 @@ export function renderRosterGalleryItemsHtml(state, { rosterFilter = 'all', rost
             </div>
           </div>
         </div>
+        ${renderSpecialtyRowHtml(spec)}
         ${ch.bio ? `<p class="roster-bio" title="${escapeHtml(ch.bio)}">${escapeHtml(ch.bio)}</p>` : ''}
       </article>`;
   }).join('');
@@ -771,6 +805,7 @@ export function renderDrawerHtml({
   buildCategory = 'all',
   ledgerTab = 'team',
   rosterFilter = 'all',
+  rosterSpecFilter = 'all',
   rosterSearch = '',
   popSummary = null,
   isBlueprintUnlocked,
@@ -970,15 +1005,27 @@ export function renderDrawerHtml({
         half: 0,
         elder: 0
       };
+      const specCounts = Object.fromEntries(SPECIALTY_IDS.map((id) => [id, 0]));
+      const activeByRosterId = new Map();
+      const activeByName = new Map();
+      for (const v of (state && Array.isArray(state.villagers) ? state.villagers : [])) {
+        if (v.rosterId) activeByRosterId.set(v.rosterId, v);
+        if (v.name) activeByName.set(v.name, v);
+      }
       if (Array.isArray(VILLAGER_ROSTER)) {
         for (const ch of VILLAGER_ROSTER) {
           if (ch.tier && Object.prototype.hasOwnProperty.call(rosterCounts, ch.tier)) {
             rosterCounts[ch.tier] += 1;
           }
+          const liveV = (ch.rosterId && activeByRosterId.get(ch.rosterId)) || activeByName.get(ch.name) || null;
+          const sp = getVillagerSpecialty(liveV || ch);
+          if (sp && Object.prototype.hasOwnProperty.call(specCounts, sp.id)) {
+            specCounts[sp.id] += 1;
+          }
         }
       }
 
-      const gallery = renderRosterGalleryItemsHtml(state, { rosterFilter, rosterSearch });
+      const gallery = renderRosterGalleryItemsHtml(state, { rosterFilter, rosterSpecFilter, rosterSearch });
 
       const filterDefs = [
         { id: 'all', label: `全部 ${rosterCounts.all}` },
@@ -1007,12 +1054,31 @@ export function renderDrawerHtml({
               type="search"
               data-action="roster-search"
               value="${escapeHtml(rosterSearch)}"
-              placeholder="搜姓名 / 工种 / 简介…"
+              placeholder="搜姓名 / 工种 / 特长…"
               aria-label="搜索百人名录"
               autocomplete="off"
               spellcheck="false"
             />
             <span id="roster-match-count" class="roster-match-count tabular">共 ${gallery.matchCount}/${gallery.totalCount}</span>
+          </div>
+          <div class="roster-spec-filters" role="group" aria-label="社员特长筛选">
+            <button
+              class="roster-filter-btn spec-filter-btn ${rosterSpecFilter === 'all' ? 'active' : ''}"
+              data-action="roster-spec-filter"
+              data-spec="all"
+              aria-pressed="${rosterSpecFilter === 'all' ? 'true' : 'false'}"
+            >全部特长</button>
+            ${SPECIALTY_IDS.map((id) => {
+              const def = SPECIALTIES[id];
+              return `
+                <button
+                  class="roster-filter-btn spec-filter-btn ${rosterSpecFilter === id ? 'active' : ''}"
+                  data-action="roster-spec-filter"
+                  data-spec="${id}"
+                  style="--spec-c:${def.color}"
+                  aria-pressed="${rosterSpecFilter === id ? 'true' : 'false'}"
+                >${def.icon}${escapeHtml(def.name)} (${specCounts[id] || 0})</button>`;
+            }).join('')}
           </div>
         </div>`;
 
@@ -1100,6 +1166,7 @@ export function renderDrawerHtml({
             const appearance = resolveVillagerAppearance(v);
             const toolLabel = TOOL_LABELS[appearance.tool] || '农具';
             const bioText = v.bio || (rosterMatch && rosterMatch.bio) || '';
+            const spec = getVillagerSpecialty(v);
 
             return `
               <div class="v-card ${zone === 'sick' ? 'sick' : zone === 'low' ? 'low-stam' : ''}">
@@ -1114,6 +1181,7 @@ export function renderDrawerHtml({
                     <span class="v-tool-tag">${escapeHtml(toolLabel)}</span>
                     <span class="v-eff tabular">×${v.efficiency}</span>
                   </div>
+                  ${renderSpecialtyRowHtml(spec)}
                   ${bioText ? `<div class="v-bio" title="${escapeHtml(bioText)}">${escapeHtml(bioText)}</div>` : ''}
                   <div class="v-stam-row">
                     <div class="v-stam-track">

@@ -11,6 +11,15 @@ import {
   validatePlacement,
   recomputeSpatialSynergies
 } from './gridSystem.js';
+import {
+  getTileSpecialtyBonus,
+  getTeamSpecialtyBonus,
+  compareSpecialtyFit,
+  planSpecialistAssignments,
+  accrueSpecialtyTerm,
+  rollRecruitSpecialty
+} from './specialties.js';
+import { recordOrderHarvest, onOrdersTermAdvance, getReputationBonuses } from './orders.js';
 
 export function getStamp(state) {
   const term = getSolarTerm(state.termIndex);
@@ -129,7 +138,10 @@ export function getPopulationSummary(state) {
   const lastRecruitTerm = typeof state.lastRecruitTerm === 'number' ? state.lastRecruitTerm : -99;
   const totalTermsElapsed = typeof state.totalTermsElapsed === 'number' ? state.totalTermsElapsed : 0;
   const recruitOnCooldown = lastRecruitTerm >= totalTermsElapsed;
-  const canRecruitNow = hasDorm && vacant > 0 && !recruitOnCooldown && state.grain >= RECRUIT_COST_GRAIN;
+  // 声望档位加成（公社任务板 orders.js）：招募费折扣、自然迁入概率加成
+  const repBonus = getReputationBonuses(state);
+  const recruitCostGrain = Math.max(1, Math.round(RECRUIT_COST_GRAIN * repBonus.recruitCostMult));
+  const canRecruitNow = hasDorm && vacant > 0 && !recruitOnCooldown && state.grain >= recruitCostGrain;
 
   const migrationGrainThreshold = Math.max(state.grainWarningLine || 300, burnPerTerm * 2);
   const migrationReady =
@@ -146,7 +158,8 @@ export function getPopulationSummary(state) {
         0.35 +
         (state.morale >= 75 ? 0.20 : 0) +
         (state.morale >= 88 ? 0.15 : 0) +
-        (state.grain >= burnPerTerm * 4 ? 0.15 : 0)
+        (state.grain >= burnPerTerm * 4 ? 0.15 : 0) +
+        repBonus.migrationChanceBonus
       ).toFixed(4)
     );
   }
@@ -173,7 +186,7 @@ export function getPopulationSummary(state) {
     hasDorm,
     burnPerTerm,
     canRecruitNow,
-    recruitCostGrain: RECRUIT_COST_GRAIN,
+    recruitCostGrain,
     recruitOnCooldown,
     migrationReady,
     migrationChance,
@@ -222,7 +235,8 @@ export function createRecruitVillager(state, rng = Math.random) {
     stamina: 92,
     assignedTileId: null,
     workpoints: 0,
-    sickTerms: 0
+    sickTerms: 0,
+    specialty: rollRecruitSpecialty(state, chosen, seq)
   };
 }
 
@@ -256,13 +270,13 @@ export function recruitVillager(state, tileId = null, rng = Math.random) {
     state.lastToast = msg;
     return { ok: false, msg };
   }
-  if (state.grain < RECRUIT_COST_GRAIN) {
-    const msg = `集体口粮不足（招募需 ${RECRUIT_COST_GRAIN} 斤）`;
+  if (state.grain < summary.recruitCostGrain) {
+    const msg = `集体口粮不足（招募需 ${summary.recruitCostGrain} 斤）`;
     state.lastToast = msg;
     return { ok: false, msg };
   }
 
-  state.grain -= RECRUIT_COST_GRAIN;
+  state.grain -= summary.recruitCostGrain;
   state.lastRecruitTerm = state.totalTermsElapsed;
   const villager = createRecruitVillager(state, rng);
   state.villagers.push(villager);
@@ -273,7 +287,7 @@ export function recruitVillager(state, tileId = null, rng = Math.random) {
   addChronicle(
     state,
     `喜迎新社员：${villager.name}`,
-    `集体备粮 ${RECRUIT_COST_GRAIN} 斤安家落户，「${villager.name}」（${villager.role}，效率 ${villager.efficiency}）正式加入第三小队！`
+    `集体备粮 ${summary.recruitCostGrain} 斤安家落户，「${villager.name}」（${villager.role}，效率 ${villager.efficiency}）正式加入第三小队！`
   );
   pushFeedback(state, { type: 'recruit', tileId: targetDorm.id, text: '+1 新社员', tone: 'gold' });
   return { ok: true, villager, tileId: targetDorm.id, msg };
@@ -774,6 +788,8 @@ export function quickAssignToTile(state, tileId) {
     return { ok: false, msg: '当前无闲置社员，请先从其他地块调人或让疲劳社员休整' };
   }
   const sortPool = (pool) => [...pool].sort((a, b) => {
+    const specFit = compareSpecialtyFit(state, tile, a, b); // 社员特长：对口者优先
+    if (specFit !== 0) return specFit;
     if (tile.kind === 'research') {
       if (a.tier === 'tech') return -1;
       if (b.tier === 'tech') return 1;
@@ -829,13 +845,17 @@ export function autoAssignIdleVillagers(state) {
   }
 
   const eligible = state.tiles.filter((t) => t.fog !== 'shrouded' && t.maxWorkers > 0);
+  let assigned = 0;
+  // 社员特长：先把闲置的对口专长社员派往对口地块
+  for (const p of planSpecialistAssignments(state, eligible, getIdleVillagers(state))) {
+    if (assignVillager(state, p.villagerId, p.tileId).ok) assigned += 1;
+  }
   const priorityOrder = [
     ...eligible.filter((t) => t.fog === 'unlocked' && t.kind === 'field'),
     ...eligible.filter((t) => t.fog === 'preview'),
     ...eligible.filter((t) => t.fog === 'unlocked' && (t.kind === 'livestock' || t.kind === 'research' || t.kind === 'self_plot'))
   ];
 
-  let assigned = 0;
   for (const tile of priorityOrder) {
     if (getIdleVillagers(state).length === 0) break;
     if (getTileWorkers(state, tile.id).length === 0) {
@@ -893,7 +913,8 @@ export function applyManure(state, tileId) {
     return { ok: false, msg: '农家肥不足，请建造并派人照看「集体畜圈」积肥' };
   }
   state.manure -= 1;
-  tile.fertility = Math.min(100, tile.fertility + 18);
+  const manureSpec = getTileSpecialtyBonus(state, tile).manureApply; // 社员特长：积肥能手
+  tile.fertility = Math.min(100, tile.fertility + Math.round(18 * (1 + manureSpec)));
   state.lastToast = `向「${tile.name}」施用 1 份农家肥，地力升至 ${Math.round(tile.fertility)}！`;
   return { ok: true, msg: state.lastToast };
 }
@@ -911,7 +932,8 @@ export function emergencyWater(state, tileId) {
     return { ok: false, msg: '驻地社员体力透支，无法强行挑水' };
   }
   workers.forEach((w) => { w.stamina = Math.max(10, w.stamina - 8); });
-  tile.moisture = Math.min(100, tile.moisture + 24);
+  const waterSpec = getTileSpecialtyBonus(state, tile, { workers }).water; // 社员特长：水利能手
+  tile.moisture = Math.min(100, tile.moisture + Math.round(24 * (1 + waterSpec)));
   state.workpoints += 10;
   state.seasonWorkpoints += 10;
   state.lastToast = `组织社员突击挑水灌溉「${tile.name}」，墒情升至 ${Math.round(tile.moisture)}！`;
@@ -1171,8 +1193,13 @@ export function computeCropYieldBreakdown(state, tile, crop) {
   const fGranary = hasGranaryAura ? 1.06 : 1.0;
   if (hasGranaryAura) tags.push('粮仓+6%');
 
+  // 社员特长：对口在岗社员按星级增产
+  const specYield = getTileSpecialtyBonus(state, tile, { cropId: tile.cropId ? crop.id : null }).yield; // 休耕地不计
+  const fSpecialty = 1 + specYield;
+  if (specYield > 0) tags.push(`社员特长+${Math.round(specYield * 100)}%`);
+
   const total = Math.round(
-    crop.baseYield * fFertility * fMoisture * fTiming * fPaddy * fMorale * fTechHouse * fGranary
+    crop.baseYield * fFertility * fMoisture * fTiming * fPaddy * fMorale * fTechHouse * fGranary * fSpecialty
   );
   return { total, tags };
 }
@@ -1248,7 +1275,8 @@ export function tickDay(state, rng = Math.random) {
     const workerPower = workers.reduce((sum, w) => sum + w.efficiency * (w.stamina < 25 ? 0.6 : 1.0), 0);
     const isContestTarget = state.contest.active && state.contest.targetTileId === tile.id;
     const contestBoost = isContestTarget ? 1.35 : 1.0;
-    const delta = workerPower * 1.65 * globalMult * contestBoost * tractorBonus;
+    const specBuild = 1 + getTileSpecialtyBonus(state, tile, { workers }).build; // 社员特长：施工提速
+    const delta = workerPower * 1.65 * globalMult * contestBoost * tractorBonus * specBuild;
     const grainNeeded = (delta / tile.projectRequired) * (tile.projectGrainCost || 0);
     if (grainNeeded > 0 && state.grain < grainNeeded * 0.5) {
       stalledPreviewIds.add(tile.id);
@@ -1321,7 +1349,8 @@ export function tickDay(state, rng = Math.random) {
 
     // 3a. 在建工程施工推进
     if (tile.fog === 'preview' && workerPower > 0) {
-      const delta = workerPower * 1.65 * globalMult * contestBoost * tractorBonus;
+      const specBuild = 1 + getTileSpecialtyBonus(state, tile, { workers }).build; // 社员特长：施工提速
+      const delta = workerPower * 1.65 * globalMult * contestBoost * tractorBonus * specBuild;
       const grainNeeded = (delta / tile.projectRequired) * (tile.projectGrainCost || 0);
       if (grainNeeded <= 0 || state.grain >= grainNeeded * 0.5) {
         tile.grainStalled = false;
@@ -1345,6 +1374,7 @@ export function tickDay(state, rng = Math.random) {
       let rate = workerPower > 0 ? 4.8 * workerPower : 1.0;
       const lv = (state.buildingLevels && state.buildingLevels[tile.id]) || tile.level || 1;
       rate *= (lv === 3 ? 2.0 : lv === 2 ? 1.6 : 1.0);
+      if (workerPower > 0) rate *= 1 + getTileSpecialtyBonus(state, tile, { workers }).manureRate; // 社员特长：饲养员/积肥能手
       tile.manureProgress = (tile.manureProgress || 0) + rate;
       if (tile.manureProgress >= 100) {
         tile.manureProgress -= 100;
@@ -1372,7 +1402,8 @@ export function tickDay(state, rng = Math.random) {
     if (tile.kind === 'research' && tile.fog === 'unlocked') {
       if (workerPower > 0) {
         const hasTechWorker = workers.some((w) => w.tier === 'tech');
-        const researchPts = workerPower * 1.4 * (hasTechWorker ? 1.5 : 1.0);
+        const researchPts = workerPower * 1.4 * (hasTechWorker ? 1.5 : 1.0)
+          * (1 + getTileSpecialtyBonus(state, tile, { workers }).research); // 社员特长：农技员
         state.workpoints += researchPts;
         state.seasonWorkpoints += researchPts;
       }
@@ -1490,6 +1521,7 @@ export function harvestField(state, tile) {
   const yieldAmount = computeCropYield(state, tile, crop);
   state.grain = Math.min(state.grainCap, state.grain + yieldAmount);
   state.seasonGrainHarvested += yieldAmount;
+  recordOrderHarvest(state, crop.id, yieldAmount, tile.id);
 
   // 12m 内集体畜圈光环：地力衰减 -20%
   let fertDelta = crop.fertilityDelta;
@@ -1501,7 +1533,8 @@ export function harvestField(state, tile) {
   // 收获记工分（12m 内晒谷石碾场光环 +15%）
   const baseHarvestWp = Math.max(10, Math.round(yieldAmount * 0.08));
   const hasThreshing = Boolean(tile.synergies && tile.synergies.threshing);
-  const harvestWp = hasThreshing ? Math.round(baseHarvestWp * 1.15) : baseHarvestWp;
+  const scorerBonus = getTeamSpecialtyBonus(state, 'harvestWp').value; // 社员特长：记分员
+  const harvestWp = Math.round((hasThreshing ? Math.round(baseHarvestWp * 1.15) : baseHarvestWp) * (1 + scorerBonus));
   state.workpoints += harvestWp;
   state.seasonWorkpoints += harvestWp;
 
@@ -1551,6 +1584,8 @@ function advanceTerm(state, rng) {
 
   const term = getSolarTerm(state.termIndex);
 
+  applySpecialtyTermProgress(state); // 社员特长：对口岗位干满一个节气累积熟练度
+
   state.villagers.forEach((v) => {
     if (v.sickTerms > 0) v.sickTerms -= 1;
   });
@@ -1566,6 +1601,9 @@ function advanceTerm(state, rng) {
       t.oxHealth = Math.max(30, Math.min(100, t.oxHealth + oxDelta));
     }
   });
+
+  // 公社任务板：到期结算（只扣少量声望）+ 补单（不弹窗）
+  onOrdersTermAdvance(state);
 
   if (state.contest.active) {
     state.contest.remainingTerms -= 1;
@@ -1602,7 +1640,8 @@ function advanceTerm(state, rng) {
   }
 
   if (state.termIndex >= 9 && state.termIndex <= 12 && !hasTech(state, 'granary_expand') && state.grain > 600) {
-    const spoil = Math.round((state.grain - 600) * 0.03);
+    const keeperGuard = getTeamSpecialtyBonus(state, 'spoilGuard').value; // 社员特长：保管员
+    const spoil = Math.round((state.grain - 600) * 0.03 * (1 - keeperGuard));
     if (spoil > 0) {
       state.grain = Math.max(0, state.grain - spoil);
       state.lastToast = `盛夏防潮预警：粮仓未完成防潮扩容，存粮受潮损耗 ${spoil} 斤！`;
@@ -1707,6 +1746,18 @@ function advanceTerm(state, rng) {
       return;
     }
   }
+}
+
+function applySpecialtyTermProgress(state) {
+  const levelUps = accrueSpecialtyTerm(state);
+  levelUps.forEach((u) => {
+    const tileId = u.tileId || (state.tiles.find((t) => t.kind === 'hq') || {}).id || null;
+    pushFeedback(state, { type: 'proficiency', tileId, text: `${u.name} ${u.specName}★${u.stars}`, tone: 'gold' });
+    if (u.stars >= 3) {
+      addChronicle(state, `社员练成${u.title}：${u.name}`, `「${u.name}」在本行当里越干越精，${u.specName}熟练度升至 ${u.stars} 星（${u.title}），对口岗位加成再上一层！`);
+    }
+  });
+  return levelUps;
 }
 
 function runSeasonSettlement(state, termName) {

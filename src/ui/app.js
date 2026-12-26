@@ -69,6 +69,19 @@ import {
   triggerTermTransition,
   attachSheetSwipeDismiss
 } from './fxJuice.js';
+import {
+  ensureOfflineState,
+  stampSaveTime,
+  settleOffline,
+  getSuperviseCost,
+  canSupervise,
+  claimOfflineBonus,
+  OFFLINE_MIN_MS
+} from '../engine/offline.js';
+import { showOfflineReport, isOfflineReportOpen } from './offlineView.js';
+import { ensureSpecialtyState } from '../engine/specialties.js';
+import { ensureOrdersState, deliverOrder, abandonOrder } from '../engine/orders.js';
+import { getOrdersHudKey, getOrdersPanelKey, renderOrdersDrawerHtml } from './ordersView.js';
 
 // 升级存档版本号：自由摆放沙盘体系采用动态坐标与 roads 数组
 const SAVE_KEY = 'farm_chronicles_three_v2';
@@ -77,12 +90,16 @@ const isLandscapePhone = () => window.innerHeight <= 540 && window.innerWidth > 
 const _projVec = new THREE.Vector3();
 
 let state = loadState();
+// 离线出工结算：读档后立即规范化并结算（须在下方各类 UI 快照之前，避免收成飘字/资源脉冲刷屏）
+ensureOfflineState(state);
+settleOffline(state, Date.now());
 let lastTermStamp = `${state.year}|${state.termIndex}`;
 let lastRedFlagCount = state.redFlags || 0;
 let openDrawer = null;
 let buildCategory = 'all';
 let ledgerTab = 'team';
 let rosterFilter = 'all';
+let rosterSpecFilter = 'all';
 let rosterSearch = '';
 // 建造 / 搬迁 / 拆路 实时预览状态（由 Engine3D.onPlacementUpdate 同步）
 let placementInfo = null;
@@ -159,6 +176,8 @@ function loadState() {
         if (typeof p.nextEntitySeq !== 'number') p.nextEntitySeq = 20;
         if (typeof p.lastRecruitTerm !== 'number') p.lastRecruitTerm = -99;
         if (typeof p.nextVillagerSeq !== 'number') p.nextVillagerSeq = p.villagers.length + 1;
+        ensureSpecialtyState(p);
+        ensureOrdersState(p);
         return p;
       }
     }
@@ -170,6 +189,8 @@ function loadState() {
 
 function saveState() {
   try {
+    // 页面隐藏期间保留「离开那一刻」的时间戳，回来/重开时按真实离队时长结算
+    if (typeof document === 'undefined' || !document.hidden) stampSaveTime(state);
     localStorage.setItem(SAVE_KEY, JSON.stringify(state));
   } catch {
     // ignore
@@ -632,7 +653,7 @@ function initHudMounts() {
     const gridEl = mounts.panel.querySelector('#roster-grid');
     const countEl = mounts.panel.querySelector('#roster-match-count');
     if (gridEl) {
-      const res = renderRosterGalleryItemsHtml(state, { rosterFilter, rosterSearch });
+      const res = renderRosterGalleryItemsHtml(state, { rosterFilter, rosterSpecFilter, rosterSearch });
       gridEl.innerHTML = res.html;
       if (countEl) countEl.textContent = `共 ${res.matchCount}/${res.totalCount}`;
       const popSummary = getPopulationSummary(state);
@@ -644,8 +665,10 @@ function initHudMounts() {
 }
 
 function buildRosterPanelKey(mobile, popSummary) {
-  const teamSig = (state.villagers || []).map((v) => v.rosterId || v.name).join(',');
-  return `drawer|ledger|roster|${mobile}|${ledgerTab}|${rosterFilter}|${rosterSearch}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${teamSig}`;
+  const teamSig = (state.villagers || [])
+    .map((v) => `${v.rosterId || v.name}:${v.specialty ? `${v.specialty.id}.${v.specialty.stars}.${v.specialty.exp}` : ''}`)
+    .join(',');
+  return `drawer|ledger|roster|${mobile}|${ledgerTab}|${rosterFilter}|${rosterSpecFilter}|${rosterSearch}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${teamSig}`;
 }
 
 function bindWorldLabelDragPassthrough() {
@@ -931,7 +954,7 @@ function renderHud() {
   }
 
   // 2. 顶部主控条与五列资源条
-  const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${grainFloor}|${fc.runwayTerms}|${gd}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.burnPerTerm}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.pop}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}`;
+  const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${grainFloor}|${fc.runwayTerms}|${gd}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.burnPerTerm}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.pop}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}|${getOrdersHudKey(state)}`;
   if (topKey !== mountKeys.top) {
     mountKeys.top = topKey;
     mounts.top.innerHTML = renderTopHudHtml({
@@ -1027,12 +1050,14 @@ function renderHud() {
       if (ledgerTab === 'roster') {
         panelKey = buildRosterPanelKey(mobile, popSummary);
       } else {
-        panelKey = `drawer|ledger|team|${mobile}|${ledgerTab}|${state.selectedTileId}|${selTile ? selTile.fog : ''}|${grainFloor}|${idleCount}|${tired.length}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.hasDorm}|${popSummary.canRecruitNow}|${popSummary.recruitOnCooldown}|${popSummary.migrationReady}|${popSummary.migrationReason || ''}|${state.lastRecruitTerm ?? -1}|${state.villagers.map((v) => `${v.id}:${v.assignedTileId || ''}:${Math.round(v.stamina)}:${Math.floor(v.workpoints)}:${v.sickTerms}`).join(',')}`;
+        panelKey = `drawer|ledger|team|${mobile}|${ledgerTab}|${state.selectedTileId}|${selTile ? selTile.fog : ''}|${grainFloor}|${idleCount}|${tired.length}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.hasDorm}|${popSummary.canRecruitNow}|${popSummary.recruitOnCooldown}|${popSummary.migrationReady}|${popSummary.migrationReason || ''}|${state.lastRecruitTerm ?? -1}|${state.villagers.map((v) => `${v.id}:${v.assignedTileId || ''}:${Math.round(v.stamina)}:${Math.floor(v.workpoints)}:${v.sickTerms}:${v.specialty ? `${v.specialty.id}.${v.specialty.stars}.${v.specialty.exp}` : ''}`).join(',')}`;
       }
     } else if (openDrawer === 'contest') {
       panelKey = `drawer|contest|${state.contest.active}|${state.contest.targetTileId}|${state.contest.remainingTerms}|${state.contest.cooldownTerms}|${state.redFlags}|${grainFloor}|${Math.floor(state.seasonWorkpoints)}|${state.hadSickThisSeason}|${state.tiles.map((t) => `${t.id}:${t.fog}:${getTileWorkers(state, t.id).length}`).join(',')}`;
     } else if (openDrawer === 'tech') {
       panelKey = `drawer|tech|${state.techs.join(',')}|${grainFloor}|${wpFloor}|${state.tiles.map((t) => `${t.id}:${t.kind}:${t.fog}`).join(',')}`;
+    } else if (openDrawer === 'orders') {
+      panelKey = getOrdersPanelKey(state, mobile);
     } else {
       panelKey = `drawer|chronicle|${state.year}|${grainFloor}|${state.redFlags}|${ms.map((m) => `${m.done}:${m.detail}`).join('|')}|${state.chronicle.length}|${state.chronicle[0]?.stamp || ''}|${state.chronicle[0]?.title || ''}`;
     }
@@ -1076,7 +1101,7 @@ function renderHud() {
       popSummary.migrationReady,
       popSummary.migrationReason || '',
       state.lastRecruitTerm ?? -1,
-      workers.map((w) => `${w.id}:${Math.round(w.stamina)}`).join(',')
+      workers.map((w) => `${w.id}:${Math.round(w.stamina)}:${w.specialty ? w.specialty.stars : 1}`).join(',')
     ].join('|');
   }
 
@@ -1096,6 +1121,8 @@ function renderHud() {
     if (placementActive) {
       const catItem = placementInfo.typeId ? BUILDING_CATALOG[placementInfo.typeId] : null;
       html = renderBuildBarHtml({ placement: placementInfo, catalogItem: catItem, mobile });
+    } else if (openDrawer === 'orders') {
+      html = renderOrdersDrawerHtml({ state, enterAnim });
     } else if (openDrawer) {
       html = renderDrawerHtml({
         state,
@@ -1105,6 +1132,7 @@ function renderHud() {
         buildCategory,
         ledgerTab,
         rosterFilter,
+        rosterSpecFilter,
         rosterSearch,
         popSummary,
         isBlueprintUnlocked,
@@ -1307,6 +1335,11 @@ document.addEventListener('click', (e) => {
     case 'roster-filter':
       sfx.tap();
       rosterFilter = el.dataset.filter || 'all';
+      renderHud();
+      return;
+    case 'roster-spec-filter':
+      sfx.tap();
+      rosterSpecFilter = el.dataset.spec || 'all';
       renderHud();
       return;
     case 'start-build': {
@@ -1628,6 +1661,65 @@ document.addEventListener('click', (e) => {
       }
       break;
     }
+    case 'order-deliver': {
+      haptic(16);
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      const fx = rect ? rect.left + rect.width * 0.5 : window.innerWidth * 0.5;
+      const fy = rect ? rect.top + rect.height * 0.5 : window.innerHeight * 0.5;
+      const res = deliverOrder(state, el.dataset.order);
+      if (handleSimAction(res, {
+        onOk: (r) => {
+          sfx.upgrade();
+          const rw = (r && r.reward) || {};
+          if (rw.workpoints) {
+            launchFlyingTokens({
+              fromX: fx,
+              fromY: fy,
+              targetSelector: '#res-val-workpoints',
+              count: 5,
+              kind: 'workpoints',
+              onArrive: () => triggerResBump('workpoints', 'bump-up')
+            });
+          }
+          if (rw.grain) {
+            launchFlyingTokens({
+              fromX: fx,
+              fromY: fy,
+              targetSelector: '#res-val-grain',
+              count: 5,
+              kind: 'grain',
+              onArrive: () => triggerResBump('grain', 'bump-up')
+            });
+          }
+          if (rw.manure) {
+            launchFlyingTokens({
+              fromX: fx,
+              fromY: fy,
+              targetSelector: '#res-val-manure',
+              count: 3,
+              kind: 'manure',
+              onArrive: () => triggerResBump('manure', 'bump-up')
+            });
+          }
+          if (r && r.tierChange && r.tierChange.up) {
+            triggerSealStamp({ label: r.tierChange.tier.name, sub: '公社表彰 · 声望晋级', tone: 'gold' });
+          } else {
+            triggerSealStamp({ label: '任务已交付', sub: r?.order?.title || '', tone: 'red' });
+          }
+        }
+      })) {
+        markDirty();
+      }
+      break;
+    }
+    case 'order-reroll': {
+      haptic(10);
+      const res = abandonOrder(state, el.dataset.order);
+      if (handleSimAction(res, { onOk: () => sfx.tap() })) {
+        markDirty();
+      }
+      break;
+    }
     case 'toggle-autopause':
       sfx.tap();
       state.autoPause = !state.autoPause;
@@ -1636,6 +1728,7 @@ document.addEventListener('click', (e) => {
       sfx.tap();
       exitBuildFlow();
       state = createInitialState();
+      ensureOfflineState(state);
       lastFeedbackId = getMaxFeedbackId(state);
       lastTermStamp = `${state.year}|${state.termIndex}`;
       lastRedFlagCount = state.redFlags || 0;
@@ -1643,6 +1736,7 @@ document.addEventListener('click', (e) => {
       buildCategory = 'all';
       ledgerTab = 'team';
       rosterFilter = 'all';
+      rosterSpecFilter = 'all';
       rosterSearch = '';
       panelMode = 'none';
       cropPickerOpen = false;
@@ -1728,8 +1822,62 @@ if (state.lastToast) showToast(state.lastToast);
 renderHud();
 scheduleMeasureBounds();
 
+// ---- 离线出工结算：出工日志弹窗 + 隐藏/关闭页面存档 + 定时存档 ----
+function presentOfflineReport() {
+  const rep = state.offline && state.offline.report;
+  if (!rep) return;
+  showOfflineReport({
+    report: rep,
+    pendingBonus: state.offline.pendingBonus,
+    superviseCost: getSuperviseCost(state),
+    canSupervise: canSupervise(state),
+    onChoose: (mode) => {
+      const res = claimOfflineBonus(state, mode);
+      if (!res.ok) {
+        showToast(res.msg, { tone: 'error', shake: true });
+        return res;
+      }
+      haptic(10);
+      if (mode === 'supervise') sfx.upgrade();
+      else sfx.tap();
+      showToast(res.msg);
+      saveState();
+      renderHud();
+      return res;
+    }
+  });
+}
+presentOfflineReport();
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stampSaveTime(state);
+    saveState();
+    return;
+  }
+  if (isOfflineReportOpen() || typeof state.lastSavedAt !== 'number') return;
+  if (Date.now() - state.lastSavedAt < OFFLINE_MIN_MS) return;
+  const rep = settleOffline(state, Date.now());
+  if (!rep) return;
+  lastFeedbackId = getMaxFeedbackId(state);
+  lastTermStamp = `${state.year}|${state.termIndex}`;
+  lastRedFlagCount = state.redFlags || 0;
+  resetResourceSnapshot();
+  markDirty();
+  showToast(state.lastToast);
+  saveState();
+  renderHud();
+  presentOfflineReport();
+});
+window.addEventListener('beforeunload', saveState);
+window.addEventListener('pagehide', saveState);
+setInterval(() => {
+  if (!document.hidden) saveState();
+}, 20000);
+
 setInterval(() => {
   if (state.speed === 0 || state.activeModal) return;
+  if (document.hidden || isOfflineReportOpen()) return; // 离线结算接管隐藏期间；出工日志未合上时暂停
   const steps = state.speed === 4 ? 4 : state.speed === 2 ? 2 : 1;
   for (let i = 0; i < steps; i++) {
     if (state.activeModal) break;

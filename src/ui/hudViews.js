@@ -4,6 +4,12 @@ import { icon, seasonKey } from './icons.js';
 import { renderVillagerPortraitSvg } from './villagerPortrait.js';
 import { CROPS } from '../data/crops.js';
 import { DAYS_PER_TERM } from '../data/solarTerms.js';
+import { renderOrdersHudButtonHtml } from './ordersView.js';
+import {
+  getMatchingSpecialtiesForTile,
+  getIdleMatchingVillagers,
+  getVillagerSpecialty
+} from '../engine/specialties.js';
 
 function formatRunway(runwayTerms) {
   if (!Number.isFinite(runwayTerms)) return '充裕';
@@ -127,6 +133,7 @@ export function renderTopHudHtml({
           <button id="btn-speed-2" class="speed-btn tabular ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2" title="2倍速 (2)">2×</button>
           <button id="btn-speed-4" class="speed-btn tabular ${state.speed === 4 ? 'active' : ''}" data-action="speed" data-val="4" title="4倍速 (4)">4×</button>
         </div>
+        ${renderOrdersHudButtonHtml({ state, mobile })}
         <button id="btn-mute" class="mute-btn ${muted ? 'muted' : ''}" data-action="toggle-mute" title="${muted ? '开启音效' : '静音'}" aria-label="${muted ? '开启音效' : '静音'}">${icon(muted ? 'sound-off' : 'sound-on', { size: 16 })}</button>
       </div>
 
@@ -495,10 +502,22 @@ export function renderQuickBarHtml({
   if (tile.fog !== 'shrouded' && tile.maxWorkers > 0) {
     const full = workers.length >= tile.maxWorkers;
     const canFill = !full && idleCount > 0;
+    const matchSpecs = getMatchingSpecialtiesForTile(tile);
+    const idleMatched = getIdleMatchingVillagers(state, tile);
+    const primaryNames = matchSpecs.slice(0, mobile ? 1 : 2).map((s) => s.name).join('/');
+    const allNames = matchSpecs.map((s) => s.name).join('、');
+    const plusTip = allNames
+      ? `派驻一人（对口：${allNames}${idleMatched.length > 0 ? `，闲置对口${idleMatched.length}人` : ''}）`
+      : '派驻一人';
+    const specHintHtml = primaryNames
+      ? `<span class="qb-spec-hint ${idleMatched.length > 0 ? 'has-match' : ''}" title="${`对口特长：${allNames}${idleMatched.length > 0 ? `（当前有 ${idleMatched.length} 名闲置对口社员，点 + 优先派入）` : ''}`.replace(/"/g, '&quot;')}">对口：${primaryNames}</span>`
+      : '';
     const pipsHtml = workers.length > 0
       ? `<span class="qb-pips qb-avatars" aria-label="在岗社员">${workers.map((w) => {
         const ringCls = w.sickTerms > 0 ? 'sick' : w.stamina < 28 ? 'low' : w.stamina < 55 ? 'mid' : 'high';
-        const tip = `${w.name || '社员'} (${w.role || '社员'}) 体力${Math.round(w.stamina)}`.replace(/"/g, '&quot;');
+        const sp = getVillagerSpecialty(w);
+        const spText = sp ? ` · ${sp.name}★${sp.stars}` : '';
+        const tip = `${w.name || '社员'} (${w.role || '社员'}${spText}) 体力${Math.round(w.stamina)}`.replace(/"/g, '&quot;');
         return `<span class="qb-avatar-ring ${ringCls}" title="${tip}">${renderVillagerPortraitSvg(w, { size: 22, className: 'qb-avatar-svg' })}</span>`;
       }).join('')}</span>`
       : '';
@@ -509,7 +528,8 @@ export function renderQuickBarHtml({
           <span class="qb-step-val tabular">${workers.length}/${tile.maxWorkers}${mobile ? '' : '人'}</span>
           ${pipsHtml}
         </div>
-        <button id="qb-plus" class="qb-step-btn ${canFill ? 'primary' : ''}" data-action="quick-assign" data-tile="${tile.id}" ${full || idleCount === 0 ? 'disabled' : ''} title="派驻一人" aria-label="派驻一人">${icon('zoom-in', { size: 14 })}</button>
+        <button id="qb-plus" class="qb-step-btn ${canFill ? 'primary' : ''}" data-action="quick-assign" data-tile="${tile.id}" ${full || idleCount === 0 ? 'disabled' : ''} title="${plusTip.replace(/"/g, '&quot;')}" aria-label="${plusTip.replace(/"/g, '&quot;')}">${icon('zoom-in', { size: 14 })}</button>
+        ${specHintHtml}
         ${canFill && tile.maxWorkers - workers.length > 1 ? `<button id="qb-fill" class="qb-chip-btn" data-action="fill-tile" data-tile="${tile.id}" title="一键派满">${mobile ? '满' : `${icon('fill-all', { size: 12 })}<span>满员</span>`}</button>` : ''}
       </div>`;
   }
