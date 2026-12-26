@@ -3,8 +3,25 @@ import { CROPS } from '../data/crops.js';
 import { STAGE1_TECHS } from '../data/tech.js';
 import { STAGE1_EVENTS } from '../data/events.js';
 import { isWinterTerm } from '../data/solarTerms.js';
+import {
+  BUILDING_CATALOG,
+  BUILDABLE_IDS,
+  BUILDING_CATEGORIES
+} from '../data/buildingCatalog.js';
 
 const CN_INDEX = ['一', '二', '三', '四', '五', '六'];
+
+const KIND_CN_NAME = {
+  hq: '村口大队部',
+  granary: '分粮仓',
+  livestock: '集体畜圈',
+  research: '赤脚农技站',
+  outpost: '农机驿棚',
+  canal: '古渠水闸',
+  well: '电灌机井',
+  dorm: '社员砖瓦院',
+  threshing: '晒谷石碾场'
+};
 
 function stripParen(str) {
   return String(str || '').replace(/（.*）/, '');
@@ -28,6 +45,13 @@ function tierIconName(tier) {
 
 function cropIconName(cropId) {
   return `crop-${cropId}`;
+}
+
+function blueprintIconName(id, item) {
+  if (id === 'dorm') return 'dorm';
+  if (id === 'threshing') return 'threshing';
+  if (item && item.isRoad) return 'road';
+  return (item && item.icon) || 'tab-build';
 }
 
 function branchMeta(branch) {
@@ -99,17 +123,17 @@ function extractEffectChips(hint) {
   if (/自留地.*暂缓/.test(text)) push('neg', '自留地暂缓');
 
   // Contextual / conditional highlights
-  if (/显露\s*D1/.test(text)) push('info', '显露 D1 梯田');
+  if (/显露\s*D1|山地层叠梯田|梯田.*解锁/.test(text)) push('info', '解锁梯田蓝图');
   if (/不耗(?:社员)?体力|不消耗口粮和体力/.test(text)) push('info', '不耗体力');
   if (/不耗农家肥/.test(text)) push('info', '不耗农家肥');
   if (/若.*农家肥/.test(text)) push('info', '视农家肥存量');
-  if (/若\s*A2\s*粮仓/.test(text)) push('info', '需防潮粮仓/科技');
+  if (/若\s*A2\s*粮仓|粮仓/.test(text)) push('info', '视防潮粮仓/科技');
 
   return chips;
 }
 
 /* ============================================================================
- * 1. Bottom 4-Tab Icon Dock
+ * 1. Bottom 5-Tab Icon Dock (Build / Ledger / Contest / Tech / Chronicle)
  * ============================================================================ */
 export function renderDockHtml({
   openDrawer = null,
@@ -117,19 +141,30 @@ export function renderDockHtml({
   techCount = 0,
   techTotal = STAGE1_TECHS.length,
   msDone = 0,
+  villagerCount = 10,
   ledgerAlert = false,
   contestActive = false,
   techReady = false
 } = {}) {
-  const icoSize = mobile ? 18 : 16;
+  const icoSize = mobile ? 17 : 16;
   const tabs = [
+    {
+      id: 'tab-build',
+      drawer: 'build',
+      ico: 'tab-build',
+      label: mobile ? '营造' : '营造图鉴',
+      shortLabel: '营造',
+      badge: '',
+      extraCls: 'dock-btn-build',
+      dotCls: ''
+    },
     {
       id: 'tab-ledger',
       drawer: 'ledger',
       ico: 'tab-ledger',
       label: mobile ? '账本' : '账本派工',
       shortLabel: '账本',
-      badge: '10',
+      badge: String(villagerCount),
       dotCls: ledgerAlert ? 'warn' : ''
     },
     {
@@ -166,10 +201,11 @@ export function renderDockHtml({
     <nav class="hud-dock" aria-label="核心工作台">
       ${tabs.map((t) => {
         const active = openDrawer === t.drawer;
+        const btnCls = ['dock-btn', t.extraCls || '', active ? 'active' : ''].filter(Boolean).join(' ');
         return `
           <button
             id="${t.id}"
-            class="dock-btn ${active ? 'active' : ''}"
+            class="${btnCls}"
             data-action="drawer"
             data-drawer="${t.drawer}"
             aria-pressed="${active ? 'true' : 'false'}"
@@ -289,6 +325,33 @@ export function renderInspectorHtml({
     const moistLow = moistVal < 36;
     const cropPct = Math.round(tile.cropProgress || 0);
 
+    const synChips = [];
+    if (tile.irrigated) {
+      synChips.push({ cls: 'syn-water', ico: 'water-drop', label: '渠灌保墒' });
+    }
+    if (tile.soilType === 'paddy') {
+      synChips.push({ cls: 'syn-water', ico: 'crop-rice', label: '水田稻作+15%' });
+    } else if (tile.soilType === 'terrace') {
+      synChips.push({ cls: 'syn-green', ico: 'soil', label: '梯田抗旱保水' });
+    }
+    const syn = tile.synergies;
+    if (syn && typeof syn === 'object') {
+      if (syn.granary) synChips.push({ cls: 'syn-gold', ico: 'granary', label: '分粮仓 · 产粮+6%' });
+      if (syn.livestock) synChips.push({ cls: 'syn-green', ico: 'ox', label: '畜圈 · 地力衰减-20%' });
+      if (syn.research) synChips.push({ cls: 'syn-blue', ico: 'tab-tech', label: '农技站 · 长势+10%' });
+      if (syn.threshing) synChips.push({ cls: 'syn-gold', ico: 'threshing', label: '石碾场 · 工分+15%' });
+    }
+
+    const synHtml = synChips.length > 0
+      ? `
+        <div class="insp-synergy-box" aria-label="空间协同加成">
+          <span class="insp-syn-title">空间加成</span>
+          <div class="insp-syn-chips">
+            ${synChips.map((c) => `<span class="syn-chip ${c.cls}">${icon(c.ico, { size: 11 })}<span>${c.label}</span></span>`).join('')}
+          </div>
+        </div>`
+      : '';
+
     body = `
       <div class="stat-grid">
         <div class="stat-box ${fertLow ? 'warn-box' : ''}">
@@ -306,6 +369,7 @@ export function renderInspectorHtml({
           <div class="mini-track"><div class="mini-fill water ${moistLow ? 'low' : ''}" style="width:${moistVal}%"></div></div>
         </div>
       </div>
+      ${synHtml}
 
       <div class="insp-crop-block">
         <div class="stat-top insp-crop-head">
@@ -387,7 +451,31 @@ export function renderInspectorHtml({
     body = `
       <div class="stat-box info-box">
         ${icon('tab-tech', { size: 15 })}
-        <span>点击上方进入 <strong>科技屋 3D 室内场景</strong>，或在底栏「农技」研发矮秆小麦与三系杂交水稻。</span>
+        <span>点击上方进入 <strong>科技屋 3D 室内场景</strong>，或在底栏「农技」研发矮秆小麦与三系杂交水稻。14m 内农田长势 +10%。</span>
+      </div>`;
+  } else if (tile.kind === 'well') {
+    body = `
+      <div class="stat-box info-box">
+        ${icon('well', { size: 15 })}
+        <span><strong>12m 电灌圈</strong>持续为周边农田提供自动渠灌保墒，抵御伏旱缺水。</span>
+      </div>`;
+  } else if (tile.kind === 'dorm') {
+    body = `
+      <div class="stat-box info-box">
+        ${icon('dorm', { size: 15 })}
+        <span>改善社员居住条件，每座砖瓦院为全队闲置休整体力恢复提供 <strong>+25%</strong> 加成。</span>
+      </div>`;
+  } else if (tile.kind === 'threshing') {
+    body = `
+      <div class="stat-box info-box">
+        ${icon('threshing', { size: 15 })}
+        <span>就近碾谷脱粒，<strong>12m 范围内</strong>所有熟田收获工分额外 <strong>+15%</strong>。</span>
+      </div>`;
+  } else if (tile.kind === 'outpost') {
+    body = `
+      <div class="stat-box info-box">
+        ${icon('tractor', { size: 15 })}
+        <span>已修通公社农机联络点，可在底栏「农技」立项研发 <strong>机井灌溉</strong> 与 <strong>手扶拖拉机</strong>。</span>
       </div>`;
   } else if (tile.kind === 'hq') {
     body = `
@@ -440,6 +528,25 @@ export function renderInspectorHtml({
       </div>`;
   }
 
+  // Relocate & Demolish management bar
+  const canMove = Boolean(tile.fog !== 'shrouded' && tile.movable !== false && tile.kind !== 'canal');
+  const canDemolish = Boolean(
+    tile.fog !== 'shrouded' && tile.demolishable !== false && tile.kind !== 'hq' && tile.kind !== 'canal'
+  );
+  const manageBar = (canMove || canDemolish)
+    ? `
+      <div class="insp-manage-bar" aria-label="地块布局管理">
+        ${canMove ? `
+          <button id="insp-move-btn" class="btn-sm insp-move-btn" data-action="start-move" data-tile="${tile.id}" title="免费搬迁建筑位置并重新布局">
+            ${icon('move', { size: 13 })}<span>免费搬迁</span>
+          </button>` : ''}
+        ${canDemolish ? `
+          <button id="insp-demolish-btn" class="btn-sm insp-demolish-btn" data-action="demolish-tile" data-tile="${tile.id}" title="拆除并返还部分建造消耗">
+            ${icon('trash', { size: 13 })}<span>拆除</span>
+          </button>` : ''}
+      </div>`
+    : '';
+
   return `
     <aside class="inspector-card ${enterAnim ? 'enter-anim' : ''}" aria-label="建筑与农活详情">
       <header class="sheet-head insp-sheet-head">
@@ -462,22 +569,26 @@ export function renderInspectorHtml({
         </div>
       </header>
       <div class="sheet-body insp-body">
-        <blockquote class="diary-note">${tile.diaryNote}</blockquote>
+        ${tile.diaryNote ? `<blockquote class="diary-note">${tile.diaryNote}</blockquote>` : ''}
         ${buildingOps}
         ${body}
         ${labor}
+        ${manageBar}
       </div>
     </aside>`;
 }
 
 /* ============================================================================
- * 3. Bottom Drawers (Ledger / Contest / Tech / Chronicle)
+ * 3. Bottom Drawers (Build / Ledger / Contest / Tech / Chronicle)
  * ============================================================================ */
 export function renderDrawerHtml({
   state,
   openDrawer,
   selectedTile = null,
   enterAnim = false,
+  buildCategory = 'all',
+  isBlueprintUnlocked,
+  getPlacedCount,
   getTileWorkers,
   getIdleVillagers,
   getTiredVillagers,
@@ -492,7 +603,131 @@ export function renderDrawerHtml({
   let headSubBar = '';
   let content = '';
 
-  if (openDrawer === 'ledger') {
+  if (openDrawer === 'build') {
+    headIcon = 'tab-build';
+    title = '营造图鉴 · 自由规划青禾村';
+    const allIds = Array.isArray(BUILDABLE_IDS) ? BUILDABLE_IDS : Object.keys(BUILDING_CATALOG || {});
+    const checkUnlock = (id, item) => {
+      if (typeof isBlueprintUnlocked === 'function') {
+        const res = isBlueprintUnlocked(state, id);
+        if (res && typeof res === 'object') return res;
+        return { unlocked: Boolean(res), reason: item?.unlock?.label || '' };
+      }
+      const always = !item?.unlock || item.unlock.kind === 'always';
+      return { unlocked: always, reason: item?.unlock?.label || '未解锁' };
+    };
+    const countPlaced = (id, item) => {
+      if (typeof getPlacedCount === 'function') return getPlacedCount(state, id);
+      if (item && item.isRoad) {
+        return Array.isArray(state.roads)
+          ? state.roads.filter((r) => r.kind === item.roadKind).length
+          : 0;
+      }
+      return Array.isArray(state.tiles)
+        ? state.tiles.filter((t) => t.type === id || (!t.type && t.kind === item?.kind)).length
+        : 0;
+    };
+
+    const unlockedTotal = allIds.filter((id) => {
+      const item = BUILDING_CATALOG[id];
+      return item && checkUnlock(id, item).unlocked;
+    }).length;
+
+    headBadge = `<span class="drawer-pill tabular">${unlockedTotal}/${allIds.length}</span>`;
+
+    headSubBar = `
+      <div class="build-toolbar" role="toolbar" aria-label="营造分类筛选">
+        <div class="build-cats" role="tablist" aria-label="建筑分类">
+          ${BUILDING_CATEGORIES.map((c) => `
+            <button
+              class="build-cat-btn ${buildCategory === c.id ? 'active' : ''}"
+              data-action="build-cat"
+              data-cat="${c.id}"
+              role="tab"
+              aria-selected="${buildCategory === c.id ? 'true' : 'false'}"
+            >${c.label}</button>`).join('')}
+        </div>
+        <button id="btn-road-erase" class="btn-sm build-erase-btn" data-action="start-road-erase" title="进入拆路模式，点击已铺道路即可铲除">
+          ${icon('trash', { size: 13 })}<span>铲路</span>
+        </button>
+      </div>`;
+
+    const visibleIds = allIds.filter((id) => {
+      const item = BUILDING_CATALOG[id];
+      if (!item) return false;
+      return buildCategory === 'all' || item.category === buildCategory;
+    });
+
+    content = `
+      <div class="build-grid">
+        ${visibleIds.map((id) => {
+          const item = BUILDING_CATALOG[id];
+          const unlockInfo = checkUnlock(id, item);
+          const unlocked = Boolean(unlockInfo.unlocked);
+          const lockReason = unlockInfo.reason || item.unlock?.label || '暂未解锁';
+          const placed = countPlaced(id, item);
+          const maxCount = item.maxCount || 99;
+          const maxed = placed >= maxCount;
+          const costGrain = item.costGrain || 0;
+          const costWp = item.costWorkpoints || 0;
+          const grainOk = state.grain >= costGrain;
+          const wpOk = state.workpoints >= costWp;
+          const canAfford = grainOk && wpOk;
+          const canPlace = unlocked && !maxed && canAfford;
+          const bpIco = blueprintIconName(id, item);
+          const isConstruct = item.buildMode === 'construct';
+
+          const cardCls = [
+            'bp-card',
+            !unlocked ? 'locked' : '',
+            unlocked && maxed ? 'maxed' : '',
+            canPlace ? 'affordable' : ''
+          ].filter(Boolean).join(' ');
+
+          const costHtml = (costGrain === 0 && costWp === 0)
+            ? '<span class="cost-pill">免费</span>'
+            : `${costGrain > 0 ? `<span class="cost-pill tabular ${grainOk ? '' : 'short'}">${icon('grain', { size: 11 })}粮${costGrain}</span>` : ''}${costWp > 0 ? `<span class="cost-pill tabular ${wpOk ? '' : 'short'}">${icon('workpoints', { size: 11 })}分${costWp}</span>` : ''}`;
+
+          const placeLabel = maxed ? '已满' : (item.isRoad ? '铺设' : '摆放');
+
+          return `
+            <article class="${cardCls}" data-bp="${id}">
+              <div class="bp-top">
+                <span class="bp-ico-box cat-${item.category || 'village'}" aria-hidden="true">
+                  ${icon(bpIco, { size: 18 })}
+                </span>
+                <div class="bp-head-meta">
+                  <div class="bp-title-row">
+                    <h3 class="bp-name">${item.name}</h3>
+                    <span class="bp-dim tabular">${item.w}×${item.d}</span>
+                  </div>
+                  <div class="bp-sub-row">
+                    <span class="bp-mode-tag ${isConstruct ? 'construct' : 'instant'}">${isConstruct ? '需派工施工' : '瞬间落成'}</span>
+                    <span class="bp-count tabular ${maxed ? 'maxed' : ''}">${placed}/${maxCount}</span>
+                  </div>
+                </div>
+              </div>
+              ${item.aura && item.aura.label ? `<div class="bp-aura-chip">${item.aura.label}</div>` : ''}
+              <p class="bp-desc">${item.desc || ''}</p>
+              <div class="bp-foot">
+                ${unlocked ? `
+                  <span class="cost-pills bp-costs">${costHtml}</span>
+                  <button
+                    class="btn-primary btn-sm bp-place-btn"
+                    data-action="start-build"
+                    data-type="${id}"
+                    ${canPlace ? '' : 'disabled'}
+                  >${placeLabel}</button>
+                ` : `
+                  <span class="bp-lock-badge" title="${lockReason}">
+                    ${icon('lock', { size: 12 })}<span>${lockReason}</span>
+                  </span>
+                `}
+              </div>
+            </article>`;
+        }).join('')}
+      </div>`;
+  } else if (openDrawer === 'ledger') {
     headIcon = 'tab-ledger';
     title = '生产大队账本 · 社员工分池';
     const idleList = getIdleVillagers ? getIdleVillagers(state) : [];
@@ -685,8 +920,14 @@ export function renderDrawerHtml({
       <div class="tech-grid">
         ${STAGE1_TECHS.map((tech) => {
           const done = hasTech ? hasTech(state, tech.id) : state.techs.includes(tech.id);
-          const rt = tech.requiresTile ? state.tiles.find((t) => t.id === tech.requiresTile) : null;
-          const tok = !rt || rt.fog === 'unlocked';
+          const reqKind = tech.requiresKind || null;
+          const rt = reqKind
+            ? state.tiles.find((t) => t.kind === reqKind && t.fog === 'unlocked')
+            : (tech.requiresTile ? state.tiles.find((t) => t.id === tech.requiresTile) : null);
+          const tok = reqKind ? Boolean(rt) : (!rt || rt.fog === 'unlocked');
+          const reqBuildingLabel = reqKind
+            ? (KIND_CN_NAME[reqKind] || reqKind)
+            : (rt ? `${rt.id} ${stripParen(rt.name)}` : '');
           const reqTechObj = tech.requiresTech ? STAGE1_TECHS.find((x) => x.id === tech.requiresTech) : null;
           const tk = !tech.requiresTech || (hasTech ? hasTech(state, tech.requiresTech) : state.techs.includes(tech.requiresTech));
           const grainOk = state.grain >= tech.costGrain;
@@ -695,14 +936,14 @@ export function renderDrawerHtml({
           const bm = branchMeta(tech.branch);
 
           const lockLabel = !tok
-            ? `需解锁 ${rt.id}`
+            ? (reqKind ? `需建「${reqBuildingLabel}」` : `需解锁 ${rt.id}`)
             : !tk
             ? `需「${reqTechObj ? reqTechObj.name : tech.requiresTech}」`
             : '立项研发';
 
           const prereqs = [];
-          if (rt) {
-            prereqs.push(`<span class="prereq-pill ${tok ? 'met' : 'locked'}">${icon(tok ? 'check-seal' : 'circle-open', { size: 11 })}${rt.id} ${stripParen(rt.name)}</span>`);
+          if (reqKind || rt) {
+            prereqs.push(`<span class="prereq-pill ${tok ? 'met' : 'locked'}">${icon(tok ? 'check-seal' : 'circle-open', { size: 11 })}${reqBuildingLabel}</span>`);
           }
           if (reqTechObj) {
             prereqs.push(`<span class="prereq-pill ${tk ? 'met' : 'locked'}">${icon(tk ? 'check-seal' : 'circle-open', { size: 11 })}前置：${reqTechObj.name}</span>`);

@@ -217,11 +217,18 @@ export function renderDesktopCamChipHtml({ inMode }) {
 /**
  * 5. 手机端单手大拇指镜头操控垫（44×44px 圆角方格 + 18px SVG + 清晰短标签）
  */
-export function renderThumbPadHtml({ panelMode, openDrawer, cropPickerOpen, inMode, touchMode }) {
+export function renderThumbPadHtml({
+  panelMode,
+  openDrawer,
+  cropPickerOpen,
+  inMode,
+  touchMode,
+  placementActive = false
+}) {
   if (panelMode === 'detail' || openDrawer) return '';
   const cls = [
     'mobile-thumb-pad',
-    panelMode === 'quick' ? 'with-quick-bar' : '',
+    placementActive ? 'with-build-bar' : (panelMode === 'quick' ? 'with-quick-bar' : ''),
     cropPickerOpen ? 'hidden-by-pop' : ''
   ].filter(Boolean).join(' ');
 
@@ -241,6 +248,142 @@ export function renderThumbPadHtml({ panelMode, openDrawer, cropPickerOpen, inMo
         <span class="thumb-btn-icon">${icon('cam-reset', { size: 18 })}</span>
         <span class="thumb-btn-lbl">全景</span>
       </button>
+    </div>`;
+}
+
+function compactAuraTag(aura, auraLabel) {
+  if (aura && typeof aura === 'object') {
+    const r = aura.radius || 0;
+    if (aura.kind === 'well' && r > 0) return `${r}m灌溉圈`;
+    if (aura.kind === 'granary' && r > 0) return `${r}m粮仓+6%`;
+    if (aura.kind === 'livestock' && r > 0) return `${r}m畜圈护地`;
+    if (aura.kind === 'research' && r > 0) return `${r}m农技+10%`;
+    if (aura.kind === 'threshing' && r > 0) return `${r}m碾场+15%`;
+    if (aura.kind === 'dorm') return '全队休整+25%';
+    if (aura.label) return aura.label;
+  }
+  return auraLabel || '';
+}
+
+function buildQuickSynergyPills(tile) {
+  if (!tile || tile.fog !== 'unlocked' || tile.kind !== 'field') return [];
+  const pills = [];
+  if (tile.irrigated) {
+    pills.push({ cls: 'syn-water', label: '渠灌', title: '受古渠或电灌机井覆盖，保墒抗旱' });
+  }
+  if (tile.soilType === 'paddy') {
+    pills.push({ cls: 'syn-water', label: '水田+15%', title: '湿滩/水田稻作产量天然 +15%' });
+  } else if (tile.soilType === 'terrace') {
+    pills.push({ cls: 'syn-green', label: '梯田抗旱', title: '北岭梯田自带抗旱保水' });
+  }
+  const syn = tile.synergies;
+  if (syn && typeof syn === 'object') {
+    if (syn.granary) {
+      pills.push({ cls: 'syn-gold', label: '粮仓+6%', title: '14m内有分粮仓，产粮 +6%' });
+    }
+    if (syn.livestock) {
+      pills.push({ cls: 'syn-green', label: '畜圈护地', title: '12m内有集体畜圈，地力衰减 -20%' });
+    }
+    if (syn.research) {
+      pills.push({ cls: 'syn-blue', label: '农技+10%', title: '14m内有赤脚农技站，作物长势 +10%' });
+    }
+    if (syn.threshing) {
+      pills.push({ cls: 'syn-gold', label: '碾场+15%', title: '12m内有晒谷石碾场，收获工分 +15%' });
+    }
+  }
+  return pills;
+}
+
+/**
+ * 5B. 建造 / 搬迁 / 拆路 底部确认操控条（#build-bar）
+ */
+export function renderBuildBarHtml({ placement, catalogItem, mobile = false } = {}) {
+  if (!placement) return '';
+  const mode = placement.mode;
+  if (mode !== 'build' && mode !== 'move' && mode !== 'road_erase') return '';
+
+  const isErase = mode === 'road_erase';
+  const isMove = mode === 'move';
+  const valid = Boolean(placement.valid);
+
+  const modeLabel = isErase ? '拆路模式' : isMove ? '搬迁中' : '建造中';
+  const modeIcon = isErase ? 'trash' : isMove ? 'move' : 'tab-build';
+  const itemName = (catalogItem && catalogItem.name)
+    ? catalogItem.name
+    : (placement.name || (isErase ? '铲除道路' : '选址建造'));
+
+  const isRoad1x1 = Boolean(
+    catalogItem && (catalogItem.isRoad || (catalogItem.w === 1 && catalogItem.d === 1))
+  );
+  const dimChip = (!isErase && catalogItem && catalogItem.w && catalogItem.d)
+    ? `<span class="bb-dim tabular">${catalogItem.w}×${catalogItem.d}</span>`
+    : '';
+
+  let statusHtml = '';
+  let bonusHtml = '';
+
+  if (!isErase) {
+    if (valid) {
+      statusHtml = `<span class="bb-status valid">${icon('check', { size: 12 })}<span>可落子</span></span>`;
+      const rawTags = Array.isArray(placement.terrainTags) ? placement.terrainTags.filter(Boolean) : [];
+      const seen = new Set(rawTags);
+      const auraShort = compactAuraTag(catalogItem?.aura, placement.auraLabel);
+      const tags = [...rawTags];
+      if (auraShort && !seen.has(auraShort)) {
+        tags.push(auraShort);
+      }
+      if (tags.length > 0) {
+        bonusHtml = tags.slice(0, 3).map((tag) => (
+          `<span class="bb-bonus-tag" title="${tag}">${tag}</span>`
+        )).join('');
+      }
+    } else {
+      const reason = placement.reason || '此处不可落子';
+      statusHtml = `<span class="bb-status invalid">${icon('tired-alert', { size: 12 })}<span>${reason}</span></span>`;
+    }
+  } else {
+    statusHtml = `<span class="bb-status erase">${icon('road', { size: 12 })}<span>点路铲除</span></span>`;
+  }
+
+  const actionsHtml = isErase
+    ? `
+      <div class="bb-erase-hint">${icon('road', { size: 14 })}<span>轻点任意已铺道路即可铲除</span></div>
+      <button id="btn-build-cancel" class="bb-btn bb-done-btn btn-primary" data-action="build-cancel">
+        ${icon('check', { size: 14 })}<span>完成退出</span>
+      </button>`
+    : `
+      ${isRoad1x1 ? '' : `
+        <button id="btn-build-rotate" class="bb-btn bb-rotate-btn" data-action="build-rotate" title="顺时针旋转 90° (R)">
+          ${icon('rotate', { size: 15 })}<span>旋转</span>
+        </button>`}
+      <button id="btn-build-confirm" class="bb-btn bb-confirm-btn btn-green" data-action="build-confirm" ${valid ? '' : 'disabled'}>
+        ${icon('check', { size: 15 })}<span>${isMove ? '确认搬迁' : '确认摆放'}</span>
+      </button>
+      <button id="btn-build-cancel" class="bb-btn bb-cancel-btn" data-action="build-cancel" title="取消退出 (Esc)">
+        ${icon('close', { size: 14 })}<span>取消</span>
+      </button>`;
+
+  const tipText = isErase
+    ? (mobile ? '轻点道路格即可铲除，拖空白处移动地图' : '左键点选道路铲除 · 右键旋转视角 · Esc退出')
+    : (mobile ? '拖虚影或移地图选址，点 ✓ 落子' : '鼠标选址 · R旋转 · 左键落子 · Esc退出');
+
+  return `
+    <div id="build-bar" class="build-bar mode-${mode} ${valid || isErase ? 'is-valid' : 'is-invalid'} enter-anim" role="region" aria-label="${modeLabel} · ${itemName}">
+      <div class="bb-row-top">
+        <div class="bb-title-wrap">
+          <span class="bb-mode-badge mode-${mode}">${icon(modeIcon, { size: 12 })}<span>${modeLabel}</span></span>
+          <strong class="bb-name">${itemName}</strong>
+          ${dimChip}
+        </div>
+        <div class="bb-status-wrap">
+          ${statusHtml}
+          ${bonusHtml}
+        </div>
+      </div>
+      <div class="bb-row-actions">
+        ${actionsHtml}
+      </div>
+      <div class="bb-tip">${tipText}</div>
     </div>`;
 }
 
@@ -265,6 +408,7 @@ export function renderQuickBarHtml({
   if (!tile) return '';
   const shortName = tile.name.replace(/（.*）/, '');
   const canEnter = Boolean(pos && pos.enterable && tile.fog === 'unlocked');
+  const canMove = Boolean(tile.movable !== false && tile.fog !== 'shrouded' && tile.kind !== 'canal');
 
   let metaHtml = '';
   let progHtml = '';
@@ -272,7 +416,7 @@ export function renderQuickBarHtml({
   if (tile.fog === 'shrouded') {
     metaHtml = '<span class="qb-pill">未探索</span>';
   } else if (tile.fog === 'preview') {
-    const pct = Math.round((tile.projectProgress / tile.projectRequired) * 100);
+    const pct = Math.round((tile.projectProgress / Math.max(1, tile.projectRequired || 1)) * 100);
     metaHtml = `
       <span class="qb-pill accent tabular">${tile.projectName} ${pct}%</span>
       <span class="qb-pill tabular">耗粮${tile.projectGrainCost}</span>`;
@@ -302,7 +446,20 @@ export function renderQuickBarHtml({
       <span class="qb-pill tabular">${icon('grain', { size: 12 })}<span>${Math.floor(state.grain)}斤</span></span>`;
   } else if (tile.kind === 'research' || tile.kind === 'hq') {
     metaHtml = `<span class="qb-pill tabular">Lv.${curLv}</span>`;
+  } else if (tile.kind === 'well') {
+    metaHtml = `<span class="qb-pill syn-water">${icon('well', { size: 12 })}<span>12m灌溉圈</span></span>`;
+  } else if (tile.kind === 'dorm') {
+    metaHtml = `<span class="qb-pill syn-green">${icon('dorm', { size: 12 })}<span>休整回体+25%</span></span>`;
+  } else if (tile.kind === 'threshing') {
+    metaHtml = `<span class="qb-pill syn-gold">${icon('threshing', { size: 12 })}<span>12m工分+15%</span></span>`;
+  } else if (tile.kind === 'outpost') {
+    metaHtml = `<span class="qb-pill">${icon('tractor', { size: 12 })}<span>农机联络点</span></span>`;
   }
+
+  const synergyPills = buildQuickSynergyPills(tile);
+  const synergyStripHtml = synergyPills.length > 0
+    ? `<div class="qb-synergies" aria-label="空间协同加成">${synergyPills.map((p) => `<span class="qb-syn-pill ${p.cls}" title="${p.title}">${p.label}</span>`).join('')}</div>`
+    : '';
 
   let laborCtrl = '';
   if (tile.fog !== 'shrouded' && tile.maxWorkers > 0) {
@@ -413,10 +570,12 @@ export function renderQuickBarHtml({
           ${metaHtml}
         </div>
         <div class="qb-head-btns">
+          ${canMove ? `<button id="qb-move-btn" class="qb-link-btn qb-move-btn" data-action="start-move" data-tile="${tile.id}" title="免费搬迁位置" aria-label="搬迁">${icon('move', { size: 13 })}<span>搬迁</span></button>` : ''}
           <button id="qb-detail-btn" class="qb-link-btn" data-action="open-detail" title="展开完整详情">${icon('detail', { size: 13 })}<span>详情</span></button>
           <button class="qb-close-btn" data-action="close-panel" title="关闭" aria-label="关闭">${icon('close', { size: 14 })}</button>
         </div>
       </div>
+      ${synergyStripHtml}
       ${progHtml}
       <div class="qb-actions">
         ${laborCtrl}

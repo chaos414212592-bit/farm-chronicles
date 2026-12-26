@@ -1,9 +1,18 @@
 import * as THREE from 'three';
+import {
+  WORLD_BOUNDS,
+  CANAL_POINTS_2D,
+  getTerrainHeight,
+  getTerrainZone,
+  distToCanal2D,
+  GRID_CELL,
+  GRID_BOUNDS,
+  gridToWorld
+} from '../data/terrainMath.js';
 
-// 96m x 72m 大型无缝江淮乡野盆地坐标配置（比初版扩大 3 倍，支持自由拖动与屏幕中心轴心旋转）
-export const WORLD_BOUNDS = { minX: -40, maxX: 40, minZ: -29, maxZ: 29 };
+export { WORLD_BOUNDS, getTerrainHeight, getTerrainZone };
 
-// 12 个核心建筑/地块在 96x72 大盆地中的写实空间规划
+// 旧版 12 节点兼容兜底坐标表（新架构优先读取 tile.worldX / tile.worldZ 或 gridToWorld）
 export const NODE_WORLD_POS = {
   // A 区：青禾村核心村落（中央偏北微高台地）
   A1: { x: -11, z: -6,  r: 5.5, rotY: 0.08,  enterable: true,  labelY: 5.2 }, // 村口大队部
@@ -26,66 +35,129 @@ export const NODE_WORLD_POS = {
   D3: { x:  22, z: 21,  r: 5.8, rotY: -0.35, enterable: false, labelY: 4.6 }  // 公社土路驿口/农机站
 };
 
-// 蜿蜒贯穿全村的古渠主干路径控制点
-export const CANAL_POINTS = [
-  new THREE.Vector3(38, 0, -24),
-  new THREE.Vector3(26, 0, -14),
-  new THREE.Vector3(15, 0, -4),
-  new THREE.Vector3(9,  0,  2),
-  new THREE.Vector3(2,  0,  8),
-  new THREE.Vector3(-8, 0, 17),
-  new THREE.Vector3(-18, 0, 26),
-  new THREE.Vector3(-28, 0, 35)
-];
+// 统一读取任意自由摆放实体的 3D 世界坐标（自动兜底 gridToWorld 与旧表）
+export function getEntityWorldPos(tile) {
+  if (!tile) {
+    return { x: 0, z: 0, rotY: 0, r: 5.2, enterable: false, labelY: 3.4 };
+  }
+  if (typeof tile.worldX === 'number' && typeof tile.worldZ === 'number') {
+    return {
+      x: tile.worldX,
+      z: tile.worldZ,
+      rotY: tile.rotY || 0,
+      r: tile.r || 5.2,
+      enterable: Boolean(tile.enterable),
+      labelY: tile.labelY || 3.4
+    };
+  }
+  if (typeof tile.gx === 'number' && typeof tile.gz === 'number') {
+    const pos = gridToWorld(tile.gx, tile.gz, tile.w || 3, tile.d || 3, tile.rotStep || 0);
+    return {
+      x: pos.x,
+      z: pos.z,
+      rotY: typeof tile.rotY === 'number' ? tile.rotY : pos.rotY || 0,
+      r: tile.r || pos.r || 5.2,
+      enterable: Boolean(tile.enterable),
+      labelY: tile.labelY || 3.4
+    };
+  }
+  const legacy = NODE_WORLD_POS[tile.id];
+  if (legacy) {
+    return { ...legacy };
+  }
+  return {
+    x: 0,
+    z: 0,
+    rotY: tile.rotY || 0,
+    r: tile.r || 5.2,
+    enterable: Boolean(tile.enterable),
+    labelY: tile.labelY || 3.4
+  };
+}
 
+// 蜿蜒贯穿全村的古渠主干路径控制点（与 terrainMath.js 同源）
+export const CANAL_POINTS = CANAL_POINTS_2D.map(([x, z]) => new THREE.Vector3(x, 0, z));
 const canalCurve = new THREE.CatmullRomCurve3(CANAL_POINTS);
 const canalSamples = canalCurve.getPoints(90);
 
-function distToCanal(x, z) {
-  let minD = 999;
-  for (let i = 0; i < canalSamples.length; i++) {
-    const p = canalSamples[i];
-    const d = Math.hypot(x - p.x, z - p.z);
-    if (d < minD) minD = d;
+function normalizeRoads(roads) {
+  if (!roads) return [];
+  const rawList = Array.isArray(roads)
+    ? roads
+    : Object.entries(roads).map(([key, val]) => {
+        if (val && typeof val === 'object') return val;
+        const [gx, gz] = key.split(',').map(Number);
+        return { gx, gz, kind: val };
+      });
+
+  const out = [];
+  for (const r of rawList) {
+    if (!r || typeof r.gx !== 'number' || typeof r.gz !== 'number') continue;
+    if (r.gx < GRID_BOUNDS.minGx - 2 || r.gx > GRID_BOUNDS.maxGx + 2) continue;
+    if (r.gz < GRID_BOUNDS.minGz - 2 || r.gz > GRID_BOUNDS.maxGz + 2) continue;
+    const kindStr = r.kind || r.roadKind || r.type || 'dirt';
+    const isStone = kindStr === 'stone' || kindStr === 'road_stone';
+    const world = gridToWorld(r.gx, r.gz, 1, 1, 0);
+    out.push({
+      gx: r.gx,
+      gz: r.gz,
+      kind: isStone ? 'stone' : 'dirt',
+      x: typeof r.worldX === 'number' ? r.worldX : world.x,
+      z: typeof r.worldZ === 'number' ? r.worldZ : world.z
+    });
   }
-  return minD;
+  return out;
 }
 
-// 连续平滑地形高度场（北高南平、东有河谷、四周群山环抱）
-export function getTerrainHeight(x, z) {
-  let h = 0;
+// 独立轻量 InstancedMesh 玩家道路组（<1ms 独立重建，无需重算整张地形）
+export function buildRoadsGroup(mats, roads = []) {
+  const group = new THREE.Group();
+  group.name = 'PlayerRoadsGroup';
 
-  // 北岭山地平滑抬升（z < -11）
-  if (z < -11) {
-    const t = Math.min(1, (-11 - z) / 22);
-    h += t * t * 7.2;
-    // 山脊微起伏
-    h += Math.sin(x * 0.14) * Math.cos(z * 0.18) * t * 1.6;
+  const normalized = normalizeRoads(roads);
+  if (normalized.length === 0) return group;
+
+  const dirtList = [];
+  const stoneList = [];
+  for (const r of normalized) {
+    if (r.kind === 'stone') stoneList.push(r);
+    else dirtList.push(r);
   }
 
-  // 外围柔和丘陵围合（让 96x72 大世界边缘自然过渡）
-  const edgeX = Math.max(0, (Math.abs(x) - 31) / 17);
-  const edgeZ = Math.max(0, (z - 25) / 11);
-  h += edgeX * edgeX * 4.2 + edgeZ * edgeZ * 2.4;
+  const dummy = new THREE.Object3D();
+  const clampTilt = (v) => Math.max(-0.26, Math.min(0.26, v));
 
-  // 轻微自然地形起伏（村落中心和农田带保持平整）
-  const centerFlat = Math.min(1, Math.hypot(x + 4, z - 4) / 24);
-  h += (Math.sin(x * 0.11 + 1.2) * Math.cos(z * 0.13) * 0.45) * centerFlat;
+  const fillInstanced = (list, geo, mat, name) => {
+    if (list.length === 0) return;
+    const inst = new THREE.InstancedMesh(geo, mat, list.length);
+    inst.name = name;
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      const ry = getTerrainHeight(r.x, r.z) + 0.05;
+      const hXm = getTerrainHeight(r.x - 0.8, r.z);
+      const hXp = getTerrainHeight(r.x + 0.8, r.z);
+      const hZm = getTerrainHeight(r.x, r.z - 0.8);
+      const hZp = getTerrainHeight(r.x, r.z + 0.8);
+      dummy.position.set(r.x, ry, r.z);
+      dummy.rotation.set(
+        clampTilt(Math.atan2(hZm - hZp, 1.6)),
+        0,
+        clampTilt(Math.atan2(hXp - hXm, 1.6))
+      );
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    group.add(inst);
+  };
 
-  // 东洼苇滩略微下凹
-  const dC3 = Math.hypot(x - 22, z + 6);
-  if (dC3 < 8) {
-    h -= (1 - dC3 / 8) * 0.35;
-  }
+  fillInstanced(dirtList, new THREE.BoxGeometry(1.96, 0.14, 1.96), mats.dirtRoad, 'DirtRoadsInstanced');
+  fillInstanced(stoneList, new THREE.BoxGeometry(1.94, 0.16, 1.94), mats.stoneRoad || mats.stoneWall, 'StoneRoadsInstanced');
 
-  // 蜿蜒古渠下切河床
-  const dc = distToCanal(x, z);
-  if (dc < 3.4) {
-    const cut = Math.cos((dc / 3.4) * (Math.PI / 2));
-    h -= cut * cut * 1.15;
-  }
-
-  return h;
+  return group;
 }
 
 function createRibbonFromCurve(points, width, yOffset, mat, segments = 70) {
@@ -574,9 +646,48 @@ function createBambooCluster(mats, scale = 1) {
   return g;
 }
 
-export function buildWorldTerrainAndFoliage(mats, canalOpen) {
+export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], roads = []) {
   const root = new THREE.Group();
   root.name = 'WorldTerrainRoot';
+
+  // 预提取所有已摆放实体与道路的动态净空包围盒（用于伐树清障）
+  const entityBoxes = [];
+  const villageAnchors = [];
+  for (const t of placedTiles || []) {
+    if (!t) continue;
+    const p = getEntityWorldPos(t);
+    const baseW = t.w || 4;
+    const baseD = t.d || 4;
+    const odd = ((t.rotStep || 0) & 1) === 1;
+    const fw = typeof t.fw === 'number' ? t.fw : (odd ? baseD : baseW);
+    const fd = typeof t.fd === 'number' ? t.fd : (odd ? baseW : baseD);
+    entityBoxes.push({
+      x: p.x,
+      z: p.z,
+      halfW: (fw * GRID_CELL) / 2 + 1.8,
+      halfD: (fd * GRID_CELL) / 2 + 1.8
+    });
+    if (t.kind !== 'field' && t.kind !== 'canal' && t.fog !== 'shrouded') {
+      villageAnchors.push([p.x, p.z]);
+    }
+  }
+  const roadPoints = normalizeRoads(roads);
+
+  const isAreaClear = (tx, tz, extraPad = 0) => {
+    for (let i = 0; i < entityBoxes.length; i++) {
+      const b = entityBoxes[i];
+      if (Math.abs(tx - b.x) < b.halfW + extraPad && Math.abs(tz - b.z) < b.halfD + extraPad) {
+        return false;
+      }
+    }
+    for (let i = 0; i < roadPoints.length; i++) {
+      const r = roadPoints[i];
+      if (Math.hypot(tx - r.x, tz - r.z) < 1.8 + extraPad) {
+        return false;
+      }
+    }
+    return true;
+  };
 
   // 1. 96x72 高效细分连续高度场盆地地形 + 生态顶点色过渡（渠畔青苔、村心夯土、北岭岩灰）
   const geo = new THREE.PlaneGeometry(96, 72, 72, 54);
@@ -589,6 +700,10 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
   const cRockHill = new THREE.Color(0.76, 0.74, 0.68);
   const tmpCol = new THREE.Color();
 
+  const earthAnchors = villageAnchors.length > 0
+    ? villageAnchors
+    : [[-10, -5], [-19, -3], [-14.5, -1.5]];
+
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
@@ -598,21 +713,21 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
     tmpCol.copy(cBase);
 
     // 渠畔湿润青苔绿
-    const dc = distToCanal(x, z);
+    const dc = distToCanal2D(x, z);
     if (dc < 5.8) {
       const t = Math.pow(1 - dc / 5.8, 1.35);
       tmpCol.lerp(cMoss, t * 0.72);
     }
 
-    // 青禾村核心（A1 / A2 / 村心石碾）暖黄夯土接地
-    const dVillage = Math.min(
-      Math.hypot(x + 11, z + 6),
-      Math.hypot(x + 20, z + 2),
-      Math.hypot(x + 14.5, z + 1.5)
-    );
-    if (dVillage < 9.5) {
-      const t = Math.pow(1 - dVillage / 9.5, 1.4);
-      tmpCol.lerp(cVillageEarth, t * 0.68);
+    // 村落核心建筑周边暖黄夯土接地
+    let dVillage = 999;
+    for (let j = 0; j < earthAnchors.length; j++) {
+      const d = Math.hypot(x - earthAnchors[j][0], z - earthAnchors[j][1]);
+      if (d < dVillage) dVillage = d;
+    }
+    if (dVillage < 8.5) {
+      const t = Math.pow(1 - dVillage / 8.5, 1.45);
+      tmpCol.lerp(cVillageEarth, t * 0.62);
     }
 
     // 北岭与高坡灰橄榄岩土（h > 2.6）
@@ -654,48 +769,43 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
   canalWater.name = 'CanalWaterSurface';
   root.add(canalWater);
 
-  // 4. 村落黄土道路网（贴合地形起伏）
-  const mainRoad = createRibbonFromCurve([
-    new THREE.Vector3(-36, 0, -3),
-    new THREE.Vector3(-22, 0, 2),
-    new THREE.Vector3(-11, 0, 0),
-    new THREE.Vector3(1,   0, -1),
-    new THREE.Vector3(11,  0, 4),
-    new THREE.Vector3(16,  0, 14),
-    new THREE.Vector3(24,  0, 26),
-    new THREE.Vector3(34,  0, 34)
-  ], 2.5, 0.08, mats.dirtRoad, 65);
-  root.add(mainRoad);
-
-  const westFarmRoad = createRibbonFromCurve([
-    new THREE.Vector3(-12, 0, 0),
-    new THREE.Vector3(-12, 0, 11),
-    new THREE.Vector3(-12, 0, 22),
-    new THREE.Vector3(-24, 0, 16)
-  ], 2.0, 0.08, mats.dirtRoad, 36);
-  root.add(westFarmRoad);
-
-  const northPath = createRibbonFromCurve([
-    new THREE.Vector3(-4, 0, -1),
-    new THREE.Vector3(-3, 0, -10),
-    new THREE.Vector3(-2, 0, -16)
-  ], 1.8, 0.08, mats.dirtRoad, 24);
-  root.add(northPath);
+  // 4. 南郊公社外联土路（仅保留 z > 22 景致入口，村内道路全交由玩家自由铺设！）
+  const southCommuneEntry = createRibbonFromCurve([
+    new THREE.Vector3(21, 0, 23.5),
+    new THREE.Vector3(26, 0, 28.5),
+    new THREE.Vector3(33, 0, 34.5)
+  ], 2.4, 0.08, mats.dirtRoad, 18);
+  root.add(southCommuneEntry);
 
   // 跨渠单孔青石拱桥（含桥头成对红灯笼）
   root.add(buildStoneArchBridge(mats, 5.5, 5.2, -0.78));
   root.add(buildStoneArchBridge(mats, 21.5, -10.5, -0.72));
 
-  // 4.5 乡村烟火叙事景观道具（村心石碾+古井、木栅栏、牛车、晒谷席、洗衣石阶）
-  root.add(buildVillageHeart(mats, -14.5, -1.5));
-  root.add(buildWoodenFence(mats, -7.8, 1.4, -2.4, 1.1, 5));
-  root.add(buildWoodenFence(mats, -13.7, 4.6, -13.7, 10.6, 5));
-  root.add(buildWoodenFence(mats, 0.4, 0.9, 3.1, 2.1, 4));
-  root.add(buildBullockCart(mats, -16.4, 2.3, 0.32));
-  root.add(buildDryingMat(mats, -21.8, 3.4, -0.18));
+  // 4.5 乡村烟火叙事景观道具（受动态实体/道路净空约束，建造覆盖时自动退让）
+  if (isAreaClear(-14.5, -1.5, 0.6)) {
+    root.add(buildVillageHeart(mats, -14.5, -1.5));
+  }
+  const decorativeFences = [
+    [-7.8, 1.4, -2.4, 1.1, 5],
+    [-13.7, 4.6, -13.7, 10.6, 5],
+    [0.4, 0.9, 3.1, 2.1, 4]
+  ];
+  for (const [x1, z1, x2, z2, posts] of decorativeFences) {
+    const mx = (x1 + x2) * 0.5;
+    const mz = (z1 + z2) * 0.5;
+    if (isAreaClear(x1, z1) && isAreaClear(x2, z2) && isAreaClear(mx, mz)) {
+      root.add(buildWoodenFence(mats, x1, z1, x2, z2, posts));
+    }
+  }
+  if (isAreaClear(-16.4, 2.3)) {
+    root.add(buildBullockCart(mats, -16.4, 2.3, 0.32));
+  }
+  if (isAreaClear(-21.8, 3.4, 0.4)) {
+    root.add(buildDryingMat(mats, -21.8, 3.4, -0.18));
+  }
   root.add(buildCanalWashingSteps(mats, 0.56));
 
-  // 5. 多物种自然林木（老槐树、InstancedMesh 北岭常绿松林、河岸垂柳、村边竹林）
+  // 5. 多物种自然林木（老槐树、InstancedMesh 北岭常绿松林、河岸垂柳、村边竹林 — 动态清障！）
   const foliageGroup = new THREE.Group();
   foliageGroup.name = 'FoliageGroup';
 
@@ -710,6 +820,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
     [2.2, 18.6, 0.85]
   ];
   for (const [tx, tz, sc] of locustCoords) {
+    if (!isAreaClear(tx, tz)) continue;
     const t = createLocustTree(mats, sc);
     t.position.set(tx, getTerrainHeight(tx, tz) - 0.1, tz);
     foliageGroup.add(t);
@@ -717,6 +828,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
 
   // 古渠两岸垂柳
   for (const [tx, tz, sc] of [[12.8, -1.5, 1.05], [16.5, -8.5, 1.15], [4.2, 9.2, 1.0], [-4.2, 17.5, 1.1], [29, -18, 1.2]]) {
+    if (!isAreaClear(tx, tz)) continue;
     const t = createWillowTree(mats, sc);
     t.position.set(tx, getTerrainHeight(tx, tz) - 0.1, tz);
     foliageGroup.add(t);
@@ -724,12 +836,13 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
 
   // 村落边缘竹林
   for (const [tx, tz, sc] of [[24.5, 9.5, 1.15], [-24.5, 3.5, 1.05], [29, -1, 1.1]]) {
+    if (!isAreaClear(tx, tz)) continue;
     const b = createBambooCluster(mats, sc);
     b.position.set(tx, getTerrainHeight(tx, tz) - 0.05, tz);
     foliageGroup.add(b);
   }
 
-  // 北岭与四周外围成片马尾松林（2 个 InstancedMesh：树干 + 针叶圆锥，节省 148 个 Draw Call！）
+  // 北岭与四周外围成片马尾松林（2 个 InstancedMesh，过滤被建筑/道路占用的松树）
   const pineCoords = [
     [-34,-26,1.3],[-28,-24,1.15],[-22,-27,1.4],[-16,-25,1.2],[-10,-28,1.35],
     [6,-27,1.25],[12,-25,1.4],[18,-28,1.2],[24,-24,1.3],[32,-26,1.35],
@@ -738,45 +851,50 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
     [-20,-22,1.05],[10,-20,1.15],[15,-22,1.1],[-28,-17,1.15],[28,-16,1.1],
     [-32,20,1.1],[-22,27,1.2],[-8,28,1.15],[8,27,1.25],[14,29,1.1]
   ];
-  const pineTrunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 2.6, 6);
-  const pineConeGeo = new THREE.ConeGeometry(1.0, 1.0, 7);
-  const pineTrunks = new THREE.InstancedMesh(pineTrunkGeo, mats.wood, pineCoords.length);
-  const pineCones = new THREE.InstancedMesh(pineConeGeo, mats.foliagePine, pineCoords.length * 4);
-  pineTrunks.castShadow = true;
-  pineTrunks.receiveShadow = true;
-  pineCones.castShadow = true;
-  pineCones.receiveShadow = true;
-
-  const pineLayers = [
-    [1.65, 1.3, 1.25],
-    [2.45, 1.05, 1.15],
-    [3.15, 0.8, 1.05],
-    [3.75, 0.52, 0.85]
-  ];
+  const activePines = pineCoords.filter(([tx, tz]) => isAreaClear(tx, tz));
   const dummy = new THREE.Object3D();
-  let coneIdx = 0;
-  pineCoords.forEach(([tx, tz, sc], idx) => {
-    const ty = getTerrainHeight(tx, tz) - 0.15;
-    dummy.position.set(tx, ty + 1.3 * sc, tz);
-    dummy.rotation.set(0, idx * 0.7, 0);
-    dummy.scale.set(sc, sc, sc);
-    dummy.updateMatrix();
-    pineTrunks.setMatrixAt(idx, dummy.matrix);
 
-    for (const [ly, r, h] of pineLayers) {
-      dummy.position.set(tx, ty + ly * sc, tz);
-      dummy.rotation.set(0, ly * 1.7 + idx * 0.5, 0);
-      dummy.scale.set(r * sc, h * sc, r * sc);
+  if (activePines.length > 0) {
+    const pineTrunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 2.6, 6);
+    const pineConeGeo = new THREE.ConeGeometry(1.0, 1.0, 7);
+    const pineTrunks = new THREE.InstancedMesh(pineTrunkGeo, mats.wood, activePines.length);
+    const pineCones = new THREE.InstancedMesh(pineConeGeo, mats.foliagePine, activePines.length * 4);
+    pineTrunks.castShadow = true;
+    pineTrunks.receiveShadow = true;
+    pineCones.castShadow = true;
+    pineCones.receiveShadow = true;
+
+    const pineLayers = [
+      [1.65, 1.3, 1.25],
+      [2.45, 1.05, 1.15],
+      [3.15, 0.8, 1.05],
+      [3.75, 0.52, 0.85]
+    ];
+    let coneIdx = 0;
+    activePines.forEach(([tx, tz, sc], idx) => {
+      const ty = getTerrainHeight(tx, tz) - 0.15;
+      dummy.position.set(tx, ty + 1.3 * sc, tz);
+      dummy.rotation.set(0, idx * 0.7, 0);
+      dummy.scale.set(sc, sc, sc);
       dummy.updateMatrix();
-      pineCones.setMatrixAt(coneIdx++, dummy.matrix);
-    }
-  });
-  pineTrunks.instanceMatrix.needsUpdate = true;
-  pineCones.instanceMatrix.needsUpdate = true;
-  foliageGroup.add(pineTrunks, pineCones);
+      pineTrunks.setMatrixAt(idx, dummy.matrix);
+
+      for (const [ly, r, h] of pineLayers) {
+        dummy.position.set(tx, ty + ly * sc, tz);
+        dummy.rotation.set(0, ly * 1.7 + idx * 0.5, 0);
+        dummy.scale.set(r * sc, h * sc, r * sc);
+        dummy.updateMatrix();
+        pineCones.setMatrixAt(coneIdx++, dummy.matrix);
+      }
+    });
+    pineTrunks.instanceMatrix.needsUpdate = true;
+    pineCones.instanceMatrix.needsUpdate = true;
+    foliageGroup.add(pineTrunks, pineCones);
+  }
 
   // 村边晒场稻草垛点缀
   for (const [hx, hz] of [[-23.5, 1.2], [-25.2, 2.4], [21.5, 13.5]]) {
+    if (!isAreaClear(hx, hz)) continue;
     const hay = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.65, 10), mats.thatch);
     hay.position.set(hx, getTerrainHeight(hx, hz) + 0.8, hz);
     hay.castShadow = true;
@@ -785,20 +903,17 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
   }
   root.add(foliageGroup);
 
-  // 6. 春季桃花/槐花簇群（由 Engine3D 按春令切换可见，不投阴影）
+  // 6. 春季桃花/槐花簇群（跟随存活老槐树动态过滤，不投阴影）
   const blossomGroup = new THREE.Group();
   blossomGroup.name = 'SpringBlossomGroup';
   blossomGroup.visible = false;
   const blossomAnchors = [
-    // A1 附近老槐与村口花树
     [-5.5, -7.5, 1.35],
     [-16.5, -7.8, 1.15],
-    // B1 农田旁花树
     [-13.4, 13.6, 0.85],
-    // B3 自留地旁花树
     [2.2, 18.6, 0.85],
     [-10, 21, 1.15]
-  ];
+  ].filter(([ax, az]) => isAreaClear(ax, az));
   const blossomOffsets = [
     [0.9, 3.4, 0.55, 0.62],
     [-0.95, 3.2, 0.6, 0.56],
@@ -807,27 +922,29 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
     [1.1, 2.95, -0.45, 0.5],
     [-0.1, 3.55, 0.95, 0.55]
   ];
-  const blossomGeo = new THREE.DodecahedronGeometry(1, 1);
-  const blossomInst = new THREE.InstancedMesh(
-    blossomGeo,
-    mats.blossom,
-    blossomAnchors.length * blossomOffsets.length
-  );
-  blossomInst.castShadow = false;
-  blossomInst.receiveShadow = false;
-  let bIdx = 0;
-  for (const [ax, az, sc] of blossomAnchors) {
-    const ay = getTerrainHeight(ax, az) - 0.1;
-    for (const [ox, oy, oz, rad] of blossomOffsets) {
-      dummy.position.set(ax + ox * sc, ay + oy * sc, az + oz * sc);
-      dummy.rotation.set(bIdx * 0.4, bIdx * 0.9, 0);
-      dummy.scale.set(rad * sc * 1.15, rad * sc * 0.78, rad * sc * 1.05);
-      dummy.updateMatrix();
-      blossomInst.setMatrixAt(bIdx++, dummy.matrix);
+  if (blossomAnchors.length > 0) {
+    const blossomGeo = new THREE.DodecahedronGeometry(1, 1);
+    const blossomInst = new THREE.InstancedMesh(
+      blossomGeo,
+      mats.blossom,
+      blossomAnchors.length * blossomOffsets.length
+    );
+    blossomInst.castShadow = false;
+    blossomInst.receiveShadow = false;
+    let bIdx = 0;
+    for (const [ax, az, sc] of blossomAnchors) {
+      const ay = getTerrainHeight(ax, az) - 0.1;
+      for (const [ox, oy, oz, rad] of blossomOffsets) {
+        dummy.position.set(ax + ox * sc, ay + oy * sc, az + oz * sc);
+        dummy.rotation.set(bIdx * 0.4, bIdx * 0.9, 0);
+        dummy.scale.set(rad * sc * 1.15, rad * sc * 0.78, rad * sc * 1.05);
+        dummy.updateMatrix();
+        blossomInst.setMatrixAt(bIdx++, dummy.matrix);
+      }
     }
+    blossomInst.instanceMatrix.needsUpdate = true;
+    blossomGroup.add(blossomInst);
   }
-  blossomInst.instanceMatrix.needsUpdate = true;
-  blossomGroup.add(blossomInst);
   root.add(blossomGroup);
 
   // 7. 冬季北岭残雪与松冠积雪（由 Engine3D 按冬令切换可见，不投阴影）
@@ -835,45 +952,49 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
   snowCapGroup.name = 'WinterSnowCapGroup';
   snowCapGroup.visible = false;
 
-  // 松树顶冠积雪帽（1 个 InstancedMesh）
-  const pineSnowGeo = new THREE.ConeGeometry(1.0, 0.65, 7);
-  const pineSnowInst = new THREE.InstancedMesh(pineSnowGeo, mats.snowCap, pineCoords.length * 2);
-  pineSnowInst.castShadow = false;
-  pineSnowInst.receiveShadow = true;
-  let sIdx = 0;
-  pineCoords.forEach(([tx, tz, sc], idx) => {
-    const ty = getTerrainHeight(tx, tz) - 0.15;
-    for (const [ly, r] of [[3.95, 0.5], [3.32, 0.76]]) {
-      dummy.position.set(tx, ty + ly * sc, tz);
-      dummy.rotation.set(0, idx * 0.5 + ly, 0);
-      dummy.scale.set(r * sc, sc * 0.65, r * sc);
-      dummy.updateMatrix();
-      pineSnowInst.setMatrixAt(sIdx++, dummy.matrix);
-    }
-  });
-  pineSnowInst.instanceMatrix.needsUpdate = true;
-  snowCapGroup.add(pineSnowInst);
+  // 松树顶冠积雪帽（跟随存活松树动态生成）
+  if (activePines.length > 0) {
+    const pineSnowGeo = new THREE.ConeGeometry(1.0, 0.65, 7);
+    const pineSnowInst = new THREE.InstancedMesh(pineSnowGeo, mats.snowCap, activePines.length * 2);
+    pineSnowInst.castShadow = false;
+    pineSnowInst.receiveShadow = true;
+    let sIdx = 0;
+    activePines.forEach(([tx, tz, sc], idx) => {
+      const ty = getTerrainHeight(tx, tz) - 0.15;
+      for (const [ly, r] of [[3.95, 0.5], [3.32, 0.76]]) {
+        dummy.position.set(tx, ty + ly * sc, tz);
+        dummy.rotation.set(0, idx * 0.5 + ly, 0);
+        dummy.scale.set(r * sc, sc * 0.65, r * sc);
+        dummy.updateMatrix();
+        pineSnowInst.setMatrixAt(sIdx++, dummy.matrix);
+      }
+    });
+    pineSnowInst.instanceMatrix.needsUpdate = true;
+    snowCapGroup.add(pineSnowInst);
+  }
 
-  // 北岭高脊薄雪斑块（1 个 InstancedMesh）
+  // 北岭高脊薄雪斑块（避让新修梯田）
   const ridgePatches = [
     [-30, -24, 5.2, 3.6], [-20, -25, 6.0, 4.0], [-10, -27, 5.5, 3.8],
     [2, -26, 6.2, 4.2], [14, -25, 5.8, 3.8], [26, -24, 5.6, 3.8],
     [-24, -19, 4.4, 3.0], [18, -20, 4.8, 3.2], [-34, -18, 4.2, 3.2]
-  ];
-  const patchGeo = new THREE.CylinderGeometry(1.0, 1.15, 0.14, 12);
-  const patchInst = new THREE.InstancedMesh(patchGeo, mats.snowCap, ridgePatches.length);
-  patchInst.castShadow = false;
-  patchInst.receiveShadow = true;
-  ridgePatches.forEach(([px, pz, rx, rz], idx) => {
-    const py = getTerrainHeight(px, pz) + 0.04;
-    dummy.position.set(px, py, pz);
-    dummy.rotation.set(0.18, idx * 0.7, 0);
-    dummy.scale.set(rx, 1, rz);
-    dummy.updateMatrix();
-    patchInst.setMatrixAt(idx, dummy.matrix);
-  });
-  patchInst.instanceMatrix.needsUpdate = true;
-  snowCapGroup.add(patchInst);
+  ].filter(([px, pz]) => isAreaClear(px, pz));
+  if (ridgePatches.length > 0) {
+    const patchGeo = new THREE.CylinderGeometry(1.0, 1.15, 0.14, 12);
+    const patchInst = new THREE.InstancedMesh(patchGeo, mats.snowCap, ridgePatches.length);
+    patchInst.castShadow = false;
+    patchInst.receiveShadow = true;
+    ridgePatches.forEach(([px, pz, rx, rz], idx) => {
+      const py = getTerrainHeight(px, pz) + 0.04;
+      dummy.position.set(px, py, pz);
+      dummy.rotation.set(0.18, idx * 0.7, 0);
+      dummy.scale.set(rx, 1, rz);
+      dummy.updateMatrix();
+      patchInst.setMatrixAt(idx, dummy.matrix);
+    });
+    patchInst.instanceMatrix.needsUpdate = true;
+    snowCapGroup.add(patchInst);
+  }
   root.add(snowCapGroup);
 
   // 8. 通水后的古渠生机：沿岸 Instanced 芦苇/香蒲 + 3 只低多边形浮鸭
@@ -883,7 +1004,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
     const cattailEntries = [];
     for (let i = 4; i < canalSamples.length - 4; i += 2) {
       const p = canalSamples[i];
-      // 避开两座拱桥、水闸 C2 及洗衣台阶区域
+      // 避开两座拱桥、水闸及洗衣台阶区域
       if (
         Math.hypot(p.x - 5.5, p.z - 5.2) < 4.2 ||
         Math.hypot(p.x - 21.5, p.z + 10.5) < 4.2 ||
@@ -904,6 +1025,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen) {
         const dist = 1.92 + ((i * 17 + (side > 0 ? 5 : 11)) % 10) * 0.055;
         const rx = p.x + nx * side * dist;
         const rz = p.z + nz * side * dist;
+        if (!isAreaClear(rx, rz, -1.0)) continue;
         const ry = getTerrainHeight(rx, rz);
         const h = 0.72 + ((i * 23) % 10) * 0.055;
         reedEntries.push({ x: rx, y: ry, z: rz, h, tilt: ((i % 5) - 2) * 0.08, rotY: i * 1.1 + side });

@@ -6,7 +6,7 @@ export const STAGE1_EVENTS = {
     type: '突发警报',
     title: '旱情吃紧 · 古渠告急',
     speaker: '周老栓（老把式）',
-    desc: '小暑毒日头连晒半月，田埂都裂了口子！老把式蹲在地头抓起一把干土直叹气：“大柱队长，若不赶紧抽人疏通村东头的淤塞古渠、挑水抗旱，这一季主粮怕是要减产三成！”',
+    desc: '小暑毒日头连晒半月，田埂都裂了口子！老把式蹲在地头抓起一把干土直叹气：“大柱队长，若不赶紧抽人疏通村东头的淤塞古渠水闸、挑水抗旱，这一季主粮怕是要减产三成！”',
     choices: [
       {
         id: 'A',
@@ -24,25 +24,27 @@ export const STAGE1_EVENTS = {
           state.workpoints += 80;
           state.reputation = Math.min(100, state.reputation + 6);
           state.selfPlotPausedTerms = 2;
-          return '全队顶着烈日担水浇地，田间旱情大为缓解！记得尽快派人疏通 C2 古渠治本。';
+          return '全队顶着烈日担水浇地，田间旱情大为缓解！记得尽快派人疏通 C2 古渠水闸治本。';
         }
       },
       {
         id: 'B',
         label: '分支 B：重点保主粮、放弃边缘地块',
-        hint: '前两块熟田墒情 +25，社员体力 -6；边缘地块墒情 -12，劳力压力可控。',
+        hint: '前两块熟田墒情 +25，社员体力 -6；其余农田墒情 -12，劳力压力可控。',
         apply(state) {
-          state.tiles.forEach((t) => {
-            if (t.id === 'B1' || t.id === 'B2') {
+          const unlockedFields = state.tiles.filter((t) => t.kind === 'field' && t.fog === 'unlocked');
+          const primaryIds = new Set(unlockedFields.slice(0, 2).map((t) => t.id));
+          unlockedFields.forEach((t) => {
+            if (t.id === 'B1' || t.id === 'B2' || primaryIds.has(t.id)) {
               t.moisture = Math.min(100, t.moisture + 25);
-            } else if (t.kind === 'field' && t.fog === 'unlocked') {
+            } else {
               t.moisture = Math.max(10, t.moisture - 12);
             }
           });
           state.villagers.forEach((v) => {
             v.stamina = Math.max(20, v.stamina - 6);
           });
-          return '集中水源保住了核心主粮田，社员也保留了精力去抢修 C2 古渠。';
+          return '集中水源保住了核心主粮田，社员也保留了精力去抢修 C2 古渠水闸。';
         }
       },
       {
@@ -68,53 +70,44 @@ export const STAGE1_EVENTS = {
     type: '时代事件',
     title: '修梯田运动 · 改天换地',
     speaker: '陈大柱（生产队长）',
-    desc: '公社大喇叭传来号召：“学大寨、修梯田，向荒山要粮！” 村西山地陡坡（D1）的轮廓已在晨雾中显现。全队该如何响应这场轰轰烈烈的修梯田大会战？',
+    desc: '公社大喇叭传来号召：“学大寨、修梯田，向荒山要粮！” 北岭山坡现已允许勘测放线。全队该如何响应这场轰轰烈烈的修梯田大会战？',
     choices: [
       {
         id: 'A',
-        label: '分支 A：全力响应、全队突击修筑',
-        hint: '立即显露 D1 梯田带并直接推进 45% 工程进度，工分 +140、声望 +10；但口粮消耗 80 斤、全体体力 -14。',
+        label: '分支 A：大干一场、立即勘测放线',
+        hint: '立即解锁「山地层叠梯田」蓝图（可在北岭山坡自由选址建造），并获得工分 +80、声望 +8！',
         apply(state) {
-          const d1 = state.tiles.find((t) => t.id === 'D1');
-          if (d1 && d1.fog === 'shrouded') d1.fog = 'preview';
-          if (d1 && d1.fog === 'preview') {
-            d1.projectProgress = Math.min(d1.projectRequired - 10, d1.projectProgress + d1.projectRequired * 0.45);
-          }
-          state.grain = Math.max(0, state.grain - 80);
-          state.villagers.forEach((v) => { v.stamina = Math.max(15, v.stamina - 14); });
-          state.workpoints += 140;
-          state.reputation = Math.min(100, state.reputation + 10);
+          state.terraceUnlocked = true;
           state.terraceEventDone = true;
-          return '全队干劲冲天！D1 山地梯田已显露轮廓并突击推进近半工程，记得补派人手一举完工！';
+          state.workpoints += 80;
+          state.seasonWorkpoints += 80;
+          state.reputation = Math.min(100, state.reputation + 8);
+          return '全队干劲冲天！「山地层叠梯田」蓝图已解锁，可在底栏「营造」中选址北岭山坡自由建造，工分 +80！';
         }
       },
       {
         id: 'B',
-        label: '分支 B：兼顾生产、分批轮换修筑',
-        hint: '显露 D1 梯田带并推进 20% 进度，工分 +70、声望 +4；口粮与体力保持平稳。',
+        label: '分支 B：兼顾生产、分批规划梯田',
+        hint: '解锁「山地层叠梯田」蓝图，获得工分 +40、声望 +4，口粮与体力平稳。',
         apply(state) {
-          const d1 = state.tiles.find((t) => t.id === 'D1');
-          if (d1 && d1.fog === 'shrouded') d1.fog = 'preview';
-          if (d1 && d1.fog === 'preview') {
-            d1.projectProgress = Math.min(d1.projectRequired - 10, d1.projectProgress + d1.projectRequired * 0.20);
-          }
-          state.workpoints += 70;
-          state.reputation = Math.min(100, state.reputation + 4);
+          state.terraceUnlocked = true;
           state.terraceEventDone = true;
-          return '稳扎稳打！既保住了口粮生产，也正式拉开了 D1 梯田改造的序幕。';
+          state.workpoints += 40;
+          state.seasonWorkpoints += 40;
+          state.reputation = Math.min(100, state.reputation + 4);
+          return '稳扎稳打！「山地层叠梯田」蓝图已解锁，可随时在北岭山坡选址动工，工分 +40！';
         }
       },
       {
         id: 'C',
-        label: '分支 C：以保口粮为由暂缓申报',
-        hint: '显露 D1 梯田带，不消耗口粮和体力，全队获得应急补贴 50 斤；但声望 -6。',
+        label: '分支 C：先保口粮、领取补贴后择机开工',
+        hint: '解锁「山地层叠梯田」蓝图并获得应急口粮 +50 斤；声望 -4。',
         apply(state) {
-          const d1 = state.tiles.find((t) => t.id === 'D1');
-          if (d1 && d1.fog === 'shrouded') d1.fog = 'preview';
-          state.grain = Math.min(state.grainCap, state.grain + 50);
-          state.reputation = Math.max(0, state.reputation - 6);
+          state.terraceUnlocked = true;
           state.terraceEventDone = true;
-          return '暂缓了突击指标，口粮无虞，但公社评优声望略有受损；日后仍可随时派人改造 D1 梯田。';
+          state.grain = Math.min(state.grainCap, state.grain + 50);
+          state.reputation = Math.max(0, state.reputation - 4);
+          return '先保口粮 +50 斤！「山地层叠梯田」蓝图同样已解锁，日后随时可在北岭山坡自由建造。';
         }
       }
     ]
@@ -199,12 +192,14 @@ export const STAGE1_EVENTS = {
       {
         id: 'A',
         label: '分支 A：请专家驻点指导育种',
-        hint: '若 D2 试验田未修复则推进 40% 进度；若已修复则获得 120 工分与声望 +8。',
+        hint: '若在建「赤脚农技站」则推进 40% 进度；否则获得 120 工分与声望 +8。',
         apply(state) {
-          const d2 = state.tiles.find((t) => t.id === 'D2');
-          if (d2 && d2.fog !== 'unlocked') {
-            d2.fog = 'preview';
-            d2.projectProgress = Math.min(d2.projectRequired - 5, d2.projectProgress + d2.projectRequired * 0.4);
+          const researchTile = state.tiles.find((t) => t.kind === 'research' && t.fog === 'preview');
+          if (researchTile && researchTile.projectRequired) {
+            researchTile.projectProgress = Math.min(
+              researchTile.projectRequired - 5,
+              researchTile.projectProgress + researchTile.projectRequired * 0.4
+            );
           } else {
             state.workpoints += 120;
             state.reputation = Math.min(100, state.reputation + 8);
@@ -290,10 +285,16 @@ export const STAGE1_EVENTS = {
       {
         id: 'A',
         label: '分支 A：启用防潮粮库/油布抢护',
-        hint: '若 A2 粮仓 ≥ Lv.2 或已研发「粮仓扩容防潮」，零粮损且士气 +8、工分 +20；否则损失口粮 45 斤、全员体力 -8。',
+        hint: '若任一粮仓 ≥ Lv.2 或已研发「粮仓扩容防潮」，零粮损且士气 +8、工分 +20；否则损失口粮 45 斤、全员体力 -8。',
         apply(state) {
+          const hasUpgradedGranary = state.tiles.some(
+            (t) =>
+              t.kind === 'granary' &&
+              t.fog === 'unlocked' &&
+              (((state.buildingLevels && state.buildingLevels[t.id]) || t.level || 1) >= 2)
+          );
           const protectedGranary =
-            (state.buildingLevels && state.buildingLevels.A2 >= 2) ||
+            hasUpgradedGranary ||
             (Array.isArray(state.techs) && state.techs.includes('granary_expand'));
           if (protectedGranary) {
             state.morale = Math.min(100, state.morale + 8);
@@ -306,7 +307,7 @@ export const STAGE1_EVENTS = {
           state.villagers.forEach((v) => {
             v.stamina = Math.max(15, v.stamina - 8);
           });
-          return `土坯老粮仓抵不住暴雨渗水，连夜盖油布抢救仍损失口粮 ${lost} 斤，社员体力 -8。尽快升级 A2 粮仓或研发防潮扩容！`;
+          return `土坯老粮仓抵不住暴雨渗水，连夜盖油布抢救仍损失口粮 ${lost} 斤，社员体力 -8。尽快升级粮仓或研发防潮扩容！`;
         }
       },
       {

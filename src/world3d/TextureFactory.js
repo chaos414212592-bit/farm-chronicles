@@ -382,6 +382,97 @@ function createCloudSprite() {
   return tex;
 }
 
+function createStoneRoadPair(seed) {
+  const w = 256, h = 256;
+  const colC = makeCanvas(w, h), ctx = colC.getContext('2d');
+  const bmpC = makeCanvas(w, h), bctx = bmpC.getContext('2d');
+  const rng = seededRand(seed);
+
+  // 江淮青石板灰缝与微苔底色
+  ctx.fillStyle = '#4e5558';
+  ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#242424';
+  bctx.fillRect(0, 0, w, h);
+
+  const slatePalette = ['#7d8890', '#707b84', '#89939a', '#69757e', '#828b90', '#768088'];
+  const rows = 4;
+  const rh = h / rows;
+
+  for (let r = 0; r < rows; r++) {
+    const y = r * rh;
+    const cols = r % 2 === 0 ? 3 : 2;
+    const offset = r % 2 === 0 ? 0 : 18;
+    const step = w / cols;
+    for (let c = -1; c <= cols; c++) {
+      const x = c * step + offset;
+      const pw = step - 6;
+      const ph = rh - 6;
+      ctx.fillStyle = slatePalette[Math.floor(rng() * slatePalette.length)];
+      ctx.beginPath();
+      ctx.roundRect(x + 3, y + 3, pw, ph, 4);
+      ctx.fill();
+
+      // 青石板表面柔和磨痕与细微高光
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(225,236,245,0.09)' : 'rgba(28,36,42,0.11)';
+      ctx.fillRect(x + 5, y + 5, pw - 4, ph * 0.45);
+
+      const shade = Math.floor(172 + rng() * 58);
+      bctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+      bctx.beginPath();
+      bctx.roundRect(x + 3, y + 3, pw, ph, 4);
+      bctx.fill();
+    }
+  }
+
+  // 细微石纹颗粒与石缝点苔
+  for (let i = 0; i < 420; i++) {
+    const x = rng() * w, y = rng() * h;
+    ctx.fillStyle = rng() > 0.85
+      ? 'rgba(84,112,72,0.22)'
+      : rng() > 0.5
+      ? 'rgba(235,242,248,0.12)'
+      : 'rgba(32,38,44,0.16)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  return { map: toTex(colC, 1, 1, true), bumpMap: toTex(bmpC, 1, 1, false) };
+}
+
+function createGridOverlayTexture() {
+  const w = 64, h = 64;
+  const c = makeCanvas(w, h), ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  // 极淡暖羊皮纸格内底色，衬托 2m 微网格建筑区
+  ctx.fillStyle = 'rgba(248, 232, 184, 0.07)';
+  ctx.fillRect(2, 2, w - 4, h - 4);
+
+  // 清晰半透明羊皮金 2m 网格边框
+  ctx.strokeStyle = 'rgba(246, 218, 138, 0.86)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, w - 2, h - 2);
+
+  // 四角微亮十字刻度点，强化微缩沙盘标尺质感
+  ctx.fillStyle = 'rgba(255, 240, 190, 0.95)';
+  ctx.fillRect(0, 0, 5, 2);
+  ctx.fillRect(0, 0, 2, 5);
+  ctx.fillRect(w - 5, 0, 5, 2);
+  ctx.fillRect(w - 2, 0, 2, 5);
+  ctx.fillRect(0, h - 2, 5, 2);
+  ctx.fillRect(0, h - 5, 2, 5);
+  ctx.fillRect(w - 5, h - 2, 5, 2);
+  ctx.fillRect(w - 2, h - 5, 2, 5);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(36, 26);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createParticleSprite() {
   const w = 64, h = 64;
   const c = makeCanvas(w, h), ctx = c.getContext('2d');
@@ -431,20 +522,26 @@ export function createMaterialLibrary() {
   const stoneWall = createStoneWallPair(59, 3, 1);
   const grass = createGrassPair(61);
   const dirtRoad = createDirtRoadPair(67);
+  const stoneRoad = createStoneRoadPair(73);
   const steel = createCorrugatedSteelPair();
   const waterBump = createWaterBump(71);
   const solarMap = createSolarTexture();
   const cloudSprite = createCloudSprite();
   const particleSprite = createParticleSprite();
+  const gridOverlayTex = createGridOverlayTexture();
 
   const windUniform = { value: 0 };
   const plowedSoil = new THREE.MeshStandardMaterial({ map: soil.map, bumpMap: soil.bumpMap, bumpScale: 0.22, roughness: 0.94 });
 
   return {
     windUniform,
-    textures: { waterBump, cloudSprite, particleSprite },
+    textures: { waterBump, cloudSprite, particleSprite, gridOverlayTex },
     grass: new THREE.MeshStandardMaterial({ map: grass.map, bumpMap: grass.bumpMap, bumpScale: 0.14, roughness: 0.92, metalness: 0.0, vertexColors: true }),
     dirtRoad: new THREE.MeshStandardMaterial({ map: dirtRoad.map, bumpMap: dirtRoad.bumpMap, bumpScale: 0.12, roughness: 0.95, metalness: 0.0 }),
+    stoneRoad: new THREE.MeshStandardMaterial({ map: stoneRoad.map, bumpMap: stoneRoad.bumpMap, bumpScale: 0.14, roughness: 0.86, metalness: 0.04 }),
+    ghostValid: new THREE.MeshStandardMaterial({ color: 0x38b86a, emissive: 0x165c32, emissiveIntensity: 0.22, roughness: 0.52, transparent: true, opacity: 0.56, depthWrite: false }),
+    ghostInvalid: new THREE.MeshStandardMaterial({ color: 0xd93829, emissive: 0x6b140d, emissiveIntensity: 0.24, roughness: 0.52, transparent: true, opacity: 0.56, depthWrite: false }),
+    gridOverlay: new THREE.MeshBasicMaterial({ map: gridOverlayTex, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }),
     redBrick: new THREE.MeshStandardMaterial({ map: redBrick.map, bumpMap: redBrick.bumpMap, bumpScale: 0.08, roughness: 0.86 }),
     greyBrick: new THREE.MeshStandardMaterial({ map: greyBrick.map, bumpMap: greyBrick.bumpMap, bumpScale: 0.08, roughness: 0.85 }),
     redTile: new THREE.MeshStandardMaterial({ map: redTile.map, bumpMap: redTile.bumpMap, bumpScale: 0.12, roughness: 0.72 }),

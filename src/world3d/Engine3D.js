@@ -2,11 +2,21 @@ import * as THREE from 'three';
 import { createMaterialLibrary } from './TextureFactory.js';
 import {
   WORLD_BOUNDS,
-  NODE_WORLD_POS,
+  GRID_CELL,
+  GRID_BOUNDS,
   getTerrainHeight,
-  buildWorldTerrainAndFoliage
+  gridToWorld,
+  worldToGrid,
+  getOrientedFootprint
+} from '../data/terrainMath.js';
+import { BUILDING_CATALOG } from '../data/buildingCatalog.js';
+import { validatePlacement, findNearestValidSpot } from '../engine/gridSystem.js';
+import {
+  buildWorldTerrainAndFoliage,
+  buildRoadsGroup,
+  getEntityWorldPos
 } from './TerrainAndFoliage.js';
-import { buildNodeGroup } from './BuildingModels.js';
+import { buildNodeGroup, buildGhostGroup } from './BuildingModels.js';
 import { createInteriorScene } from './InteriorScenes.js';
 import { isCanalUnlocked } from '../engine/simulation.js';
 import { isWinterTerm, getSolarTerm } from '../data/solarTerms.js';
@@ -94,6 +104,27 @@ function createRainStreakSprite() {
   return tex;
 }
 
+function createFallbackGridTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 64, 64);
+  ctx.strokeStyle = 'rgba(246, 224, 152, 0.82)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, 62, 62);
+  ctx.fillStyle = 'rgba(255, 244, 200, 0.9)';
+  ctx.fillRect(0, 0, 5, 5);
+  ctx.fillRect(59, 0, 5, 5);
+  ctx.fillRect(0, 59, 5, 5);
+  ctx.fillRect(59, 59, 5, 5);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
@@ -147,6 +178,8 @@ export class FarmWorld3D {
 
     this.worldRoot = new THREE.Group();
     this.outdoorScene.add(this.worldRoot);
+    this.roadsRoot = new THREE.Group();
+    this.outdoorScene.add(this.roadsRoot);
     this.nodesRoot = new THREE.Group();
     this.outdoorScene.add(this.nodesRoot);
 
@@ -157,6 +190,15 @@ export class FarmWorld3D {
     // 零重建 3D 选中环、悬停环、点击波纹、粒子特效层
     this.fxRoot = new THREE.Group();
     this.outdoorScene.add(this.fxRoot);
+
+    // 2m 建造微网格、3D 虚影、占地底框与光环预览层（仅建造/搬迁/拆路模式显示）
+    this.buildOverlayRoot = new THREE.Group();
+    this.buildOverlayRoot.visible = false;
+    this.outdoorScene.add(this.buildOverlayRoot);
+
+    // 动态实体世界坐标映射（彻底解除静态 NODE_WORLD_POS 锁死）
+    this.entityPosMap = new Map();
+    this._lastState = null;
 
     // 季节 & 生态可选引用（兼容特性检测）
     this.blossomGroup = null;
@@ -174,6 +216,7 @@ export class FarmWorld3D {
     this._initBurstPool();
     this._initWeatherPoints();
     this._initChimneySmoke();
+    this._initBuildOverlay();
 
     this.camera = new THREE.PerspectiveCamera(40, 1.6, 0.4, 240);
 
@@ -194,8 +237,13 @@ export class FarmWorld3D {
     this._pointerCount = 0;
     this._lastMoveTs = 0;
 
-    // 室内 3D 剖面场景状态与相机
+    // 场景模式：'outdoor' | 'build' | 'move' | 'road_erase' | 'interior'
     this.mode = 'outdoor';
+    this._placement = null;
+    this._placementStateRef = null;
+    this._ghostFollowCenter = false;
+
+    // 室内 3D 剖面场景状态与相机
     this.interiorTileId = null;
     this.interiorScene = null;
     this.interiorHotspots = [];
@@ -210,12 +258,15 @@ export class FarmWorld3D {
 
     this.animRefs = this._createEmptyAnimRefs();
     this.lastCanalState = null;
+    this.lastEntityLayoutSig = null;
+    this.lastRoadsSig = null;
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
     this.keys = new Set();
 
     // 复用临时对象，避免每帧 GC
     this._tmpVec = new THREE.Vector3();
+    this._tmpVec2 = new THREE.Vector3();
     this._tmpDummy = new THREE.Object3D();
     this._tmpColor = new THREE.Color();
     this._groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -434,17 +485,617 @@ export class FarmWorld3D {
     this.outdoorScene.add(this.smokeGroup);
   }
 
+  _isPlacementMode() {
+    return this.mode === 'build' || this.mode === 'move' || this.mode === 'road_erase';
+  }
+
+  _initBuildOverlay() {
+    // 虚影共享材质（优先采用 TextureFactory 提供的标准材质）
+    this._ghostValidMat = this.mats.ghostValid || new THREE.MeshStandardMaterial({
+      color: 0x38b86a,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false
+    });
+    this._ghostInvalidMat = this.mats.ghostInvalid || new THREE.MeshStandardMaterial({
+      color: 0xd93829,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false
+    });
+    this.sharedMaterials.add(this._ghostValidMat);
+    this.sharedMaterials.add(this._ghostInvalidMat);
+
+    // 1. 贴合 72m×52m 可建盆地的 2m 微网格底图（36×26 格，轻微贴合北岭山坡与盆地）
+    let gridMat;
+    if (this.mats.gridOverlay && this.mats.gridOverlay.isMaterial) {
+      gridMat = this.mats.gridOverlay;
+      if (gridMat.map) {
+        gridMat.map.wrapS = THREE.RepeatWrapping;
+        gridMat.map.wrapT = THREE.RepeatWrapping;
+        gridMat.map.repeat.set(36, 26);
+        gridMat.map.needsUpdate = true;
+      }
+      gridMat.transparent = true;
+      gridMat.opacity = 0.42;
+      gridMat.depthWrite = false;
+      gridMat.side = THREE.DoubleSide;
+      gridMat.polygonOffset = true;
+      gridMat.polygonOffsetFactor = -1;
+      gridMat.polygonOffsetUnits = -1;
+    } else {
+      const gridTex = (this.mats.gridOverlay && this.mats.gridOverlay.isTexture)
+        ? this.mats.gridOverlay
+        : (this.mats.textures && this.mats.textures.gridOverlay) || createFallbackGridTexture();
+      gridTex.wrapS = THREE.RepeatWrapping;
+      gridTex.wrapT = THREE.RepeatWrapping;
+      gridTex.repeat.set(36, 26);
+      gridTex.needsUpdate = true;
+      gridMat = new THREE.MeshBasicMaterial({
+        map: gridTex,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+    }
+    this.sharedMaterials.add(gridMat);
+
+    const gridGeo = new THREE.PlaneGeometry(72, 52, 36, 26);
+    gridGeo.rotateX(-Math.PI / 2);
+    const posAttr = gridGeo.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+      const vx = posAttr.getX(i);
+      const vz = posAttr.getZ(i);
+      posAttr.setY(i, getTerrainHeight(vx, vz) + 0.08);
+    }
+    posAttr.needsUpdate = true;
+
+    this.gridPlane = new THREE.Mesh(gridGeo, gridMat);
+    this.gridPlane.renderOrder = 2;
+    this.gridPlane.castShadow = false;
+    this.gridPlane.receiveShadow = false;
+    this.buildOverlayRoot.add(this.gridPlane);
+
+    // 2. 3D 建造虚影容器（外层定世界坐标与朝向，内层轻柔悬浮动画）
+    this.ghostGroup = new THREE.Group();
+    this.ghostModelContainer = new THREE.Group();
+    this.ghostGroup.add(this.ghostModelContainer);
+    this.buildOverlayRoot.add(this.ghostGroup);
+
+    // 3. 锐利发光占地底框（fw×2m × fd×2m，四边实体边框 + 半透内填）
+    this.ghostFootprint = new THREE.Group();
+    const unitPlane = new THREE.PlaneGeometry(1, 1);
+    unitPlane.rotateX(-Math.PI / 2);
+    unitPlane.userData.shared = true;
+
+    this._fpFillMat = new THREE.MeshBasicMaterial({
+      color: 0x38b86a,
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    this._fpBorderMat = new THREE.MeshBasicMaterial({
+      color: 0x52eb8f,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    this.sharedMaterials.add(this._fpFillMat);
+    this.sharedMaterials.add(this._fpBorderMat);
+
+    this._fpFill = new THREE.Mesh(unitPlane, this._fpFillMat);
+    this._fpFill.renderOrder = 3;
+    this.ghostFootprint.add(this._fpFill);
+
+    this._fpBorders = {
+      n: new THREE.Mesh(unitPlane, this._fpBorderMat),
+      s: new THREE.Mesh(unitPlane, this._fpBorderMat),
+      w: new THREE.Mesh(unitPlane, this._fpBorderMat),
+      e: new THREE.Mesh(unitPlane, this._fpBorderMat)
+    };
+    for (const bar of Object.values(this._fpBorders)) {
+      bar.renderOrder = 4;
+      bar.position.y = 0.01;
+      this.ghostFootprint.add(bar);
+    }
+    this.buildOverlayRoot.add(this.ghostFootprint);
+
+    // 4. 实时空间加成光环（水井/粮仓/畜圈/农技站/晒谷场覆盖半径）
+    this.ghostAuraRing = new THREE.Group();
+    const auraDiscGeo = new THREE.CircleGeometry(1, 56);
+    auraDiscGeo.rotateX(-Math.PI / 2);
+    this._auraDiscMat = new THREE.MeshBasicMaterial({
+      color: 0x2a7ea6,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const auraDisc = new THREE.Mesh(auraDiscGeo, this._auraDiscMat);
+    auraDisc.renderOrder = 3;
+    this.ghostAuraRing.add(auraDisc);
+
+    const auraEdgeGeo = new THREE.RingGeometry(0.955, 1.0, 64);
+    auraEdgeGeo.rotateX(-Math.PI / 2);
+    this._auraRingMat = new THREE.MeshBasicMaterial({
+      color: 0x2a7ea6,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const auraEdge = new THREE.Mesh(auraEdgeGeo, this._auraRingMat);
+    auraEdge.position.y = 0.01;
+    auraEdge.renderOrder = 4;
+    this.ghostAuraRing.add(auraEdge);
+
+    this.ghostAuraRing.visible = false;
+    this.ghostAuraRing.userData.baseR = 12;
+    this.buildOverlayRoot.add(this.ghostAuraRing);
+  }
+
+  _hasRoadAt(state, gx, gz) {
+    if (!state || !state.roads) return false;
+    if (Array.isArray(state.roads)) {
+      return state.roads.some((r) => r && r.gx === gx && r.gz === gz);
+    }
+    if (typeof state.roads === 'object') {
+      return Boolean(state.roads[`${gx},${gz}`]);
+    }
+    return false;
+  }
+
+  _clampGridForFootprint(gx, gz, fw, fd) {
+    const minGx = GRID_BOUNDS.minGx;
+    const maxGx = Math.max(minGx, GRID_BOUNDS.maxGx - fw + 1);
+    const minGz = GRID_BOUNDS.minGz;
+    const maxGz = Math.max(minGz, GRID_BOUNDS.maxGz - fd + 1);
+    return {
+      gx: clamp(Math.round(gx), minGx, maxGx),
+      gz: clamp(Math.round(gz), minGz, maxGz)
+    };
+  }
+
+  _buildPreviewMesh(catalogItem, isRoadErase = false) {
+    this.disposeGroup(this.ghostModelContainer);
+    this.ghostModelContainer.position.set(0, 0, 0);
+
+    if (isRoadErase) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.24, 1.92), this._ghostInvalidMat);
+      slab.position.y = 0.14;
+      slab.castShadow = false;
+      slab.receiveShadow = false;
+      slab.renderOrder = 5;
+      this.ghostModelContainer.add(slab);
+
+      for (const ang of [Math.PI / 4, -Math.PI / 4]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.08, 0.22), this._ghostInvalidMat);
+        bar.position.y = 0.30;
+        bar.rotation.y = ang;
+        bar.castShadow = false;
+        bar.receiveShadow = false;
+        bar.renderOrder = 6;
+        this.ghostModelContainer.add(bar);
+      }
+      return;
+    }
+
+    const ghost = buildGhostGroup(catalogItem, this.mats);
+    if (ghost) {
+      ghost.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          obj.renderOrder = 5;
+        }
+      });
+      this.ghostModelContainer.add(ghost);
+    }
+  }
+
+  _applyGhostTint(valid, isRoadErase = false) {
+    const mat = (!isRoadErase && valid) ? this._ghostValidMat : this._ghostInvalidMat;
+    this.ghostModelContainer.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.material = mat;
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+        obj.renderOrder = 5;
+      }
+    });
+  }
+
+  _updateFootprintVisual(fw, fd, wx, wz, baseY, valid, isErase = false) {
+    const width = fw * GRID_CELL;
+    const depth = fd * GRID_CELL;
+    const borderW = 0.15;
+
+    this.ghostFootprint.position.set(wx, baseY + 0.14, wz);
+    this._fpFill.scale.set(Math.max(0.2, width - borderW), 1, Math.max(0.2, depth - borderW));
+
+    this._fpBorders.n.position.set(0, 0.01, -depth * 0.5 + borderW * 0.5);
+    this._fpBorders.n.scale.set(width, 1, borderW);
+    this._fpBorders.s.position.set(0, 0.01, depth * 0.5 - borderW * 0.5);
+    this._fpBorders.s.scale.set(width, 1, borderW);
+
+    const innerD = Math.max(0.1, depth - borderW * 2);
+    this._fpBorders.w.position.set(-width * 0.5 + borderW * 0.5, 0.01, 0);
+    this._fpBorders.w.scale.set(borderW, 1, innerD);
+    this._fpBorders.e.position.set(width * 0.5 - borderW * 0.5, 0.01, 0);
+    this._fpBorders.e.scale.set(borderW, 1, innerD);
+
+    if (isErase) {
+      this._fpFillMat.color.setHex(0xd93829);
+      this._fpFillMat.opacity = valid ? 0.42 : 0.16;
+      this._fpBorderMat.color.setHex(0xff5242);
+      this._fpBorderMat.opacity = valid ? 0.96 : 0.58;
+    } else if (valid) {
+      this._fpFillMat.color.setHex(0x38b86a);
+      this._fpFillMat.opacity = 0.26;
+      this._fpBorderMat.color.setHex(0x52eb8f);
+      this._fpBorderMat.opacity = 0.92;
+    } else {
+      this._fpFillMat.color.setHex(0xd93829);
+      this._fpFillMat.opacity = 0.30;
+      this._fpBorderMat.color.setHex(0xff5242);
+      this._fpBorderMat.opacity = 0.94;
+    }
+  }
+
+  _refreshPlacementPreview({ notify = true, onlyIfChanged = false } = {}) {
+    const p = this._placement;
+    if (!p || !this._isPlacementMode()) return null;
+    const state = this._placementStateRef || this._lastState;
+    const prevSig = `${p.gx}|${p.gz}|${p.rotStep}|${p.valid}|${p.reason}|${(p.terrainTags || []).join(',')}`;
+
+    if (this.mode === 'road_erase') {
+      const world = gridToWorld(p.gx, p.gz, 1, 1, 0);
+      const baseY = getTerrainHeight(world.x, world.z);
+      const hasRoad = this._hasRoadAt(state, p.gx, p.gz);
+      p.world = world;
+      p.valid = hasRoad;
+      p.reason = hasRoad ? '' : '轻点道路格铲除';
+      p.terrainTags = [];
+      p.auraLabel = '';
+
+      this.ghostGroup.position.set(world.x, baseY, world.z);
+      this.ghostGroup.rotation.y = 0;
+      this._applyGhostTint(false, true);
+      this._updateFootprintVisual(1, 1, world.x, world.z, baseY, hasRoad, true);
+      this.ghostAuraRing.visible = false;
+    } else {
+      const catalogItem = BUILDING_CATALOG[p.typeId];
+      if (!catalogItem) return null;
+      const res = validatePlacement(state, p.typeId, p.gx, p.gz, p.rotStep, p.moveTileId || null);
+      const world = (res && res.world) || gridToWorld(p.gx, p.gz, catalogItem.w, catalogItem.d, p.rotStep);
+      const baseY = getTerrainHeight(world.x, world.z);
+
+      p.world = world;
+      p.valid = Boolean(res && res.ok);
+      p.reason = (res && res.reason) || '';
+      p.terrainTags = Array.isArray(res && res.terrainTags) ? res.terrainTags : [];
+      const aura = (res && res.auraPreview) || catalogItem.aura || null;
+      p.auraLabel = aura && aura.label ? aura.label : '';
+
+      this.ghostGroup.position.set(world.x, baseY, world.z);
+      this.ghostGroup.rotation.y = world.rotY || 0;
+      this._applyGhostTint(p.valid, false);
+      this._updateFootprintVisual(world.fw, world.fd, world.x, world.z, baseY, p.valid, false);
+
+      if (aura && aura.radius > 0) {
+        const auraColor = p.valid ? (aura.color || '#2a7ea6') : '#d93829';
+        this._auraDiscMat.color.set(auraColor);
+        this._auraRingMat.color.set(auraColor);
+        this._auraDiscMat.opacity = p.valid ? 0.14 : 0.08;
+        this._auraRingMat.opacity = p.valid ? 0.72 : 0.42;
+        this.ghostAuraRing.position.set(world.x, baseY + 0.11, world.z);
+        this.ghostAuraRing.userData.baseR = aura.radius;
+        this.ghostAuraRing.scale.set(aura.radius, 1, aura.radius);
+        this.ghostAuraRing.visible = true;
+      } else {
+        this.ghostAuraRing.visible = false;
+      }
+    }
+
+    const nextSig = `${p.gx}|${p.gz}|${p.rotStep}|${p.valid}|${p.reason}|${(p.terrainTags || []).join(',')}`;
+    const info = this.getPreviewState();
+    if (notify && (!onlyIfChanged || nextSig !== prevSig)) {
+      this.callbacks.onPlacementUpdate?.(info);
+    }
+    return info;
+  }
+
+  _setPreviewGrid(gx, gz, { force = false } = {}) {
+    const p = this._placement;
+    if (!p || !this._isPlacementMode()) return false;
+    let fw = 1;
+    let fd = 1;
+    if (this.mode !== 'road_erase') {
+      const item = BUILDING_CATALOG[p.typeId];
+      if (!item) return false;
+      const fp = getOrientedFootprint(item.w, item.d, p.rotStep);
+      fw = fp.w;
+      fd = fp.d;
+    }
+    const clamped = this._clampGridForFootprint(gx, gz, fw, fd);
+    if (!force && clamped.gx === p.gx && clamped.gz === p.gz) return false;
+    p.gx = clamped.gx;
+    p.gz = clamped.gz;
+    this._refreshPlacementPreview({ notify: true });
+    return true;
+  }
+
+  _snapWorldToPreviewGrid(worldX, worldZ) {
+    const p = this._placement;
+    if (!p || !this._isPlacementMode()) return false;
+    if (this.mode === 'road_erase') {
+      const g = worldToGrid(worldX, worldZ, 1, 1, 0);
+      return this._setPreviewGrid(g.gx, g.gz);
+    }
+    const item = BUILDING_CATALOG[p.typeId];
+    if (!item) return false;
+    const g = worldToGrid(worldX, worldZ, item.w, item.d, p.rotStep);
+    return this._setPreviewGrid(g.gx, g.gz);
+  }
+
+  enterBuildMode(typeId, state) {
+    const catalogItem = BUILDING_CATALOG[typeId];
+    if (!catalogItem) return null;
+    if (this.mode === 'interior') {
+      this.exitInterior();
+    }
+
+    const activeState = state || this._lastState;
+    this._placementStateRef = activeState;
+    this.mode = 'build';
+    this._ghostFollowCenter = false;
+    this._zeroVelocity();
+    this.selectionRing.visible = false;
+    this.hoverRing.visible = false;
+
+    const found = findNearestValidSpot(activeState, typeId, this.outdoorCam.tx, this.outdoorCam.tz, 0);
+    let initGx = 0;
+    let initGz = 0;
+    if (found && Number.isFinite(found.gx) && Number.isFinite(found.gz)) {
+      initGx = found.gx;
+      initGz = found.gz;
+    } else {
+      const g = worldToGrid(this.outdoorCam.tx, this.outdoorCam.tz, catalogItem.w, catalogItem.d, 0);
+      initGx = g.gx;
+      initGz = g.gz;
+    }
+    const fp = getOrientedFootprint(catalogItem.w, catalogItem.d, 0);
+    const clamped = this._clampGridForFootprint(initGx, initGz, fp.w, fp.d);
+
+    this._placement = {
+      mode: 'build',
+      typeId,
+      moveTileId: null,
+      gx: clamped.gx,
+      gz: clamped.gz,
+      rotStep: 0,
+      valid: false,
+      reason: '',
+      terrainTags: [],
+      auraLabel: (catalogItem.aura && catalogItem.aura.label) || '',
+      world: null
+    };
+
+    this._buildPreviewMesh(catalogItem, false);
+    this.buildOverlayRoot.visible = true;
+    this.canvas.style.cursor = 'crosshair';
+    const info = this._refreshPlacementPreview({ notify: true });
+
+    // 若最佳落点位于当前视野外（例如北岭梯田或东洼水田），平滑牵引镜头过去方便观察
+    if (this._placement.world) {
+      const distToCam = Math.hypot(
+        this._placement.world.x - this.outdoorCam.targetTx,
+        this._placement.world.z - this.outdoorCam.targetTz
+      );
+      if (distToCam > 14) {
+        this.outdoorCam.targetTx = clamp(this._placement.world.x, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
+        this.outdoorCam.targetTz = clamp(this._placement.world.z, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+        this.outdoorCam.targetTy = Math.max(0, getTerrainHeight(this.outdoorCam.targetTx, this.outdoorCam.targetTz));
+      }
+    }
+
+    return info;
+  }
+
+  enterMoveMode(tileId, state) {
+    const activeState = state || this._lastState;
+    const tile = activeState && Array.isArray(activeState.tiles)
+      ? activeState.tiles.find((t) => t.id === tileId)
+      : null;
+    if (!tile) return null;
+
+    const typeId = (tile.type && BUILDING_CATALOG[tile.type])
+      ? tile.type
+      : (tile.kind && BUILDING_CATALOG[tile.kind] ? tile.kind : null);
+    if (!typeId) return null;
+    const catalogItem = BUILDING_CATALOG[typeId];
+
+    if (this.mode === 'interior') {
+      this.exitInterior();
+    }
+
+    this._placementStateRef = activeState;
+    this.mode = 'move';
+    this._ghostFollowCenter = false;
+    this._zeroVelocity();
+    this.selectionRing.visible = false;
+    this.hoverRing.visible = false;
+
+    const rotStep = ((tile.rotStep || 0) % 4 + 4) % 4;
+    let initGx = tile.gx;
+    let initGz = tile.gz;
+    if (!Number.isFinite(initGx) || !Number.isFinite(initGz)) {
+      const pos = this.entityPosMap.get(tileId) || getEntityWorldPos(tile);
+      const g = worldToGrid(pos.x, pos.z, catalogItem.w, catalogItem.d, rotStep);
+      initGx = g.gx;
+      initGz = g.gz;
+    }
+    const fp = getOrientedFootprint(catalogItem.w, catalogItem.d, rotStep);
+    const clamped = this._clampGridForFootprint(initGx, initGz, fp.w, fp.d);
+
+    this._placement = {
+      mode: 'move',
+      typeId,
+      moveTileId: tileId,
+      gx: clamped.gx,
+      gz: clamped.gz,
+      rotStep,
+      valid: false,
+      reason: '',
+      terrainTags: [],
+      auraLabel: (catalogItem.aura && catalogItem.aura.label) || '',
+      world: null
+    };
+
+    this._buildPreviewMesh(catalogItem, false);
+    this.buildOverlayRoot.visible = true;
+    this.canvas.style.cursor = 'crosshair';
+    const info = this._refreshPlacementPreview({ notify: true });
+
+    if (this._placement.world) {
+      const distToCam = Math.hypot(
+        this._placement.world.x - this.outdoorCam.targetTx,
+        this._placement.world.z - this.outdoorCam.targetTz
+      );
+      if (distToCam > 16) {
+        this.outdoorCam.targetTx = clamp(this._placement.world.x, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
+        this.outdoorCam.targetTz = clamp(this._placement.world.z, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+        this.outdoorCam.targetTy = Math.max(0, getTerrainHeight(this.outdoorCam.targetTx, this.outdoorCam.targetTz));
+      }
+    }
+
+    return info;
+  }
+
+  enterRoadEraseMode(state) {
+    if (this.mode === 'interior') {
+      this.exitInterior();
+    }
+    const activeState = state || this._lastState;
+    this._placementStateRef = activeState;
+    this.mode = 'road_erase';
+    this._ghostFollowCenter = false;
+    this._zeroVelocity();
+    this.selectionRing.visible = false;
+    this.hoverRing.visible = false;
+
+    const g = worldToGrid(this.outdoorCam.tx, this.outdoorCam.tz, 1, 1, 0);
+    const clamped = this._clampGridForFootprint(g.gx, g.gz, 1, 1);
+
+    this._placement = {
+      mode: 'road_erase',
+      typeId: null,
+      moveTileId: null,
+      gx: clamped.gx,
+      gz: clamped.gz,
+      rotStep: 0,
+      valid: false,
+      reason: '',
+      terrainTags: [],
+      auraLabel: '',
+      world: null
+    };
+
+    this._buildPreviewMesh(null, true);
+    this.buildOverlayRoot.visible = true;
+    this.canvas.style.cursor = 'crosshair';
+    return this._refreshPlacementPreview({ notify: true });
+  }
+
+  rotatePreview() {
+    const p = this._placement;
+    if (!p || (this.mode !== 'build' && this.mode !== 'move')) return null;
+    const item = BUILDING_CATALOG[p.typeId];
+    if (!item) return null;
+
+    const oldWorld = p.world || gridToWorld(p.gx, p.gz, item.w, item.d, p.rotStep);
+    p.rotStep = (p.rotStep + 1) % 4;
+    if (item.w !== item.d) {
+      const g = worldToGrid(oldWorld.x, oldWorld.z, item.w, item.d, p.rotStep);
+      const fp = getOrientedFootprint(item.w, item.d, p.rotStep);
+      const clamped = this._clampGridForFootprint(g.gx, g.gz, fp.w, fp.d);
+      p.gx = clamped.gx;
+      p.gz = clamped.gz;
+    }
+    return this._refreshPlacementPreview({ notify: true });
+  }
+
+  nudgePreview(dgx, dgz) {
+    const p = this._placement;
+    if (!p || !this._isPlacementMode()) return null;
+    this._ghostFollowCenter = false;
+    this._setPreviewGrid(p.gx + (dgx || 0), p.gz + (dgz || 0), { force: true });
+    return this.getPreviewState();
+  }
+
+  getPreviewState() {
+    const p = this._placement;
+    if (!p || !this._isPlacementMode()) return null;
+    return {
+      mode: this.mode,
+      typeId: p.typeId,
+      moveTileId: p.moveTileId,
+      gx: p.gx,
+      gz: p.gz,
+      rotStep: p.rotStep,
+      valid: p.valid,
+      reason: p.reason,
+      terrainTags: Array.isArray(p.terrainTags) ? [...p.terrainTags] : [],
+      auraLabel: p.auraLabel || ''
+    };
+  }
+
+  confirmPreview() {
+    const info = this.getPreviewState();
+    if (info && info.valid && this._placement && this._placement.world) {
+      this.spawnTapRipple({ x: this._placement.world.x, z: this._placement.world.z }, true);
+    }
+    return info;
+  }
+
+  cancelBuildMode() {
+    const wasPlacement = this._isPlacementMode();
+    if (wasPlacement) {
+      this.mode = 'outdoor';
+    }
+    this._placement = null;
+    this._placementStateRef = null;
+    this._ghostFollowCenter = false;
+    this.buildOverlayRoot.visible = false;
+    this.disposeGroup(this.ghostModelContainer);
+    this.ghostAuraRing.visible = false;
+    if (wasPlacement) {
+      this.canvas.style.cursor = 'grab';
+      this.callbacks.onPlacementUpdate?.(null);
+    }
+  }
+
   setTouchMode(mode) {
     this.touchOneFingerMode = mode === 'orbit' ? 'orbit' : 'pan';
   }
 
   setSelectedTile(tileId) {
     this.selectedTileId = tileId || null;
-    if (!tileId || !NODE_WORLD_POS[tileId]) {
+    if (!tileId || this._isPlacementMode()) {
       this.selectionRing.visible = false;
       return;
     }
-    const p = NODE_WORLD_POS[tileId];
+    const p = this.entityPosMap.get(tileId);
+    if (!p) {
+      this.selectionRing.visible = false;
+      return;
+    }
     const baseY = getTerrainHeight(p.x, p.z);
     this.selectionRing.position.set(p.x, baseY + 0.24, p.z);
     this.selectionRing.userData.baseR = p.r;
@@ -472,7 +1123,7 @@ export class FarmWorld3D {
   }
 
   spawnBurst(tileId, kind = 'work') {
-    const p = NODE_WORLD_POS[tileId];
+    const p = this.entityPosMap.get(tileId);
     if (!p) return;
     const palette = BURST_PALETTES[kind] || BURST_PALETTES.work;
     const baseY = getTerrainHeight(p.x, p.z) + Math.min(2.4, (p.labelY || 2.5) * 0.55);
@@ -572,12 +1223,14 @@ export class FarmWorld3D {
   }
 
   _bindControls() {
-    // 追踪所有活跃触点（兼容鼠标 + 单指 + 双指防误触捏合/旋转/俯仰 + 标签拖动穿透）
+    // 追踪所有活跃触点（兼容鼠标 + 单指 + 双指防误触捏合/旋转/俯仰 + 标签拖动穿透 + 建造虚影拖拽）
     const activePointers = new Map(); // pointerId -> { x, y, startX, startY, type, button, external }
     let singleDragMode = 'pan';
     let singleMoved = 0;
     let dragStarted = false;
     let hadMultiTouch = false;
+    let ghostGrabOffsetX = 0;
+    let ghostGrabOffsetZ = 0;
     let prevPinchDist = 0;
     let prevPinchAngle = 0;
     let prevMidY = 0;
@@ -597,6 +1250,7 @@ export class FarmWorld3D {
 
     const initMultiTouch = () => {
       hadMultiTouch = true;
+      if (singleDragMode === 'drag_ghost') singleDragMode = 'pan';
       this._zeroVelocity();
       const pair = getTwoPointers();
       if (!pair) return;
@@ -639,6 +1293,9 @@ export class FarmWorld3D {
         singleMoved = 16;
         dragStarted = true; // 标签层已超过死区，立即开始丝滑拖动
         singleDragMode = pickSingleDragMode(pointerType, 0, false);
+        if (pointerType === 'touch' && singleDragMode === 'pan' && (this.mode === 'build' || this.mode === 'move')) {
+          this._ghostFollowCenter = true;
+        }
       } else if (activePointers.size === 2) {
         initMultiTouch();
       }
@@ -663,14 +1320,28 @@ export class FarmWorld3D {
           if (singleMoved < slop) return;
           dragStarted = true;
           this._lastMoveTs = now;
-          return;
+          if (singleDragMode === 'pan' && ptr.type === 'touch' && (this.mode === 'build' || this.mode === 'move')) {
+            this._ghostFollowCenter = true;
+          }
+          if (singleDragMode !== 'drag_ghost') return;
         }
         const instDt = clamp((now - this._lastMoveTs) * 0.001, 0.008, 0.05);
         this._lastMoveTs = now;
-        if (singleDragMode === 'orbit') {
+        if (singleDragMode === 'drag_ghost') {
+          this._zeroVelocity();
+          if (this._raycastGroundPoint(e.clientX, e.clientY, this._tmpVec2)) {
+            this._snapWorldToPreviewGrid(
+              this._tmpVec2.x + ghostGrabOffsetX,
+              this._tmpVec2.z + ghostGrabOffsetZ
+            );
+          }
+        } else if (singleDragMode === 'orbit') {
           this._orbitCamera(dx, dy, instDt);
         } else {
           this._panCamera(dx, dy, instDt);
+          if (ptr.type === 'touch' && (this.mode === 'build' || this.mode === 'move')) {
+            this._ghostFollowCenter = true;
+          }
         }
       } else if (activePointers.size >= 2) {
         const pair = getTwoPointers();
@@ -737,7 +1408,7 @@ export class FarmWorld3D {
       this._pointerCount = activePointers.size;
 
       const isCancel = e.type === 'pointercancel';
-      if (isCancel) {
+      if (isCancel || singleDragMode === 'drag_ghost') {
         this._zeroVelocity();
       } else if (activePointers.size === 0) {
         // 手指抬起前停顿超过 75ms，不触发惯性甩出
@@ -745,8 +1416,12 @@ export class FarmWorld3D {
           this._zeroVelocity();
         }
         if (!hadMultiTouch && !dragStarted && !ptr.external) {
-          this._handleClick(e.clientX, e.clientY);
+          this._handleClick(e.clientX, e.clientY, ptr.type, ptr.button);
         }
+      }
+
+      if (activePointers.size === 0 && !isCancel && singleDragMode === 'drag_ghost' && !hadMultiTouch && !dragStarted && !ptr.external) {
+        this._handleClick(e.clientX, e.clientY, ptr.type, ptr.button);
       }
 
       if (activePointers.size < 2) {
@@ -777,7 +1452,31 @@ export class FarmWorld3D {
         hadMultiTouch = false;
         singleMoved = 0;
         dragStarted = false;
-        singleDragMode = pickSingleDragMode(e.pointerType, e.button, e.shiftKey);
+        ghostGrabOffsetX = 0;
+        ghostGrabOffsetZ = 0;
+
+        if (
+          e.pointerType === 'touch' &&
+          (this.mode === 'build' || this.mode === 'move') &&
+          this._placement &&
+          this._placement.world
+        ) {
+          const w = this._placement.world;
+          const grabRadius = Math.max(w.fw || 2, w.fd || 2) + 1.5;
+          if (
+            this._raycastGroundPoint(e.clientX, e.clientY, this._tmpVec2) &&
+            Math.hypot(this._tmpVec2.x - w.x, this._tmpVec2.z - w.z) <= grabRadius
+          ) {
+            singleDragMode = 'drag_ghost';
+            ghostGrabOffsetX = w.x - this._tmpVec2.x;
+            ghostGrabOffsetZ = w.z - this._tmpVec2.z;
+            this._ghostFollowCenter = false;
+          } else {
+            singleDragMode = pickSingleDragMode(e.pointerType, e.button, e.shiftKey);
+          }
+        } else {
+          singleDragMode = pickSingleDragMode(e.pointerType, e.button, e.shiftKey);
+        }
       } else if (activePointers.size === 2) {
         initMultiTouch();
       }
@@ -872,6 +1571,24 @@ export class FarmWorld3D {
     return this.raycaster.intersectObjects(targetGroup.children, true);
   }
 
+  // 贴地射线求解（先求 y=0 平面，再做 2 次地形高度迭代，确保北岭山坡选址同样精准跟手）
+  _raycastGroundPoint(clientX, clientY, outVec) {
+    this._setRayFromClient(clientX, clientY);
+    const ray = this.raycaster.ray;
+    if (!ray.intersectPlane(this._groundPlane, outVec)) return false;
+    if (Math.abs(ray.direction.y) > 0.05) {
+      for (let i = 0; i < 2; i++) {
+        const h = getTerrainHeight(outVec.x, outVec.z);
+        if (Math.abs(h - outVec.y) < 0.04) break;
+        const t = (h - ray.origin.y) / ray.direction.y;
+        if (t > 0 && t < 260) {
+          outVec.copy(ray.origin).addScaledVector(ray.direction, t);
+        }
+      }
+    }
+    return true;
+  }
+
   _updateHoverCursor(clientX, clientY) {
     if (this.mode === 'interior' && this.interiorScene) {
       this.hoverRing.visible = false;
@@ -886,13 +1603,27 @@ export class FarmWorld3D {
       return;
     }
 
-    // 桌面悬停仅测 O(12) 轻量命中盒，零性能损耗
+    if (this._isPlacementMode()) {
+      this.hoverRing.visible = false;
+      this._ghostFollowCenter = false;
+      if (this._raycastGroundPoint(clientX, clientY, this._tmpVec2)) {
+        this._snapWorldToPreviewGrid(this._tmpVec2.x, this._tmpVec2.z);
+      }
+      if (this.mode === 'road_erase') {
+        this.canvas.style.cursor = (this._placement && this._placement.valid) ? 'pointer' : 'crosshair';
+      } else {
+        this.canvas.style.cursor = (this._placement && this._placement.valid) ? 'crosshair' : 'not-allowed';
+      }
+      return;
+    }
+
+    // 桌面悬停仅测轻量命中盒，零性能损耗
     const hits = this._raycast(clientX, clientY, this.hitRoot);
     const hitTile = hits.find((h) => h.object.userData.tileId);
     if (hitTile) {
       const tileId = hitTile.object.userData.tileId;
       this.canvas.style.cursor = 'pointer';
-      const p = NODE_WORLD_POS[tileId];
+      const p = this.entityPosMap.get(tileId);
       if (p && tileId !== this.selectedTileId) {
         const baseY = getTerrainHeight(p.x, p.z);
         this.hoverRing.position.set(p.x, baseY + 0.21, p.z);
@@ -908,7 +1639,7 @@ export class FarmWorld3D {
     }
   }
 
-  _handleClick(clientX, clientY) {
+  _handleClick(clientX, clientY, pointerType = 'mouse', button = 0) {
     if (this.mode === 'interior' && this.interiorScene) {
       let hits = this._raycast(clientX, clientY, this.interiorScene);
       let hit = hits.find((h) => h.object.userData.interiorAction);
@@ -918,6 +1649,44 @@ export class FarmWorld3D {
       }
       if (hit && this.callbacks.onInteriorAction) {
         this.callbacks.onInteriorAction(hit.object.userData.interiorAction);
+      }
+      return;
+    }
+
+    if (this.mode === 'road_erase') {
+      if (pointerType === 'mouse' && button !== 0) return;
+      if (this._raycastGroundPoint(clientX, clientY, this._tmpVec2)) {
+        this._snapWorldToPreviewGrid(this._tmpVec2.x, this._tmpVec2.z);
+        if (this._placement) {
+          if (this._placement.valid && this._placement.world) {
+            this.spawnTapRipple({ x: this._placement.world.x, z: this._placement.world.z }, true);
+          }
+          this.callbacks.onRoadEraseTap?.(this._placement.gx, this._placement.gz);
+        }
+      }
+      return;
+    }
+
+    if (this.mode === 'build' || this.mode === 'move') {
+      if (pointerType === 'mouse') {
+        if (button !== 0) return;
+        if (this._raycastGroundPoint(clientX, clientY, this._tmpVec2)) {
+          this._snapWorldToPreviewGrid(this._tmpVec2.x, this._tmpVec2.z);
+        }
+        this.callbacks.onPlacementConfirmTap?.(this.getPreviewState());
+        return;
+      }
+
+      // 移动端轻点地面：道路类直接点铺；建筑类将虚影移至点击位置供确认，防误点
+      if (this._raycastGroundPoint(clientX, clientY, this._tmpVec2)) {
+        this._ghostFollowCenter = false;
+        this._snapWorldToPreviewGrid(this._tmpVec2.x, this._tmpVec2.z);
+        const item = this._placement && BUILDING_CATALOG[this._placement.typeId];
+        if (item && item.isRoad) {
+          this.callbacks.onPlacementConfirmTap?.(this.getPreviewState());
+        } else if (this._placement && this._placement.world) {
+          this.spawnTapRipple({ x: this._placement.world.x, z: this._placement.world.z }, false);
+        }
       }
       return;
     }
@@ -932,7 +1701,7 @@ export class FarmWorld3D {
 
     if (hit) {
       const tileId = hit.object.userData.tileId;
-      const p = NODE_WORLD_POS[tileId];
+      const p = this.entityPosMap.get(tileId);
       const ripplePos = hit.point || (p ? new THREE.Vector3(p.x, getTerrainHeight(p.x, p.z), p.z) : null);
       if (ripplePos) this.spawnTapRipple(ripplePos, true);
       if (this.callbacks.onSelectTile) {
@@ -949,12 +1718,54 @@ export class FarmWorld3D {
     }
   }
 
-  syncWorld(state, inspectorOpen) {
+  _computeRoadsSig(roads) {
+    if (!roads) return '';
+    if (Array.isArray(roads)) {
+      if (roads.length === 0) return '';
+      return roads.map((r) => `${r.gx},${r.gz},${r.kind || r.roadKind || r.type || 'dirt'}`).join('|');
+    }
+    if (typeof roads === 'object') {
+      const keys = Object.keys(roads);
+      if (keys.length === 0) return '';
+      keys.sort();
+      return keys.map((k) => {
+        const v = roads[k];
+        const kind = (v && typeof v === 'object') ? (v.kind || v.roadKind || v.type || 'dirt') : v;
+        return `${k}:${kind}`;
+      }).join('|');
+    }
+    return '';
+  }
+
+  syncWorld(state, hasSelection) {
+    this._lastState = state;
+    const tiles = Array.isArray(state && state.tiles) ? state.tiles : [];
+    const roads = (state && state.roads) || [];
+
+    // 刷新动态实体世界坐标映射
+    this.entityPosMap.clear();
+    for (let i = 0; i < tiles.length; i++) {
+      const tile = tiles[i];
+      const pos = getEntityWorldPos(tile);
+      if (pos) this.entityPosMap.set(tile.id, pos);
+    }
+
     const canalOpen = isCanalUnlocked(state);
-    if (this.lastCanalState !== canalOpen) {
+    const entityLayoutSig = tiles
+      .map((t) => {
+        const p = this.entityPosMap.get(t.id);
+        const px = p ? Math.round(p.x * 10) : 0;
+        const pz = p ? Math.round(p.z * 10) : 0;
+        return `${t.id}:${t.type || t.kind || ''}:${t.gx ?? ''},${t.gz ?? ''},${t.rotStep ?? 0}:${px},${pz}:${t.w ?? ''},${t.d ?? ''}`;
+      })
+      .join('|');
+
+    // 仅在古渠通水状态或建筑布局发生变动时重建地形与林木（日常推进零重建开销）
+    if (this.lastCanalState !== canalOpen || this.lastEntityLayoutSig !== entityLayoutSig) {
       this.lastCanalState = canalOpen;
+      this.lastEntityLayoutSig = entityLayoutSig;
       this.disposeGroup(this.worldRoot);
-      const built = buildWorldTerrainAndFoliage(this.mats, canalOpen);
+      const built = buildWorldTerrainAndFoliage(this.mats, canalOpen, tiles, roads);
       this.worldRoot.add(built.root);
       this.blossomGroup = built.blossomGroup || null;
       this.snowCapGroup = built.snowCapGroup || null;
@@ -962,21 +1773,30 @@ export class FarmWorld3D {
       this.canalCurve = built.canalCurve || null;
     }
 
+    // 仅在道路集合变化时快速重建实例化道路层（<1ms）
+    const roadsSig = this._computeRoadsSig(roads);
+    if (this.lastRoadsSig !== roadsSig) {
+      this.lastRoadsSig = roadsSig;
+      this.disposeGroup(this.roadsRoot);
+      const rg = buildRoadsGroup(this.mats, roads);
+      if (rg) this.roadsRoot.add(rg);
+    }
+
     this.disposeGroup(this.nodesRoot);
     this.disposeGroup(this.hitRoot);
     this.animRefs = this._createEmptyAnimRefs();
 
-    state.tiles.forEach((tile) => {
-      const sel = state.selectedTileId === tile.id && !!inspectorOpen;
+    tiles.forEach((tile) => {
+      const sel = state.selectedTileId === tile.id && !!hasSelection && this.mode === 'outdoor';
       const g = buildNodeGroup(tile, state, this.mats, sel, this.animRefs);
       this.nodesRoot.add(g);
 
       // 宽容不可见圆柱命中盒（不加入渲染场景，0 GPU 开销）
-      const pos = NODE_WORLD_POS[tile.id];
+      const pos = this.entityPosMap.get(tile.id);
       if (pos) {
         const baseY = getTerrainHeight(pos.x, pos.z);
         const h = tile.fog === 'shrouded' ? 4.2 : 3.4;
-        const r = pos.r * 1.15;
+        const r = Math.max(2.0, (pos.r || 4.8) * 1.15);
         const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 12), this.hitMat);
         cyl.position.set(pos.x, baseY + h * 0.5 - 0.15, pos.z);
         cyl.userData.tileId = tile.id;
@@ -985,8 +1805,14 @@ export class FarmWorld3D {
     });
     this.hitRoot.updateMatrixWorld(true);
 
-    // 同步持久 3D 选中环状态（不再依赖 BuildingModels 静态环）
-    this.setSelectedTile(inspectorOpen ? state.selectedTileId : null);
+    // 同步持久 3D 选中环状态（建造/搬迁/拆路模式下自动隐藏）
+    this.setSelectedTile(hasSelection && this.mode === 'outdoor' ? state.selectedTileId : null);
+
+    // 若正处于建造/搬迁/拆路模式，同步最新 state 并刷新虚影校验状态
+    if (this._isPlacementMode() && this._placement) {
+      this._placementStateRef = state;
+      this._refreshPlacementPreview({ notify: true, onlyIfChanged: true });
+    }
 
     if (this.mode === 'interior' && this.interiorTileId) {
       this._buildInterior(this.interiorTileId, state);
@@ -1109,6 +1935,9 @@ export class FarmWorld3D {
   }
 
   enterInterior(tileId, state) {
+    if (this._isPlacementMode()) {
+      this.cancelBuildMode();
+    }
     this.mode = 'interior';
     this.interiorTileId = tileId;
     this._zeroVelocity();
@@ -1185,7 +2014,7 @@ export class FarmWorld3D {
   }
 
   focusTile(tileId, { uiOffsetY = 0, uiOffsetX = 0, onlyIfOccluded = false, zoom = true } = {}) {
-    const p = NODE_WORLD_POS[tileId];
+    const p = this.entityPosMap.get(tileId);
     if (!p) return;
     const baseY = Math.max(0, getTerrainHeight(p.x, p.z));
     const cam = this.outdoorCam;
@@ -1275,7 +2104,7 @@ export class FarmWorld3D {
   }
 
   _updateKeyboard(dt) {
-    if (this.mode !== 'outdoor') return;
+    if (this.mode === 'interior') return;
     const cam = this.outdoorCam;
     const speed = cam.dist * 0.85 * dt;
     const cosY = Math.cos(cam.yaw), sinY = Math.sin(cam.yaw);
@@ -1648,6 +2477,31 @@ export class FarmWorld3D {
         this.selectionRing.scale.set(r, 1, r);
         this._selRingMat.opacity = 0.78 + wave * 0.18;
         this._selInnerMat.opacity = 0.24 + wave * 0.12;
+      }
+
+      if (this._isPlacementMode() && this._placement && this.buildOverlayRoot.visible) {
+        if (this._ghostFollowCenter && (this.mode === 'build' || this.mode === 'move')) {
+          this._snapWorldToPreviewGrid(this.outdoorCam.tx, this.outdoorCam.tz);
+          if (
+            this._pointerCount === 0 &&
+            Math.abs(this.vel.tx) < 0.02 &&
+            Math.abs(this.vel.tz) < 0.02 &&
+            Math.hypot(this.outdoorCam.targetTx - this.outdoorCam.tx, this.outdoorCam.targetTz - this.outdoorCam.tz) < 0.08
+          ) {
+            this._ghostFollowCenter = false;
+          }
+        }
+        // 3D 虚影轻柔悬浮 ±0.05m（绝不触发 shadowMap 重建）
+        this.ghostModelContainer.position.y = Math.sin(timeSec * 4.2) * 0.05;
+        if (this.ghostAuraRing.visible) {
+          const baseR = this.ghostAuraRing.userData.baseR || 12;
+          const auraR = baseR * (1 + Math.sin(timeSec * 3.0) * 0.012);
+          this.ghostAuraRing.scale.set(auraR, 1, auraR);
+        }
+        if (this._fpBorderMat) {
+          const baseOp = this.mode === 'road_erase' && !this._placement.valid ? 0.56 : 0.86;
+          this._fpBorderMat.opacity = clamp(baseOp + Math.sin(timeSec * 5.0) * 0.10, 0.35, 1.0);
+        }
       }
 
       this._updateTapRipples(safeDt);

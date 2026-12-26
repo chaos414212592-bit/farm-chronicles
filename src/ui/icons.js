@@ -384,7 +384,69 @@ const ICONS = {
   'speaker-badge':
     '<circle cx="10" cy="7.2" r="2.6" fill="currentColor" fill-opacity="0.18"/>' +
     '<path d="M4.8 16c.6-2.8 2.6-4.2 5.2-4.2s4.6 1.4 5.2 4.2"/>' +
-    '<rect x="2.8" y="2.8" width="14.4" height="14.4" rx="3" stroke-opacity="0.45"/>'
+    '<rect x="2.8" y="2.8" width="14.4" height="14.4" rx="3" stroke-opacity="0.45"/>',
+
+  // ===== 营造图鉴 / 自由摆放 / 搬迁拆除 / 新增村落建筑 =====
+  'tab-build':
+    '<path d="M4 16V4.2h3.2v8.6h8.8V16H4z" fill="currentColor" fill-opacity="0.18"/>' +
+    '<path d="M5.6 7h1.4M5.6 9.8h1.4M10.2 14.4v1.4M13 14.4v1.4"/>' +
+    '<path d="M11.6 4.2l4.2 4.2-2.2 2.2-4.2-4.2 2.2-2.2z" fill="currentColor" fill-opacity="0.22"/>' +
+    '<path d="M11.4 8.6l-2 2"/>',
+
+  move:
+    '<path d="M10 2.8v14.4M2.8 10h14.4"/>' +
+    '<path d="M7.6 5.2L10 2.8l2.4 2.4M7.6 14.8L10 17.2l2.4-2.4"/>' +
+    '<path d="M5.2 7.6L2.8 10l2.4 2.4M14.8 7.6L17.2 10l-2.4 2.4"/>' +
+    '<rect x="8.2" y="8.2" width="3.6" height="3.6" rx="0.7" fill="currentColor" fill-opacity="0.22"/>',
+
+  rotate:
+    '<path d="M15.6 8.2A6 6 0 1 0 14.4 14"/>' +
+    '<path d="M15.8 4.2v4.2h-4.2"/>' +
+    '<rect x="7.8" y="7.8" width="4.4" height="4.4" rx="0.9" fill="currentColor" fill-opacity="0.18"/>',
+
+  trash:
+    '<path d="M4.2 6h11.6"/>' +
+    '<path d="M7.8 6V4.2a1 1 0 0 1 1-1h2.4a1 1 0 0 1 1 1V6"/>' +
+    '<path d="M5.6 6l.9 9.8a1.4 1.4 0 0 0 1.4 1.2h4.2a1.4 1.4 0 0 0 1.4-1.2L14.4 6" fill="currentColor" fill-opacity="0.14"/>' +
+    '<path d="M8.4 9.2v4.8M11.6 9.2v4.8"/>',
+
+  road:
+    '<path d="M6.8 3.2L3.6 16.8h12.8L13.2 3.2H6.8z" fill="currentColor" fill-opacity="0.14"/>' +
+    '<path d="M10 5.4v2.2M10 9.6v2.4M10 14v2"/>' +
+    '<path d="M5.4 9.2h2.2M12.4 12.6h2.2"/>',
+
+  dorm:
+    '<path d="M2.8 9.6L10 4l7.2 5.6" fill="currentColor" fill-opacity="0.18"/>' +
+    '<path d="M4.5 9.6V16.4h11V9.6" fill="currentColor" fill-opacity="0.12"/>' +
+    '<path d="M3 16.4h14"/>' +
+    '<path d="M8.4 16.4v-4h3.2v4"/>' +
+    '<rect x="5.8" y="11" width="1.6" height="1.8" rx="0.3" fill="currentColor" stroke="none"/>' +
+    '<rect x="12.6" y="11" width="1.6" height="1.8" rx="0.3" fill="currentColor" stroke="none"/>',
+
+  threshing:
+    '<ellipse cx="10" cy="13.4" rx="6.8" ry="3.2" fill="currentColor" fill-opacity="0.14"/>' +
+    '<rect x="6.6" y="6.8" width="6.8" height="4.4" rx="1.6" fill="currentColor" fill-opacity="0.22"/>' +
+    '<path d="M10 4.4v9M13.4 9h2.8"/>',
+
+  check:
+    '<circle cx="10" cy="10" r="6.8" fill="currentColor" fill-opacity="0.14" stroke="none"/>' +
+    '<path d="M5.2 10.4l3.2 3.4 6.6-7.2"/>',
+
+  lock:
+    '<rect x="4.8" y="9" width="10.4" height="7.4" rx="1.6" fill="currentColor" fill-opacity="0.16"/>' +
+    '<path d="M7 9V6.8a3 3 0 0 1 6 0V9"/>' +
+    '<circle cx="10" cy="12.6" r="1" fill="currentColor" stroke="none"/>',
+
+  hq:
+    '<path d="M2.6 9.4L10 4l7.4 5.4" fill="currentColor" fill-opacity="0.18"/>' +
+    '<path d="M4.2 9.4V16.4h11.6V9.4" fill="currentColor" fill-opacity="0.12"/>' +
+    '<path d="M2.8 16.4h14.4M8.4 16.4v-3.6h3.2v3.6"/>' +
+    '<circle cx="10" cy="7.4" r="1.1" fill="currentColor" stroke="none"/>',
+
+  canal:
+    '<path d="M3 10.2h14v5.8H3z" fill="currentColor" fill-opacity="0.14"/>' +
+    '<path d="M6.4 10.2V5.4h7.2v4.8" fill="currentColor" fill-opacity="0.18"/>' +
+    '<path d="M10 5.4v4.8M4.5 13.4c1.8-.8 3.6-.8 5.5 0s3.7.8 5.5 0"/>'
 };
 
 const FALLBACK_BODY = '<circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/>';

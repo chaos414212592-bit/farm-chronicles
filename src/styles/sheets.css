@@ -55,6 +55,22 @@
   box-shadow: none;
 }
 
+.dock-btn-build:not(.active) {
+  background: rgba(181, 49, 38, 0.08);
+  border-color: rgba(181, 49, 38, 0.24);
+  color: var(--seal-red-deep);
+}
+
+.dock-btn-build:not(.active) .dock-ico {
+  color: var(--seal-red);
+}
+
+.dock-btn-build:hover:not(:disabled):not(.active) {
+  background: rgba(181, 49, 38, 0.14);
+  border-color: rgba(181, 49, 38, 0.38);
+  color: var(--seal-red-deep);
+}
+
 .dock-btn.active,
 .dock-btn.active:hover:not(:disabled) {
   background: linear-gradient(180deg, #c73c30 0%, #a52b21 100%);
@@ -276,7 +292,8 @@
   color: #6b411e;
 }
 
-.tile-stamp.kind-research {
+.tile-stamp.kind-research,
+.tile-stamp.kind-well {
   border-color: var(--canal-blue);
   background: rgba(31, 97, 122, 0.13);
   color: var(--canal-blue-deep);
@@ -284,10 +301,17 @@
 
 .tile-stamp.kind-granary,
 .tile-stamp.kind-self_plot,
-.tile-stamp.kind-outpost {
+.tile-stamp.kind-outpost,
+.tile-stamp.kind-threshing {
   border-color: var(--harvest-gold);
   background: var(--harvest-gold-soft);
   color: var(--harvest-gold-ink);
+}
+
+.tile-stamp.kind-dorm {
+  border-color: var(--seal-red);
+  background: var(--seal-red-soft);
+  color: var(--seal-red);
 }
 
 /* Shared Cost Pills */
@@ -879,6 +903,96 @@
   color: var(--seal-red);
 }
 
+/* Inspector Spatial Synergy Chips */
+.insp-synergy-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: var(--r-sm);
+  background: rgba(240, 248, 245, 0.72);
+  border: 1px solid rgba(47, 106, 55, 0.24);
+}
+
+.insp-syn-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  letter-spacing: 0.03em;
+}
+
+.insp-syn-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.syn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  border: 1px solid transparent;
+}
+
+.syn-chip.syn-water,
+.syn-chip.syn-blue {
+  background: var(--canal-blue-soft);
+  border-color: rgba(31, 97, 122, 0.28);
+  color: var(--canal-blue-deep);
+}
+
+.syn-chip.syn-green {
+  background: var(--jade-green-soft);
+  border-color: rgba(47, 106, 55, 0.28);
+  color: var(--jade-green-deep);
+}
+
+.syn-chip.syn-gold {
+  background: var(--harvest-gold-soft);
+  border-color: rgba(200, 140, 34, 0.34);
+  color: var(--harvest-gold-ink);
+}
+
+/* Inspector Relocate & Demolish Bar */
+.insp-manage-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--border-dashed);
+}
+
+.insp-move-btn {
+  flex: 1 1 auto;
+  color: var(--canal-blue-deep);
+  border-color: rgba(31, 97, 122, 0.38);
+  background: rgba(240, 248, 250, 0.92);
+}
+
+.insp-move-btn:hover:not(:disabled) {
+  background: var(--canal-blue-soft);
+  border-color: var(--canal-blue);
+  color: var(--canal-blue-deep);
+}
+
+.insp-demolish-btn {
+  flex: 0 1 auto;
+  color: var(--seal-red);
+  border-color: rgba(181, 49, 38, 0.36);
+  background: rgba(254, 244, 242, 0.92);
+}
+
+.insp-demolish-btn:hover:not(:disabled) {
+  background: var(--seal-red-soft);
+  border-color: var(--seal-red);
+  color: var(--seal-red-deep);
+}
+
 /* ============================================================================
  * 4. Bottom Drawers (.hud-drawer)
  * ============================================================================ */
@@ -996,6 +1110,304 @@
 
 .drawer-body {
   padding: 12px 15px 15px;
+}
+
+/* ---------- 4-0. Build Catalog Drawer (营造图鉴) ---------- */
+.build-toolbar {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.build-cats {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 1px;
+}
+
+.build-cats::-webkit-scrollbar {
+  display: none;
+}
+
+.build-cat-btn {
+  flex-shrink: 0;
+  padding: 4px 11px;
+  min-height: 30px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-hairline);
+  border-bottom-width: 1px;
+  background: var(--paper-recess);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+.build-cat-btn:hover:not(:disabled):not(.active) {
+  background: var(--paper-base);
+  border-color: var(--border-warm);
+  color: var(--ink-1);
+  box-shadow: none;
+}
+
+.build-cat-btn.active,
+.build-cat-btn.active:hover:not(:disabled) {
+  background: var(--ink-1);
+  border-color: var(--ink-1);
+  color: var(--ink-inverse);
+  box-shadow: 0 2px 6px rgba(35, 24, 12, 0.18);
+}
+
+.build-erase-btn {
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--warn-soft);
+  border-color: rgba(184, 67, 22, 0.38);
+  color: var(--warn-terracotta);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.build-erase-btn:hover:not(:disabled) {
+  background: rgba(184, 67, 22, 0.2);
+  border-color: var(--warn-terracotta);
+  color: var(--warn-terracotta);
+}
+
+.build-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.bp-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 10px 9px;
+  border-radius: var(--r-md);
+  background: var(--paper-card);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--bevel-top);
+  transition: border-color var(--dur-fast) var(--ease-tactile), background-color var(--dur-fast) var(--ease-tactile);
+}
+
+.bp-card.affordable {
+  border-color: rgba(181, 49, 38, 0.34);
+  background: linear-gradient(180deg, #fffdf8 0%, #f9f2e4 100%);
+}
+
+.bp-card.affordable:hover {
+  border-color: rgba(181, 49, 38, 0.56);
+}
+
+.bp-card.maxed {
+  background: rgba(242, 236, 224, 0.85);
+  border-color: rgba(47, 106, 55, 0.28);
+}
+
+.bp-card.locked {
+  opacity: 0.78;
+  background: rgba(235, 226, 208, 0.72);
+  border-style: dashed;
+  border-color: var(--border-warm);
+}
+
+.bp-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.bp-ico-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1.5px solid var(--border-warm);
+  background: var(--paper-base);
+  color: var(--ink-2);
+  box-shadow: var(--bevel-top);
+}
+
+.bp-ico-box.cat-field {
+  background: var(--jade-green-soft);
+  border-color: rgba(47, 106, 55, 0.38);
+  color: var(--jade-green-deep);
+}
+
+.bp-ico-box.cat-prod {
+  background: var(--harvest-gold-soft);
+  border-color: rgba(200, 140, 34, 0.42);
+  color: var(--harvest-gold-ink);
+}
+
+.bp-ico-box.cat-water {
+  background: var(--canal-blue-soft);
+  border-color: rgba(31, 97, 122, 0.38);
+  color: var(--canal-blue-deep);
+}
+
+.bp-ico-box.cat-village {
+  background: var(--seal-red-soft);
+  border-color: rgba(181, 49, 38, 0.34);
+  color: var(--seal-red);
+}
+
+.bp-card.locked .bp-ico-box {
+  background: rgba(128, 106, 74, 0.14);
+  border-color: var(--border-hairline);
+  color: var(--ink-3);
+}
+
+.bp-head-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bp-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.bp-name {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink-1);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bp-dim {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--paper-recess);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-3);
+  line-height: 1.5;
+  flex-shrink: 0;
+}
+
+.bp-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.bp-mode-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 4px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.bp-mode-tag.instant {
+  background: var(--jade-green-soft);
+  color: var(--jade-green-deep);
+}
+
+.bp-mode-tag.construct {
+  background: var(--harvest-gold-soft);
+  color: var(--harvest-gold-ink);
+}
+
+.bp-count {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.bp-count.maxed {
+  color: var(--jade-green-deep);
+}
+
+.bp-aura-chip {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--canal-blue-soft);
+  border-left: 2.5px solid var(--canal-blue);
+  color: var(--canal-blue-deep);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.bp-card.locked .bp-aura-chip {
+  background: rgba(128, 106, 74, 0.11);
+  border-left-color: var(--ink-3);
+  color: var(--ink-3);
+}
+
+.bp-desc {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ink-2);
+  line-height: 1.44;
+}
+
+.bp-foot {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bp-costs {
+  gap: 4px;
+  min-width: 0;
+}
+
+.bp-place-btn {
+  padding: 4px 11px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bp-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: rgba(112, 88, 56, 0.13);
+  border: 1px solid rgba(112, 88, 56, 0.24);
+  color: var(--ink-2);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 /* ---------- 4A. Ledger Drawer ---------- */
@@ -2570,12 +2982,13 @@
 @media (min-width: 769px) and (max-width: 1120px) {
   .hud-dock {
     padding: 6px 7px;
-    gap: 5px;
+    gap: 4px;
   }
 
   .dock-btn {
     min-height: 44px;
-    padding: 9px 13px;
+    padding: 8px 11px;
+    gap: 5px;
   }
 
   .inspector-card {
@@ -2588,8 +3001,13 @@
     max-height: min(56vh, 460px);
   }
 
+  .build-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
   .inspector-card button:not(.insp-close):not(.w-pill-x):not(.qb-link-btn),
-  .hud-drawer button:not(.insp-close),
+  .hud-drawer button:not(.insp-close):not(.build-cat-btn):not(.build-erase-btn),
   .modal-sheet button {
     min-height: 42px;
   }
@@ -2604,14 +3022,14 @@
  * 7. Mobile Portrait & Narrow Viewport Overrides (≤ 768px)
  * ============================================================================ */
 @media (max-width: 768px) {
-  /* Full-width 4 equal vertical icon+label tabs */
+  /* Full-width 5 equal vertical icon+label tabs (~71px each on 390px, zero overflow) */
   .hud-dock {
     left: 8px;
     right: 8px;
     bottom: calc(8px + var(--safe-bottom));
     transform: none;
     padding: 4px;
-    gap: 4px;
+    gap: 3px;
     border-radius: 15px;
   }
 
@@ -2619,24 +3037,26 @@
     flex: 1 1 0;
     min-width: 0;
     flex-direction: column;
-    gap: 3px;
-    padding: 6px 3px 5px;
+    gap: 2px;
+    padding: 5px 2px 4px;
     min-height: 48px;
     border-radius: 11px;
   }
 
   .dock-text {
-    gap: 3px;
+    gap: 2px;
+    max-width: 100%;
+    justify-content: center;
   }
 
   .dock-label {
-    font-size: 11px;
+    font-size: 10.5px;
     line-height: 1.15;
   }
 
   .dock-badge {
-    padding: 0 4px;
-    font-size: 9.5px;
+    padding: 0 3.5px;
+    font-size: 9px;
     line-height: 1.35;
   }
 
@@ -2686,9 +3106,9 @@
     padding: 10px 14px 14px;
   }
 
-  /* Mobile Touch Targets ≥ 38px */
+  /* Mobile Touch Targets ≥ 38px (excluding compact category chips & card place buttons) */
   .inspector-card button:not(.insp-close):not(.w-pill-x),
-  .hud-drawer button:not(.insp-close),
+  .hud-drawer button:not(.insp-close):not(.build-cat-btn):not(.build-erase-btn):not(.bp-place-btn),
   .modal-sheet button {
     min-height: 38px;
   }
@@ -2696,6 +3116,83 @@
   .insp-close {
     width: 38px;
     height: 38px;
+  }
+
+  /* Build Catalog Drawer: clean 2-col blueprint cards on 390px */
+  .build-toolbar {
+    margin-top: 7px;
+    gap: 6px;
+  }
+
+  .build-cat-btn {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+
+  .build-erase-btn {
+    min-height: 32px;
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+
+  .build-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .bp-card {
+    padding: 8px 8px 7px;
+    gap: 5px;
+  }
+
+  .bp-ico-box {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+
+  .bp-name {
+    font-size: 12.5px;
+  }
+
+  .bp-dim,
+  .bp-mode-tag {
+    font-size: 9.5px;
+    padding: 0 4px;
+  }
+
+  .bp-aura-chip {
+    padding: 2.5px 5px;
+    font-size: 10px;
+  }
+
+  .bp-desc {
+    font-size: 10.5px;
+    line-height: 1.38;
+  }
+
+  .bp-foot {
+    flex-wrap: wrap;
+    gap: 5px;
+    padding-top: 5px;
+  }
+
+  .bp-costs .cost-pill {
+    padding: 1px 5px;
+    font-size: 10px;
+  }
+
+  .bp-place-btn {
+    min-height: 32px;
+    padding: 4px 9px;
+    font-size: 11px;
+    margin-left: auto;
+  }
+
+  .bp-lock-badge {
+    padding: 4px 6px;
+    font-size: 10px;
   }
 
   /* 1-Column Ledger Rows on Mobile (eliminates 390px 2-col cramping) */
@@ -2760,7 +3257,7 @@
 
 /* ============================================================================
  * 8. Landscape Mobile Overrides (e.g., 844×390 / 667×375)
- *    Right-side vertical icon rail (.hud-dock) + right-docked side panel
+ *    Right-side vertical 5-tab icon rail (.hud-dock) + right-docked side panel
  * ============================================================================ */
 @media (max-height: 540px) and (orientation: landscape) {
   .hud-dock {
@@ -2774,8 +3271,8 @@
     flex-direction: column;
     justify-content: space-between;
     align-items: stretch;
-    padding: 5px 4px;
-    gap: 4px;
+    padding: 4px 3px;
+    gap: 3px;
     border-radius: 14px;
   }
 
@@ -2786,9 +3283,9 @@
     min-height: 0;
     flex-direction: column;
     justify-content: center;
-    gap: 2px;
-    padding: 4px 2px;
-    border-radius: 10px;
+    gap: 1px;
+    padding: 3px 2px;
+    border-radius: 9px;
   }
 
   .dock-text {
@@ -2804,15 +3301,15 @@
 
   .dock-label-short {
     display: inline;
-    font-size: 10.5px;
-    line-height: 1.1;
+    font-size: 10px;
+    line-height: 1.08;
     white-space: nowrap;
   }
 
   .dock-badge {
-    padding: 0 4px;
-    font-size: 9px;
-    line-height: 1.3;
+    padding: 0 3px;
+    font-size: 8.5px;
+    line-height: 1.2;
     max-width: 100%;
   }
 
@@ -2863,13 +3360,56 @@
   }
 
   .inspector-card button:not(.insp-close):not(.w-pill-x),
-  .hud-drawer button:not(.insp-close) {
+  .hud-drawer button:not(.insp-close):not(.build-cat-btn):not(.build-erase-btn):not(.bp-place-btn) {
     min-height: 34px;
   }
 
   .insp-close {
     width: 30px;
     height: 30px;
+  }
+
+  .build-toolbar {
+    margin-top: 6px;
+    gap: 5px;
+  }
+
+  .build-cat-btn,
+  .build-erase-btn {
+    min-height: 28px;
+    padding: 3px 8px;
+    font-size: 10.5px;
+  }
+
+  .build-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .bp-card {
+    padding: 7px 7px 6px;
+    gap: 4px;
+  }
+
+  .bp-ico-box {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
+
+  .bp-name {
+    font-size: 12px;
+  }
+
+  .bp-desc {
+    font-size: 10px;
+    line-height: 1.35;
+  }
+
+  .bp-place-btn {
+    min-height: 28px;
+    padding: 3px 8px;
+    font-size: 10.5px;
   }
 
   .ledger-grid,

@@ -102,9 +102,24 @@ function buildCutawayRoom(scene, mats, width, height, depth, wallMat, floorMat) 
   addObj(scene, new THREE.BoxGeometry(width + 0.4, 0.26, 0.26), mats.wood, 0, height + 0.28, -depth / 2);
 }
 
-export function createInteriorScene(tileId, state, mats) {
+export function createInteriorScene(tileOrId, state, mats) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xefe6d4);
+
+  const tile =
+    tileOrId && typeof tileOrId === 'object'
+      ? tileOrId
+      : (state.tiles || []).find((t) => t.id === tileOrId);
+  const tileId = tile ? tile.id : typeof tileOrId === 'string' ? tileOrId : 'A1';
+  const kind = tile
+    ? tile.kind
+    : tileId === 'D2'
+    ? 'research'
+    : tileId === 'A3'
+    ? 'livestock'
+    : tileId === 'A2'
+    ? 'granary'
+    : 'hq';
 
   // 柔和室内天光 + 窗外斜射暖阳
   const hemi = new THREE.HemisphereLight(0xfff8eb, 0x8f7a5e, 1.05);
@@ -123,10 +138,10 @@ export function createInteriorScene(tileId, state, mats) {
   sun.shadow.bias = -0.0005;
   scene.add(sun);
 
-  const level = (state.buildingLevels && state.buildingLevels[tileId]) || 1;
+  const level = (state.buildingLevels && state.buildingLevels[tileId]) || (tile && tile.level) || 1;
   const hotspots = []; // { id, label, action, pos: Vector3, desc }
 
-  if (tileId === 'D2') {
+  if (kind === 'research') {
     // ===== 科技屋室内（Lv.1 土法育种实验室 → Lv.2 砖木测土室 → Lv.3 数字孪生全息中枢）=====
     const wallMat = level === 1 ? mats.adobe : level === 2 ? mats.greyBrick : mats.whiteWall;
     const floorMat = level === 3 ? mats.stoneWall : mats.dirtRoad;
@@ -157,7 +172,7 @@ export function createInteriorScene(tileId, state, mats) {
       addProp(desk, new THREE.BoxGeometry(3.5, 0.05, 0.08), mats.consoleGlow, 0, 1.12, 0.68);
       addProp(desk, new THREE.BoxGeometry(0.95, 0.04, 0.35), mats.consoleGlow, -0.8, 1.15, 0.22);
     }
-    const researchAction = { id: 'open_tech', label: '点击实验台 · 良种与农技研发', kind: 'open_drawer', drawer: 'tech' };
+    const researchAction = { id: 'open_tech', label: '点击实验台 · 良种与农技研发', kind: 'open_drawer', drawer: 'tech', tileId };
     tagInteractive(desk, researchAction);
     scene.add(desk);
     hotspots.push({ ...researchAction, pos: new THREE.Vector3(-1.6, 2.35, -1.6) });
@@ -172,7 +187,7 @@ export function createInteriorScene(tileId, state, mats) {
         addProp(bed, new THREE.ConeGeometry(0.18, 0.55, 6), mats.foliageMid, -0.9 + c * 0.9, 1.22, -1.5 + r * 0.75);
       }
     }
-    const seedAction = { id: 'boost_seed', label: '巡检育秧苗床（全队工分 +25）', kind: 'indoor_bonus', tileId: 'D2' };
+    const seedAction = { id: 'boost_seed', label: '巡检育秧苗床（全队工分 +25）', kind: 'indoor_bonus', tileId };
     tagInteractive(bed, seedAction);
     scene.add(bed);
     hotspots.push({ ...seedAction, pos: new THREE.Vector3(2.4, 2.0, 0.4) });
@@ -208,10 +223,10 @@ export function createInteriorScene(tileId, state, mats) {
       addProp(scene, new THREE.BoxGeometry(2.0, 0.08, 0.14), mats.consoleGlow, 2.2, 2.85, -3.56);
       addProp(scene, new THREE.BoxGeometry(1.6, 0.08, 0.14), mats.consoleGlow, 2.2, 1.85, -3.56);
     }
-    const upgradeAction = { id: 'upgrade_D2', label: level < 3 ? `升级科技屋至 Lv.${level + 1}` : '科技屋已达最高级 Lv.3', kind: 'upgrade_building', tileId: 'D2' };
+    const upgradeAction = { id: `upgrade_${tileId}`, label: level < 3 ? `升级科技屋至 Lv.${level + 1}` : '科技屋已达最高级 Lv.3', kind: 'upgrade_building', tileId };
     tagInteractive(board, upgradeAction);
     hotspots.push({ ...upgradeAction, pos: new THREE.Vector3(2.2, 3.3, -3.5) });
-  } else if (tileId === 'A3') {
+  } else if (kind === 'livestock') {
     // ===== 牧场 / 畜圈室内（牛栏、猪栏、草料堆、木草架、木水桶、草叉、沼气压力表）=====
     buildCutawayRoom(scene, mats, 10.4, 4.2, 7.6, level === 1 ? mats.woodLight : mats.redBrick, mats.dirtRoad);
     addHangingLamp(scene, mats, 0, 4.2, 0.3);
@@ -232,7 +247,7 @@ export function createInteriorScene(tileId, state, mats) {
     ox.position.set(-0.4, 0.08, 0);
     ox.rotation.y = 0.3;
     oxPen.add(ox);
-    const feedAction = { id: 'feed_ox', label: '添草喂老黄牛（健康回满 + 工分）', kind: 'indoor_feed_ox', tileId: 'A3' };
+    const feedAction = { id: 'feed_ox', label: '添草喂老黄牛（健康回满 + 工分）', kind: 'indoor_feed_ox', tileId };
     tagInteractive(oxPen, feedAction);
     scene.add(oxPen);
     hotspots.push({ ...feedAction, pos: new THREE.Vector3(-2.2, 2.1, -1.2) });
@@ -256,7 +271,7 @@ export function createInteriorScene(tileId, state, mats) {
     p2.position.set(0.85, 0.04, -0.5);
     p2.rotation.y = 2.4;
     pigPen.add(p1, p2);
-    const manureAction = { id: 'collect_manure', label: '清粪积肥（立即收获农家肥 +1）', kind: 'indoor_manure', tileId: 'A3' };
+    const manureAction = { id: 'collect_manure', label: '清粪积肥（立即收获农家肥 +1）', kind: 'indoor_manure', tileId };
     tagInteractive(pigPen, manureAction);
     scene.add(pigPen);
     hotspots.push({ ...manureAction, pos: new THREE.Vector3(2.3, 1.85, -0.8) });
@@ -267,7 +282,7 @@ export function createInteriorScene(tileId, state, mats) {
     addObj(hayStack, new THREE.BoxGeometry(1.5, 0.9, 1.0), mats.strawHay, 0, 0.45, 0);
     addObj(hayStack, new THREE.BoxGeometry(1.2, 0.8, 0.9), mats.strawHay, 0.9, 0.4, 0.3);
     addObj(hayStack, new THREE.BoxGeometry(1.2, 0.75, 0.9), mats.strawHay, 0.2, 1.22, 0.1);
-    const upRanch = { id: 'upgrade_A3', label: level < 3 ? `升级牧场至 Lv.${level + 1}` : '生态牧场已达 Lv.3', kind: 'upgrade_building', tileId: 'A3' };
+    const upRanch = { id: `upgrade_${tileId}`, label: level < 3 ? `升级牧场至 Lv.${level + 1}` : '生态牧场已达 Lv.3', kind: 'upgrade_building', tileId };
     tagInteractive(hayStack, upRanch);
     scene.add(hayStack);
     hotspots.push({ ...upRanch, pos: new THREE.Vector3(-2.1, 2.1, 2.1) });
@@ -293,14 +308,14 @@ export function createInteriorScene(tileId, state, mats) {
       addProp(gauge, new THREE.BoxGeometry(0.03, 0.18, 0.04), mats.redFlag, 0.04, 0.11, 0.12, 0, 0, -0.55);
       scene.add(gauge);
     }
-  } else if (tileId === 'A2') {
+  } else if (kind === 'granary') {
     // ===== 集体粮仓室内（实时 3D 金黄粮山 + 300 斤红线标尺 + 木锨 + 挂杆秤 + 麻袋垛）=====
     buildCutawayRoom(scene, mats, 9.6, 4.5, 7.4, level === 1 ? mats.adobe : level === 2 ? mats.greyBrick : mats.steel, mats.stoneWall);
     addHangingLamp(scene, mats, 0.1, 4.5, 0.1);
     addSunlitWindow(scene, mats, 2.1, 2.75, 7.4, 1.85, 1.2);
 
     // 随存粮实时缩放的 3D 金黄粮山！
-    const ratio = Math.max(0.15, Math.min(1, state.grain / state.grainCap));
+    const ratio = Math.max(0.15, Math.min(1, state.grain / Math.max(1, state.grainCap)));
     const pileH = 0.65 + ratio * 2.4;
     const pile = addObj(scene, new THREE.ConeGeometry(2.6, pileH, 16), mats.gold, -1.4, pileH / 2, -0.8);
     // 墙上醒目的红色 300 斤口粮底线标尺
@@ -314,7 +329,7 @@ export function createInteriorScene(tileId, state, mats) {
     addProp(shovel, new THREE.CylinderGeometry(0.032, 0.036, 1.65, 6), mats.wood, 0, 0.68, 0);
     scene.add(shovel);
 
-    const dryAction = { id: 'air_grain', label: `翻晒防潮检查（当前存粮 ${Math.floor(state.grain)} / ${state.grainCap} 斤）`, kind: 'indoor_bonus', tileId: 'A2' };
+    const dryAction = { id: 'air_grain', label: `翻晒防潮检查（当前存粮 ${Math.floor(state.grain)} / ${state.grainCap} 斤）`, kind: 'indoor_bonus', tileId };
     tagInteractive(pile, dryAction);
     hotspots.push({ ...dryAction, pos: new THREE.Vector3(-1.4, pileH + 0.6, -0.8) });
 
@@ -335,7 +350,7 @@ export function createInteriorScene(tileId, state, mats) {
     addObj(scaleDesk, new THREE.BoxGeometry(2.2, 0.24, 1.8), mats.wood, 0, 0.12, 0);
     addObj(scaleDesk, new THREE.BoxGeometry(0.75, 0.35, 0.55), mats.burlap, -0.35, 0.42, 0);
     addObj(scaleDesk, new THREE.BoxGeometry(0.75, 0.35, 0.55), mats.strawHay, 0.45, 0.42, -0.2);
-    const upGranary = { id: 'upgrade_A2', label: level < 3 ? `扩建升级粮仓至 Lv.${level + 1}` : '现代钢板粮库已达 Lv.3', kind: 'upgrade_building', tileId: 'A2' };
+    const upGranary = { id: `upgrade_${tileId}`, label: level < 3 ? `扩建升级粮仓至 Lv.${level + 1}` : '现代钢板粮库已达 Lv.3', kind: 'upgrade_building', tileId };
     tagInteractive(scaleDesk, upGranary);
     scene.add(scaleDesk);
     hotspots.push({ ...upGranary, pos: new THREE.Vector3(2.4, 1.65, 0.8) });
@@ -377,7 +392,7 @@ export function createInteriorScene(tileId, state, mats) {
     addProp(table, new THREE.CylinderGeometry(0.095, 0.09, 0.17, 10), mats.whiteWall, 0.85, 1.22, 0.28);
     addProp(table, new THREE.CylinderGeometry(0.098, 0.098, 0.03, 10), mats.redFlag, 0.85, 1.29, 0.28);
 
-    const ledgerAction = { id: 'open_ledger', label: '翻开《生产大队工分账本》（排班10人）', kind: 'open_drawer', drawer: 'ledger' };
+    const ledgerAction = { id: 'open_ledger', label: '翻开《生产大队工分账本》（排班10人）', kind: 'open_drawer', drawer: 'ledger', tileId };
     tagInteractive(table, ledgerAction);
     scene.add(table);
     hotspots.push({ ...ledgerAction, pos: new THREE.Vector3(-0.5, 2.1, 0.35) });
@@ -407,14 +422,14 @@ export function createInteriorScene(tileId, state, mats) {
     flagWall.position.set(-2.75, 2.35, -3.55);
     addObj(flagWall, new THREE.BoxGeometry(2.35, 1.5, 0.1), mats.redFlag, 0, 0, 0);
     addObj(flagWall, new THREE.BoxGeometry(1.95, 0.2, 0.14), mats.gold, 0, 0.35, 0.02);
-    const contestAction = { id: 'open_contest', label: '荣誉红旗墙 · 召开全员劳动竞赛', kind: 'open_drawer', drawer: 'contest' };
+    const contestAction = { id: 'open_contest', label: '荣誉红旗墙 · 召开全员劳动竞赛', kind: 'open_drawer', drawer: 'contest', tileId };
     tagInteractive(flagWall, contestAction);
     scene.add(flagWall);
     hotspots.push({ ...contestAction, pos: new THREE.Vector3(-2.75, 3.4, -3.4) });
 
     // 3. 右侧黑板报与建筑升级入口
     const bb = addObj(scene, new THREE.BoxGeometry(2.5, 1.5, 0.12), mats.darkMetal, 2.8, 2.3, -3.55);
-    const upHQ = { id: 'upgrade_A1', label: level < 3 ? `扩建升级大队部至 Lv.${level + 1}` : '数字村委中心已达 Lv.3', kind: 'upgrade_building', tileId: 'A1' };
+    const upHQ = { id: `upgrade_${tileId}`, label: level < 3 ? `扩建升级大队部至 Lv.${level + 1}` : '数字村委中心已达 Lv.3', kind: 'upgrade_building', tileId };
     tagInteractive(bb, upHQ);
     hotspots.push({ ...upHQ, pos: new THREE.Vector3(2.8, 3.4, -3.4) });
   }
