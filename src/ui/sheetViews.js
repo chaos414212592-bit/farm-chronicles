@@ -20,6 +20,12 @@ import {
   MAX_STARS,
   getVillagerSpecialty
 } from '../engine/specialties.js';
+import {
+  isContractSystemUnlocked,
+  getPlotContract,
+  getContractSummary,
+  computeContractQuota
+} from '../engine/contractPlots.js';
 
 const CN_INDEX = ['一', '二', '三', '四', '五', '六'];
 const TIER_LABELS = { strong: '青壮劳力', tech: '农技专才', half: '半劳力', elder: '老把式' };
@@ -272,6 +278,54 @@ export function renderDockHtml({
   }).join('')}</nav>`;
 }
 
+function renderFieldContractHtml(state, tile, workers = []) {
+  if (!isContractSystemUnlocked(state) || !tile || tile.kind !== 'field' || tile.fog !== 'unlocked') return '';
+  const plot = getPlotContract(state, tile.id);
+  const summary = getContractSummary(state);
+  const villagers = Array.isArray(state.villagers) ? state.villagers : [];
+
+  if (plot) {
+    const contractor = villagers.find((v) => v.id === plot.villagerId);
+    const contractorName = contractor ? contractor.name : (plot.villagerName || '社员');
+    const quota = Math.max(1, Math.round(plot.quotaGrain || 80));
+    const delivered = Math.max(0, Math.round(plot.deliveredGrain || 0));
+    const pct = clampPct((delivered / quota) * 100);
+    const surplus = Math.max(0, delivered - quota);
+    const statusChip = delivered >= quota
+      ? `<span class="syn-chip syn-gold">${icon('check-seal', { size: 11 })}<span>${surplus > 0 ? `已超产 +${surplus}斤` : '本季已达标'}</span></span>`
+      : `<span class="syn-chip syn-green">${icon('grain', { size: 11 })}<span>距定额差 ${quota - delivered}斤</span></span>`;
+    const totalChip = summary.totalSurplusGrain > 0
+      ? `<span class="syn-chip syn-gold">${icon('workpoints', { size: 11 })}<span>累计留成 ${summary.totalSurplusGrain}斤</span></span>`
+      : '';
+    return `<div class="stat-box" aria-label="联产承包包干到户"><div class="stat-top"><span class="stat-k">${icon('red-handprint', { size: 12 })}联产承包·包干到户</span><span class="stat-v tabular">${delivered}/${quota}斤</span></div>${miniBar('crop', pct, false, 'margin:4px 0 6px')}<div class="insp-syn-chips" style="margin-bottom:6px"><span class="syn-chip syn-blue">${icon('workers', { size: 11 })}<span>承包户：${escapeHtml(contractorName)}</span></span>${statusChip}${totalChip}</div><div class="row-wrap"><button class="btn-sm" data-action="contract-clear" data-tile="${tile.id}">${icon('close', { size: 12 })}<span>解除包干</span></button></div></div>`;
+  }
+
+  const estQuota = computeContractQuota(tile);
+  const busyIds = new Set(summary.plots.map((p) => p.villagerId));
+  const seen = new Set();
+  const candidates = [];
+  const pushFrom = (list) => {
+    for (const v of list) {
+      if (!v || !v.id || seen.has(v.id) || candidates.length >= 3) continue;
+      seen.add(v.id);
+      candidates.push(v);
+    }
+  };
+  pushFrom(workers.filter((w) => !busyIds.has(w.id)));
+  pushFrom(villagers.filter((v) => !v.assignedTileId && !busyIds.has(v.id)));
+  pushFrom(workers);
+  pushFrom(villagers.filter((v) => !busyIds.has(v.id)));
+  pushFrom(villagers);
+
+  const btns = candidates.length
+    ? candidates.map((v) => `<button class="btn-primary btn-sm" data-action="contract-assign" data-tile="${tile.id}" data-villager="${escapeHtml(v.id)}">${icon('red-handprint', { size: 12 })}<span>包干给 ${escapeHtml(v.name)}</span></button>`).join('')
+    : '<span class="empty-hint">暂无可包干社员</span>';
+  const sumNote = summary.contractedCount > 0
+    ? `<span class="syn-chip syn-gold">${icon('grain', { size: 11 })}<span>全村包干 ${summary.contractedCount} 块 · 累计留成 ${summary.totalSurplusGrain}斤</span></span>`
+    : '<span class="syn-chip syn-green"><span>跨季达标奖工分与士气 · 超产留成</span></span>';
+  return `<div class="stat-box" aria-label="联产承包包干到户"><div class="stat-top"><span class="stat-k">${icon('red-handprint', { size: 12 })}联产承包·包干到户</span><span class="stat-v tabular">定额 ${estQuota}斤/季</span></div><div class="insp-syn-chips" style="margin:4px 0 6px">${sumNote}</div><div class="row-wrap">${btns}</div></div>`;
+}
+
 /* ============================================================================
  * 2. Detail Inspector Sheet
  * ============================================================================ */
@@ -338,6 +392,7 @@ export function renderInspectorHtml({
       ? `<div class="insp-synergy-box" aria-label="空间协同加成"><span class="insp-syn-title">空间加成</span><div class="insp-syn-chips">${synChips.map(([cls, ico, lbl]) => `<span class="syn-chip ${cls}">${icon(ico, { size: 11 })}<span>${lbl}</span></span>`).join('')}</div></div>`
       : '';
 
+    const contractHtml = renderFieldContractHtml(state, tile, workers);
     body = `<div class="stat-grid">${statBarBox('soil', '土壤地力', fertVal, 'fert', fertVal, { warn: fertVal < 48 })}${statBarBox('water-drop', '墒情', moistVal, 'water', moistVal, { warn: moistVal < 36, extraLabel: tile.irrigated ? '<em class="canal-tag">渠灌</em>' : '' })}</div>${synHtml}<div class="insp-crop-block"><div class="stat-top insp-crop-head"><span class="stat-k">${crop ? `${icon(cropIconName(crop.id), { size: 13 })}${crop.name}` : '休耕待播 · 择种下秧'}</span><span class="stat-v tabular">${crop ? `${cropPct}%` : ''}</span></div>${crop ? miniBar('crop', cropPct, true, 'margin-bottom:8px') : ''}<div class="crop-grid">${unlockedCrops.map((c) => {
       const bd = computeCropYieldBreakdown ? computeCropYieldBreakdown(state, tile, c) : { total: c.baseYield };
       const ideal = Array.isArray(c.idealSowTerms) && c.idealSowTerms.includes(state.termIndex);
@@ -345,7 +400,7 @@ export function renderInspectorHtml({
       const cls = ['crop-btn', tile.cropId === c.id ? 'active' : '', ideal && !winterLocked ? 'ideal' : '', winterLocked ? 'winter-locked' : ''].filter(Boolean).join(' ');
       const badge = winterLocked ? '<em class="qcrop-badge winter">冬闲</em>' : ideal ? '<em class="qcrop-badge ideal">适期+15%</em>' : '';
       return `<button class="${cls}" style="--crop-accent:${c.color}" data-action="plant" data-tile="${tile.id}" data-crop="${c.id}" ${winterLocked ? 'disabled' : ''}><span class="crop-btn-top"><span class="crop-n">${icon(cropIconName(c.id), { size: 13 })}${c.shortName}</span>${badge}</span><span class="crop-btn-meta"><span class="crop-m tabular">预产 ${bd.total}斤</span><span class="crop-fert-pill tabular ${c.fertilityDelta > 0 ? 'pos' : 'neg'}">地力${c.fertilityDelta > 0 ? `+${c.fertilityDelta}` : c.fertilityDelta}</span></span></button>`;
-    }).join('')}</div></div><div class="row-wrap insp-field-ops"><button class="btn-green btn-sm" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''}>${icon('manure-apply', { size: 14 })}<span>施农家肥 +18 (剩${state.manure})</span></button><button class="btn-water btn-sm" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>${icon('water-drop', { size: 14 })}<span>挑水灌溉 +24</span></button></div>`;
+    }).join('')}</div></div><div class="row-wrap insp-field-ops"><button class="btn-green btn-sm" data-action="manure" data-tile="${tile.id}" ${state.manure < 1 ? 'disabled' : ''}>${icon('manure-apply', { size: 14 })}<span>施农家肥 +18 (剩${state.manure})</span></button><button class="btn-water btn-sm" data-action="water" data-tile="${tile.id}" ${workers.length === 0 ? 'disabled' : ''}>${icon('water-drop', { size: 14 })}<span>挑水灌溉 +24</span></button></div>${contractHtml}`;
   } else if (tile.kind === 'livestock') {
     const oxVal = clampPct(tile.oxHealth);
     const manVal = clampPct(tile.manureProgress);

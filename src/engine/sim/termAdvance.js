@@ -17,6 +17,7 @@ import { onVillageScoreTermAdvance } from '../villageScore.js';
 import { onAlmanacTermAdvance } from '../solarFestivals.js';
 import { maybeTriggerVillagerStory } from '../villagerStories.js';
 import { onMarketTermAdvance } from '../market.js';
+import { settleSeasonContracts } from '../contractPlots.js';
 import {
   addChronicle,
   pushFeedback,
@@ -121,6 +122,7 @@ export function runSeasonSettlement(state, termName) {
 }
 
 export function advanceTerm(state, rng) {
+  const prevSeason = getSolarTerm(state.termIndex).season;
   state.totalTermsElapsed += 1;
   state.termIndex += 1;
   if (state.termIndex >= 24) {
@@ -167,6 +169,11 @@ export function advanceTerm(state, rng) {
 
   // S2 自由集市：节气行情刷新与防通胀额度重置（不弹窗，离线安静模式兼容）
   onMarketTermAdvance(state);
+
+  // S2 联产承包责任制：跨季结算包干田定额与超产留成（未解锁科技时零成本直接返回）
+  if (prevSeason !== term.season) {
+    settleSeasonContracts(state, prevSeason);
+  }
 
   if (state.contest.active) {
     state.contest.remainingTerms -= 1;

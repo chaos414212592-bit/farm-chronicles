@@ -411,7 +411,10 @@ export function createHudUpdater(ctx) {
         popSummary.migrationReady,
         popSummary.migrationReason || '',
         state.lastRecruitTerm ?? -1,
-        workers.map((w) => `${w.id}:${Math.round(w.stamina)}:${w.specialty ? w.specialty.stars : 1}`).join(',')
+        workers.map((w) => `${w.id}:${Math.round(w.stamina)}:${w.specialty ? w.specialty.stars : 1}`).join(','),
+        state.contracts?.plots?.[selTile.id]
+          ? `${state.contracts.plots[selTile.id].villagerId}:${state.contracts.plots[selTile.id].deliveredGrain}:${state.contracts.plots[selTile.id].quotaGrain}`
+          : ''
       ].join('|');
     }
 

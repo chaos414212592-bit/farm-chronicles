@@ -1,6 +1,6 @@
 {
-  "timestamp": "2026-12-27T11:03:17.939Z",
-  "gitCommit": "efee645",
+  "timestamp": "2026-12-27T11:41:33.634Z",
+  "gitCommit": "eeda617",
   "totalScore": 98.86,
   "hardFail": false,
   "hardFailReasons": [],
@@ -52,20 +52,20 @@
       },
       "metrics": {
         "testsStatus": "passed",
-        "testFileCount": 22,
-        "testsTotal": 218,
-        "testsPassed": 218,
+        "testFileCount": 23,
+        "testsTotal": 224,
+        "testsPassed": 224,
         "testsFailed": 0,
         "buildStatus": "existing",
         "distExists": true,
         "jsChunkCount": 6,
-        "maxJsChunkKb": 414.99,
-        "totalJsKb": 1191.47,
-        "totalCssKb": 129.64,
-        "totalGzipKb": 419.4,
+        "maxJsChunkKb": 425.09,
+        "totalJsKb": 1186.3,
+        "totalCssKb": 121.46,
+        "totalGzipKb": 418.95,
         "oversizedChunks": [],
-        "srcJsCount": 77,
-        "totalSrcLines": 39934,
+        "srcJsCount": 78,
+        "totalSrcLines": 39282,
         "largeModules": []
       }
     },
@@ -92,7 +92,7 @@
         "hasAnimatorFile": true,
         "hasOverscrollNone": true,
         "zIndexes": {
-          "worldLabels": 15,
+          "worldLabels": 5,
           "hudRoot": 20,
           "drawer": 30,
           "modal": 100
@@ -144,7 +144,7 @@
       101,
       202
     ],
-    "totalElapsedMs": 1725.33,
+    "totalElapsedMs": 1732.64,
     "byStrategy": {
       "steady": {
         "runs": 2,
@@ -165,7 +165,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 5000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 348.88
+        "avgElapsedMs": 348.02
       },
       "expander": {
         "runs": 2,
@@ -186,7 +186,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 10932.5,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 280.11
+        "avgElapsedMs": 290.48
       },
       "casual": {
         "runs": 2,
@@ -207,7 +207,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 2000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 232.17
+        "avgElapsedMs": 226.23
       }
     },
     "runs": [
@@ -231,7 +231,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 419.88
+        "elapsedMs": 412.01
       },
       {
         "strategy": "steady",
@@ -253,7 +253,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 277.88
+        "elapsedMs": 284.03
       },
       {
         "strategy": "expander",
@@ -275,7 +275,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 7865,
         "starveTicks": 0,
-        "elapsedMs": 314.66
+        "elapsedMs": 333.15
       },
       {
         "strategy": "expander",
@@ -297,7 +297,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 14000,
         "starveTicks": 0,
-        "elapsedMs": 245.55
+        "elapsedMs": 247.8
       },
       {
         "strategy": "casual",
@@ -319,7 +319,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 306.96
+        "elapsedMs": 300.47
       },
       {
         "strategy": "casual",
@@ -341,7 +341,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 157.39
+        "elapsedMs": 151.98
       }
     ]
   },

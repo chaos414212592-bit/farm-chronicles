@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "round": 12,
+  "round": 13,
   "humanCheckpointEvery": 3,
   "exploreRatio": 0.25,
   "ucbC": 0.85,
@@ -15,13 +15,13 @@
       "id": "balance",
       "name": "数值与系统策划",
       "focus": "AI 跑局曲线、资源闭环、系统利用率",
-      "baseWeight": 1.18,
-      "pulls": 6,
-      "ewmaReward": 0.8502,
+      "baseWeight": 1.19,
+      "pulls": 7,
+      "ewmaReward": 0.7976,
       "reworkCount": 0,
-      "acceptedCount": 6,
+      "acceptedCount": 7,
       "revertedCount": 0,
-      "lastPulledRound": 12
+      "lastPulledRound": 13
     },
     "player": {
       "id": "player",
@@ -51,15 +51,15 @@
       "id": "perf",
       "name": "工程性能与首屏加载",
       "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
-      "baseWeight": 1.27,
-      "pulls": 9,
-      "ewmaReward": 0.7829,
+      "baseWeight": 1.29,
+      "pulls": 11,
+      "ewmaReward": 0.735,
       "reworkCount": 0,
-      "acceptedCount": 9,
+      "acceptedCount": 11,
       "revertedCount": 0,
-      "lastPulledRound": 11
+      "lastPulledRound": 13
     }
   },
   "recentReflections": [],
-  "updatedAt": "2026-12-27T11:03:54.503Z"
+  "updatedAt": "2026-12-27T11:42:08.684Z"
 }

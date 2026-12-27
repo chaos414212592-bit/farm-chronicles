@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T11:03:54.506Z",
+  "updatedAt": "2026-12-27T11:42:08.687Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -1580,7 +1580,7 @@
       "title": "实装 S2 家庭联产承包责任制（contract_responsibility）分田包干到户定额与季末超产结算机制",
       "perspective": "balance",
       "kind": "explore",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 4.5,
       "riskCost": 1.6,
@@ -1608,9 +1608,11 @@
         "contractPlots.test.js 与全量单测全绿、三策略 AI 100% 通关"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 13,
+      "source": "review-panel",
+      "completedRound": 13,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-balance-07",
@@ -1911,7 +1913,7 @@
       "title": "S2 建筑子模块共享几何池复用与 TextureFactory 程序化贴图工厂去重瘦身",
       "perspective": "perf",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.5,
       "riskCost": 1.1,
@@ -1936,16 +1938,18 @@
         "world3d chunk 体积与总 gzip 净降且全测试绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 13,
+      "source": "review-panel",
+      "completedRound": 13,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-perf-11",
       "title": "样式表无损瘦身（129.24 KB 压降至 <=122 KB，去重媒体查询/死令牌与重复声明块）",
       "perspective": "perf",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.2,
       "riskCost": 1,
@@ -1975,9 +1979,11 @@
         "npm test 与 npm run build 全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 13,
+      "source": "review-panel",
+      "completedRound": 13,
+      "lastOutcome": "ACCEPT"
     }
   ]
 }

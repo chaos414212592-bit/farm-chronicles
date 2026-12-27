@@ -1,767 +1,250 @@
 import * as THREE from 'three';
-import { getTerrainHeight } from '../TerrainAndFoliage.js';
+import {
+  createBuildingBase,
+  buildSpec,
+  addBox,
+  addCyl,
+  addShadowMesh
+} from './buildingHelpers.js';
 
-// S2 时代（1979–1992 改革新风）专用共享材质（全部为 MeshStandardMaterial，严禁 MeshPhysicalMaterial / transmission）
-const S2_MATS = {
-  canopyBlue: new THREE.MeshStandardMaterial({ color: 0x2b6294, roughness: 0.84, metalness: 0.02 }),
-  canopyWhite: new THREE.MeshStandardMaterial({ color: 0xf1eadc, roughness: 0.86, metalness: 0.02 }),
-  redPaper: new THREE.MeshStandardMaterial({ color: 0xc92c22, roughness: 0.68, metalness: 0.04 }),
-  brass: new THREE.MeshStandardMaterial({ color: 0xc99a36, roughness: 0.42, metalness: 0.55 }),
-  kilnEmber: new THREE.MeshStandardMaterial({
-    color: 0xff6e1c,
-    emissive: 0xff4500,
-    emissiveIntensity: 1.45,
-    roughness: 0.45,
-    metalness: 0.0
-  }),
-  kilnInnerGlow: new THREE.MeshStandardMaterial({
-    color: 0x5c2216,
-    emissive: 0xd93c12,
-    emissiveIntensity: 0.72,
-    roughness: 0.84,
-    metalness: 0.0
-  }),
-  kilnSoot: new THREE.MeshStandardMaterial({ color: 0x2c2928, roughness: 0.96, metalness: 0.04 }),
-  blueBrick: new THREE.MeshStandardMaterial({ color: 0x67727a, roughness: 0.88, metalness: 0.04 }),
-  rawClayBrick: new THREE.MeshStandardMaterial({ color: 0xa17c56, roughness: 0.94, metalness: 0.0 }),
-  tractorRed: new THREE.MeshStandardMaterial({ color: 0xc82a20, roughness: 0.44, metalness: 0.18 }),
-  tractorDark: new THREE.MeshStandardMaterial({ color: 0x26292c, roughness: 0.88, metalness: 0.14 }),
-  drumGreen: new THREE.MeshStandardMaterial({ color: 0x2e6854, roughness: 0.48, metalness: 0.34 }),
-  drumRust: new THREE.MeshStandardMaterial({ color: 0xb65228, roughness: 0.56, metalness: 0.28 }),
-  marketLantern: new THREE.MeshStandardMaterial({
-    color: 0xd93829,
-    emissive: 0xff5a1f,
-    emissiveIntensity: 0.72,
-    roughness: 0.48,
-    metalness: 0.02
-  })
+// S2 时代（1979–1992 改革新风）专用共享材质（全部 MeshStandardMaterial）
+const S2M = [
+  [0x2b6294, 0.84, 0.02], // 0 canopyBlue
+  [0xf1eadc, 0.86, 0.02], // 1 canopyWhite
+  [0xc92c22, 0.68, 0.04], // 2 redPaper
+  [0xc99a36, 0.42, 0.55], // 3 brass
+  [0xff6e1c, 0.45, 0, 0xff4500, 1.45], // 4 kilnEmber
+  [0x5c2216, 0.84, 0, 0xd93c12, 0.72], // 5 kilnInnerGlow
+  [0x2c2928, 0.96, 0.04], // 6 kilnSoot
+  [0x67727a, 0.88, 0.04], // 7 blueBrick
+  [0xa17c56, 0.94], // 8 rawClayBrick
+  [0xc82a20, 0.44, 0.18], // 9 tractorRed
+  [0x26292c, 0.88, 0.14], // 10 tractorDark
+  [0x2e6854, 0.48, 0.34], // 11 drumGreen
+  [0xb65228, 0.56, 0.28], // 12 drumRust
+  [0xd93829, 0.48, 0.02, 0xff5a1f, 0.72] // 13 marketLantern
+].map(([color, roughness, metalness = 0, emissive, emissiveIntensity]) =>
+  new THREE.MeshStandardMaterial(
+    emissive ? { color, roughness, metalness, emissive, emissiveIntensity } : { color, roughness, metalness }
+  )
+);
+
+const S2_FIXED = {
+  water: S2M[0],
+  whiteWall: S2M[1],
+  redFlag: S2M[2],
+  adobe: S2M[3],
+  soilNormal: S2M[6],
+  thatch: S2M[8],
+  earthWall: S2M[7],
+  pigPink: S2M[9],
+  soilWet: S2M[10],
+  biogasGreen: S2M[11],
+  oxBrown: S2M[12],
+  walnutWood: S2M[4]
 };
 
-const EAVES_LANTERN_GEO = new THREE.SphereGeometry(0.11, 8, 6);
-EAVES_LANTERN_GEO.userData.shared = true;
-
-function addShadowMesh(parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x, y, z);
-  if (rx || ry || rz) m.rotation.set(rx, ry, rz);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  parent.add(m);
-  return m;
-}
-
-function addNoShadowMesh(parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x, y, z);
-  if (rx || ry || rz) m.rotation.set(rx, ry, rz);
-  m.castShadow = false;
-  m.receiveShadow = true;
-  parent.add(m);
-  return m;
-}
-
-function createGableRoof(w, h, d, roofMat, gableMat) {
-  const g = new THREE.Group();
-  const halfW = w / 2;
-  const slopeLen = Math.hypot(halfW, h);
-  const angle = Math.atan2(h, halfW);
-
-  for (const side of [-1, 1]) {
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(slopeLen + 0.15, 0.14, d + 0.35), roofMat);
-    panel.position.set(side * (halfW / 2), h / 2, 0);
-    panel.rotation.z = -side * angle;
-    panel.castShadow = true;
-    panel.receiveShadow = true;
-    g.add(panel);
+let _archGeo = null;
+function getArchGeo() {
+  if (!_archGeo) {
+    _archGeo = new THREE.TorusGeometry(0.56, 0.16, 8, 12, Math.PI);
+    _archGeo.userData.shared = true;
   }
-
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, d + 0.42), roofMat);
-  ridge.position.set(0, h + 0.04, 0);
-  ridge.castShadow = true;
-  g.add(ridge);
-
-  const shape = new THREE.Shape();
-  shape.moveTo(-halfW, 0);
-  shape.lineTo(halfW, 0);
-  shape.lineTo(0, h);
-  shape.closePath();
-  const gableGeo = new THREE.ExtrudeGeometry(shape, { depth: d - 0.06, bevelEnabled: false });
-  gableGeo.translate(0, 0, -(d - 0.06) / 2);
-  const gable = new THREE.Mesh(gableGeo, gableMat);
-  gable.castShadow = true;
-  gable.receiveShadow = true;
-  g.add(gable);
-
-  return g;
+  return _archGeo;
 }
 
-function sampleFootprintMinRel(worldX, worldZ, rotY, baseY, w, d) {
-  if (typeof worldX !== 'number' || typeof worldZ !== 'number' || typeof baseY !== 'number') {
-    return 0;
-  }
-  const cosR = Math.cos(rotY || 0);
-  const sinR = Math.sin(rotY || 0);
-  const hw = w * 0.5;
-  const hd = d * 0.5;
-  const pts = [
-    [0, 0],
-    [-hw, -hd], [hw, -hd], [-hw, hd], [hw, hd],
-    [0, -hd], [0, hd], [-hw, 0], [hw, 0]
-  ];
-  let minRel = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const lx = pts[i][0];
-    const lz = pts[i][1];
-    const wx = worldX + lx * cosR + lz * sinR;
-    const wz = worldZ - lx * sinR + lz * cosR;
-    const rel = getTerrainHeight(wx, wz) - baseY;
-    if (rel < minRel) minRel = rel;
-  }
-  return minRel;
+function s2Mats(m) {
+  const sw = m.stoneWall, wl = m.woodLight || m.wood, mt = m.darkMetal || S2M[10], wm = m.windowWarm || S2M[4];
+  return {
+    ...m,
+    ...S2_FIXED,
+    stoneRoad: m.stoneRoad || m.dirtRoad || sw,
+    dirtRoad: m.dirtRoad || m.stoneRoad || sw,
+    redTile: m.redTile || m.greyTile,
+    greyBrick: m.greyBrick || sw,
+    greyTile: m.greyTile || m.redTile,
+    woodLight: wl,
+    darkMetal: mt,
+    steel: m.steel || mt,
+    windowWarm: wm,
+    glass: m.glass || wm,
+    gold: m.gold || S2M[3],
+    strawHay: m.strawHay || wl,
+    burlap: m.burlap || m.adobe || wl,
+    foliageMid: m.foliageMid || m.cropRice || S2M[11],
+    lanternGlow: m.lanternGlow || m.windowWarm || S2M[13],
+    foliageBamboo: m.lampEnamel || S2M[11],
+    solar: m.bulbGlow || wm
+  };
 }
 
-// 复用青石深裙边自适应挡土台基规范（坡地/河岸绝不悬空）
-function buildDeepStoneFoundation(
-  g,
-  { w, d, topH, baseY = 0, worldX = 0, worldZ = 0, rotY = 0, topMat, skirtMat, corniceMat = null, steps = null }
-) {
-  const minTerrainRel = sampleFootprintMinRel(worldX, worldZ, rotY, baseY, w, d);
-  const skirtBottom = Math.min(-0.85, minTerrainRel - 0.45);
-  const skirtH = Math.max(0.4, topH - skirtBottom);
+const getPhase = (fp) => (((fp && fp.worldX) || 0) * 0.37 + ((fp && fp.worldZ) || 0) * 0.53) % (Math.PI * 2);
 
-  addShadowMesh(g, new THREE.BoxGeometry(w, skirtH, d), skirtMat || topMat, 0, (topH + skirtBottom) * 0.5, 0);
-
-  const capMat = corniceMat || topMat || skirtMat;
-  addShadowMesh(g, new THREE.BoxGeometry(w + 0.16, 0.12, d + 0.16), capMat, 0, topH - 0.05, 0);
-
-  if (topMat && corniceMat && topMat !== corniceMat) {
-    addNoShadowMesh(g, new THREE.BoxGeometry(Math.max(0.4, w - 0.12), 0.04, Math.max(0.4, d - 0.12)), topMat, 0, topH, 0);
-  }
-
-  if (steps) {
-    const sx = typeof steps.x === 'number' ? steps.x : 0;
-    const sz = typeof steps.z === 'number' ? steps.z : d * 0.5 + 0.30;
-    const sw = typeof steps.width === 'number' ? steps.width : 1.9;
-    const stepMat = steps.mat || corniceMat || skirtMat || topMat;
-    const stepBottom = Math.min(skirtBottom, minTerrainRel - 0.45);
-
-    const step1Top = topH * 0.68;
-    addShadowMesh(
-      g,
-      new THREE.BoxGeometry(sw, Math.max(0.25, step1Top - stepBottom), 0.40),
-      stepMat,
-      sx,
-      (step1Top + stepBottom) * 0.5,
-      sz - 0.14
-    );
-
-    const step2Top = topH * 0.34;
-    addShadowMesh(
-      g,
-      new THREE.BoxGeometry(sw + 0.16, Math.max(0.20, step2Top - stepBottom), 0.40),
-      stepMat,
-      sx,
-      (step2Top + stepBottom) * 0.5,
-      sz + 0.22
-    );
-  }
-
-  return { topH, skirtBottom };
-}
-
-function registerChimneyEmitter(animRefs, fp, topH, lx, ly, lz) {
-  if (!animRefs || !Array.isArray(animRefs.chimneys)) return;
-  const { worldX = 0, worldZ = 0, rotY = 0, baseY = 0 } = fp || {};
-  const cosR = Math.cos(rotY);
-  const sinR = Math.sin(rotY);
-  animRefs.chimneys.push({
-    x: worldX + lx * cosR + lz * sinR,
-    y: baseY + topH + ly,
-    z: worldZ - lx * sinR + lz * cosR
-  });
-}
-
-function registerGlowMesh(animRefs, mesh, pulseGlow) {
+function regGlow(animRefs, mesh, base, amp, speed, phase) {
   if (!mesh) return mesh;
-  mesh.userData.pulseGlow = pulseGlow;
+  mesh.userData.pulseGlow = { base, amp, speed, phase };
   if (animRefs && typeof animRefs === 'object') {
-    if (!Array.isArray(animRefs.glowMeshes)) {
-      animRefs.glowMeshes = [];
-    }
+    if (!Array.isArray(animRefs.glowMeshes)) animRefs.glowMeshes = [];
     animRefs.glowMeshes.push(mesh);
   }
   return mesh;
 }
 
-// ============================================================================
-// 1. 自由集市摊位（3×3 = 6m×6m）
-// 青石深裙边台基 + 双排木架蓝白布棚 + 粮袋 / 竹筐 / 红纸招牌 / 秤杆点缀
-// ============================================================================
+function addSub(parent, bm, spec, x, y, z, ry = 0, rz = 0, sc = 1) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  if (ry) g.rotation.y = ry;
+  if (rz) g.rotation.z = rz;
+  if (sc !== 1) g.scale.setScalar(sc);
+  buildSpec(g, bm, spec);
+  parent.add(g);
+  return g;
+}
+
+// ========== 1. 自由集市摊位（3×3 = 6m×6m）==========
+const MARKET_BASE =
+  'o 14 235 14 -125,125 118 215;o 296 14 18 0 232 215;!f 218 42 8 0 204 217;!y 192 5 9 0 220,188 218;!*L 13 8 6 -118,118 198 230 92 125 92;o 210 10 10 0 68,36 -235;!o 11 82 11 -95,0,95 41 -235';
+const SACK_SPEC = '@k 22 28 52 10 0 26 0 0 0 0 106 100 84;!@k 11 17 12 8 0 55 0;!#f 11 1.8 6 10 0 50 0 H';
+const BASKET_BASE = '@h 30 22 36 10 0 18 0;!#O 29 2.8 6 12 0 35 0 H;';
+const BASKET_SPECS = [
+  BASKET_BASE + '!*y 24 8 6 0 32 0 100 48 100',
+  BASKET_BASE + '!%F 11 -8 36 -5;!%F 11 9 36 -4;!%F 11 0 36 8'
+];
+const SCALE_SPEC =
+  '!@o 1.8 2.4 92 6 0 16 0 0 0 H;!@q 1.2 = 18 6 -22 22 0;!@a 14 10 4 10 -34 5 0;!@q 0.8 = 12 6 -34 11 0;!@q 4.2 5 9 8 24 6 0;!@q 0.7 = 10 6 24 12 0';
+
 export function buildMarketStallMesh(mats, animRefs = null, fp = {}) {
-  const g = new THREE.Group();
-  const { worldX = 0, worldZ = 0, rotY = 0, baseY = 0 } = fp;
-  const topH = 0.34;
-  const sitePhase = ((worldX || 0) * 0.37 + (worldZ || 0) * 0.53) % (Math.PI * 2);
+  const bm = s2Mats(mats);
+  const [g, u] = createBuildingBase(bm, fp, 5.65, 5.65, 0.34, 0.34, 2, [0, 3.125, 2.05]);
+  const ph = getPhase(fp);
+  buildSpec(u, bm, MARKET_BASE);
 
-  const stoneMat = mats.stoneWall;
-  const paveMat = mats.stoneRoad || mats.dirtRoad || stoneMat;
-  const woodMat = mats.wood;
-  const woodLightMat = mats.woodLight || woodMat;
-  const burlapMat = mats.burlap || mats.adobe || woodLightMat;
-  const strawMat = mats.strawHay || woodLightMat;
-  const goldMat = mats.gold || S2_MATS.brass;
-  const produceGreenMat = mats.foliageMid || mats.cropRice || S2_MATS.drumGreen;
-  const lanternMat = mats.lanternGlow || mats.windowWarm || S2_MATS.marketLantern;
-
-  buildDeepStoneFoundation(g, {
-    w: 5.65,
-    d: 5.65,
-    topH,
-    baseY,
-    worldX,
-    worldZ,
-    rotY,
-    topMat: paveMat,
-    skirtMat: stoneMat,
-    corniceMat: stoneMat,
-    steps: { x: 0, z: 5.65 / 2 + 0.30, width: 2.05 }
-  });
-
-  const upper = new THREE.Group();
-  upper.position.y = topH;
-  g.add(upper);
-
-  // 入口集市简易双柱木牌坊 + 红纸招牌横匾 + 双暖灯笼
-  for (const px of [-1.25, 1.25]) {
-    addShadowMesh(upper, new THREE.BoxGeometry(0.14, 2.35, 0.14), woodMat, px, 1.18, 2.15);
-  }
-  addShadowMesh(upper, new THREE.BoxGeometry(2.96, 0.14, 0.18), woodMat, 0, 2.32, 2.15);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(2.18, 0.42, 0.08), S2_MATS.redPaper, 0, 2.04, 2.17);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(1.92, 0.05, 0.09), goldMat, 0, 2.20, 2.18);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(1.92, 0.05, 0.09), goldMat, 0, 1.88, 2.18);
-  for (const lx of [-1.18, 1.18]) {
-    const lantern = addNoShadowMesh(upper, new THREE.SphereGeometry(0.13, 8, 6), lanternMat, lx, 1.98, 2.30);
-    lantern.scale.set(0.92, 1.25, 0.92);
-  }
-
-  // 双排对称木架蓝白条纹布棚（左 x = -1.68，右 x = +1.68，中间留热闹通道）
-  const buildStallRow = (side) => {
-    const row = new THREE.Group();
-    const cx = side * 1.66;
-    const innerX = cx - side * 0.72;
-    const outerX = cx + side * 0.72;
-
-    // 4 根木立柱 + 纵向顶梁 + 横向椽杆
-    for (const pz of [-1.95, -0.30, 1.35]) {
-      addShadowMesh(row, new THREE.BoxGeometry(0.11, 2.05, 0.11), woodMat, outerX, 1.02, pz);
-      addShadowMesh(row, new THREE.BoxGeometry(0.11, 1.78, 0.11), woodMat, innerX, 0.89, pz);
-    }
-    addShadowMesh(row, new THREE.BoxGeometry(0.10, 0.10, 3.55), woodMat, outerX, 2.04, -0.30);
-    addShadowMesh(row, new THREE.BoxGeometry(0.10, 0.10, 3.55), woodMat, innerX, 1.78, -0.30);
-
-    // 蓝白交替条纹斜坡布棚（7 瓣拼接，极具 80 年代乡集辨识度）
-    const stripeCount = 7;
-    const totalLen = 3.64;
-    const stripeLen = totalLen / stripeCount;
-    const tiltZ = side * 0.18;
-    for (let i = 0; i < stripeCount; i++) {
-      const sz = -0.30 - totalLen * 0.5 + (i + 0.5) * stripeLen;
-      const mat = i % 2 === 0 ? S2_MATS.canopyBlue : S2_MATS.canopyWhite;
-      addShadowMesh(row, new THREE.BoxGeometry(1.76, 0.06, stripeLen - 0.01), mat, cx, 1.95, sz, 0, 0, tiltZ);
-      // 朝向中轴通道的布帘下摆
-      addNoShadowMesh(
-        row,
-        new THREE.BoxGeometry(0.04, 0.22, stripeLen - 0.01),
-        mat,
-        innerX - side * 0.11,
-        1.70,
-        sz
-      );
-    }
-
-    // 木架檐角补挂轻巧红灯笼（复用标准材质 emissive + 零分配呼吸微动，零 PointLight / 零 transmission）
-    const eavesLantern = addNoShadowMesh(
-      row,
-      EAVES_LANTERN_GEO,
-      lanternMat,
-      innerX - side * 0.12,
-      1.48,
-      1.42
+  for (const s of [-1, 1]) {
+    const cx = s * 166, ix = cx - s * 72, ox = cx + s * 72, v = ix - s * 11, t = s * 18;
+    buildSpec(
+      u, bm,
+      `o 11 205 11 ${ox} 102 -195,-30,135;o 11 178 11 ${ix} 89 -195,-30,135;o 10 10 355 ${ox} 204 -30;o 10 10 355 ${ix} 178 -30;` +
+      `u 176 6 51 ${cx} 195 -186,-82,22,126 0 0 ${t};!u 4 22 51 ${v} 170 -186,-82,22,126;` +
+      `w 176 6 51 ${cx} 195 -134,-30,74 0 0 ${t};!w 4 22 51 ${v} 170 -134,-30,74;` +
+      `O 118 10 325 ${cx} 68 -30;!o 98 64 10 ${cx} 32 -172,-30,112;` +
+      `!f 6 42 72 ${ix - s * 6} 144 96;!y 7 6 56 ${ix - s * 6.5} 150 96;!*L 11 8 6 ${ix - s * 12} 148 142 94 126 94`
     );
-    eavesLantern.scale.set(0.94, 1.26, 0.94);
-    eavesLantern.userData.isEavesLantern = true;
-    registerGlowMesh(animRefs, eavesLantern, {
-      base: 0.72,
-      amp: 0.22,
-      speed: 2.2,
-      phase: sitePhase + (side > 0 ? 0.85 : 0)
-    });
-
-    // 摊位木货台
-    addShadowMesh(row, new THREE.BoxGeometry(1.18, 0.10, 3.25), woodLightMat, cx, 0.68, -0.30);
-    for (const lz of [-1.72, -0.30, 1.12]) {
-      addNoShadowMesh(row, new THREE.BoxGeometry(0.98, 0.64, 0.10), woodMat, cx, 0.32, lz);
-    }
-
-    // 摊位前侧小红纸价目招牌
-    addNoShadowMesh(row, new THREE.BoxGeometry(0.06, 0.42, 0.72), S2_MATS.redPaper, innerX - side * 0.06, 1.44, 0.96);
-    addNoShadowMesh(row, new THREE.BoxGeometry(0.07, 0.06, 0.56), goldMat, innerX - side * 0.065, 1.50, 0.96);
-
-    upper.add(row);
-  };
-
-  buildStallRow(-1);
-  buildStallRow(1);
-
-  // 辅助：鼓胀麻布粮袋
-  const addGrainSack = (x, y, z, ry = 0, scale = 1) => {
-    const sack = addShadowMesh(upper, new THREE.CylinderGeometry(0.22 * scale, 0.28 * scale, 0.52 * scale, 10), burlapMat, x, y + 0.26 * scale, z, 0, ry, 0);
-    sack.scale.set(1.06, 1.0, 0.84);
-    addNoShadowMesh(upper, new THREE.CylinderGeometry(0.11 * scale, 0.17 * scale, 0.12 * scale, 8), burlapMat, x, y + 0.55 * scale, z);
-    addNoShadowMesh(upper, new THREE.TorusGeometry(0.11 * scale, 0.018 * scale, 6, 10), S2_MATS.redPaper, x, y + 0.50 * scale, z, Math.PI / 2, 0, 0);
-  };
-
-  // 辅助：江淮圆口竹筐 + 筐内农产（金黄稻谷或青绿时蔬）
-  const addBambooBasket = (x, y, z, contentType = 'grain') => {
-    addShadowMesh(upper, new THREE.CylinderGeometry(0.30, 0.22, 0.36, 10), strawMat, x, y + 0.18, z);
-    addNoShadowMesh(upper, new THREE.TorusGeometry(0.29, 0.028, 6, 12), woodLightMat, x, y + 0.35, z, Math.PI / 2, 0, 0);
-    if (contentType === 'grain') {
-      const mound = addNoShadowMesh(upper, new THREE.SphereGeometry(0.24, 8, 6), goldMat, x, y + 0.32, z);
-      mound.scale.set(1.0, 0.48, 1.0);
-    } else {
-      for (const [ox, oz] of [[-0.08, -0.05], [0.09, -0.04], [0.0, 0.08]]) {
-        addNoShadowMesh(upper, new THREE.DodecahedronGeometry(0.11, 0), produceGreenMat, x + ox, y + 0.36, z + oz);
-      }
-    }
-  };
-
-  // 辅助：传统木杆秤（秤杆 + 黄铜秤砣 + 秤盘）
-  const addSteelyardScale = (x, y, z, ry = 0) => {
-    const sc = new THREE.Group();
-    sc.position.set(x, y, z);
-    sc.rotation.y = ry;
-    // 秤杆
-    addNoShadowMesh(sc, new THREE.CylinderGeometry(0.018, 0.024, 0.92, 6), woodMat, 0, 0.16, 0, 0, 0, Math.PI / 2);
-    // 提钮支架
-    addNoShadowMesh(sc, new THREE.CylinderGeometry(0.012, 0.012, 0.18, 6), S2_MATS.tractorDark, -0.22, 0.22, 0);
-    // 秤盘
-    addNoShadowMesh(sc, new THREE.CylinderGeometry(0.14, 0.10, 0.04, 10), S2_MATS.brass, -0.34, 0.05, 0);
-    addNoShadowMesh(sc, new THREE.CylinderGeometry(0.008, 0.008, 0.12, 6), S2_MATS.tractorDark, -0.34, 0.11, 0);
-    // 秤砣
-    addNoShadowMesh(sc, new THREE.CylinderGeometry(0.042, 0.05, 0.09, 8), S2_MATS.tractorDark, 0.24, 0.06, 0);
-    addNoShadowMesh(sc, new THREE.CylinderGeometry(0.007, 0.007, 0.10, 6), S2_MATS.tractorDark, 0.24, 0.12, 0);
-    upper.add(sc);
-  };
-
-  // 左排摊位陈列：竹筐、蔬菜、粮袋与台面杆秤
-  addBambooBasket(-1.66, 0.73, -1.35, 'grain');
-  addBambooBasket(-1.66, 0.73, -0.58, 'veg');
-  addBambooBasket(-1.66, 0.73, 0.18, 'grain');
-  addSteelyardScale(-1.54, 0.74, 0.88, Math.PI / 2 - 0.18);
-  addGrainSack(-1.02, 0.0, -1.48, 0.2, 1.0);
-  addGrainSack(-0.96, 0.0, -0.82, -0.3, 0.94);
-
-  // 右排摊位陈列：粮袋、竹筐、油坛与杆秤
-  addBambooBasket(1.66, 0.73, -1.28, 'veg');
-  addBambooBasket(1.66, 0.73, -0.45, 'grain');
-  addGrainSack(1.64, 0.73, 0.36, 0.15, 0.82);
-  addSteelyardScale(1.52, 0.74, 0.98, Math.PI / 2 + 0.22);
-  addGrainSack(0.98, 0.0, -1.25, -0.25, 1.02);
-  addBambooBasket(1.02, 0.0, 1.15, 'grain');
-
-  // 后方木护栏与备用粮袋垛
-  addShadowMesh(upper, new THREE.BoxGeometry(2.1, 0.10, 0.10), woodMat, 0, 0.68, -2.35);
-  addShadowMesh(upper, new THREE.BoxGeometry(2.1, 0.10, 0.10), woodMat, 0, 0.36, -2.35);
-  for (const rx of [-0.95, 0, 0.95]) {
-    addNoShadowMesh(upper, new THREE.BoxGeometry(0.11, 0.82, 0.11), woodMat, rx, 0.41, -2.35);
+    const lantern = u.children[u.children.length - 1];
+    lantern.userData.isEavesLantern = true;
+    regGlow(animRefs, lantern, 0.72, 0.22, 2.2, ph + (s > 0 ? 0.85 : 0));
   }
-  addGrainSack(-0.32, 0.0, -2.02, 0.1, 0.95);
-  addGrainSack(0.28, 0.0, -2.05, -0.2, 0.92);
 
+  for (const [x, y, z, ry, sc] of [
+    [-1.02, 0, -1.48, 0.2, 1], [-0.96, 0, -0.82, -0.3, 0.94], [1.64, 0.73, 0.36, 0.15, 0.82],
+    [0.98, 0, -1.25, -0.25, 1.02], [-0.32, 0, -2.02, 0.1, 0.95], [0.28, 0, -2.05, -0.2, 0.92]
+  ]) addSub(u, bm, SACK_SPEC, x, y, z, ry, 0, sc);
+
+  for (const [x, y, z, v] of [
+    [-1.66, 0.73, -1.35, 0], [-1.66, 0.73, -0.58, 1], [-1.66, 0.73, 0.18, 0],
+    [1.66, 0.73, -1.28, 1], [1.66, 0.73, -0.45, 0], [1.02, 0, 1.15, 0]
+  ]) addSub(u, bm, BASKET_SPECS[v], x, y, z);
+
+  addSub(u, bm, SCALE_SPEC, -1.54, 0.74, 0.88, Math.PI / 2 - 0.18);
+  addSub(u, bm, SCALE_SPEC, 1.52, 0.74, 0.98, Math.PI / 2 + 0.22);
   return g;
 }
 
-// ============================================================================
-// 2. 社办砖瓦窑（4×3 = 8m×6m）
-// 青石深裙边台基 + 厚重红砖拱顶马蹄窑 + 高耸红砖烟囱 + 青砖垛 + 炭火自发光窑口（无 PointLight）
-// ============================================================================
+// ========== 2. 社办砖瓦窑（4×3 = 8m×6m）==========
+const KILN_SPEC =
+  '@s 204 222 48 12 -135 24 -62;@r 178 204 152 12 -135 124 -62;r 46 146 72 -331,61 73 -52;' +
+  '+r 180 14 8 -135 194 -62 100 72 100;#s 56 10 8 14 -135 316 -62 H;@n 46 52 20 10 -135 322 -62;' +
+  'r 44 124 86 -201,-69 62 126;r 182 36 92 -135 138 126;!n 92 102 14 -135 52 114;' +
+  '!s 196 6 105 -135 3 204;!@m 2.5 = 175 6 -53 10 198 H 28 0;' +
+  'r 115 96 92 -242 48 -136 0 45 0;r 106 115 106 -302 58 -178;@r 32 48 345 10 -302 282 -178;' +
+  '!#m 42 3 6 12 -302 235 -178 H;!#m 36 3 6 12 -302 355 -178 H;@s 42 36 18 10 -302 456 -178;' +
+  'o 13 176 13 115,325 88 -225,-55;G 255 12 215 220 182 -140 14;t 46 38 56 156,220,284 22,62 -145';
+const CART_SPEC = 'O 86 12 54 0 38 0;E 56 28 42 -5 58 0;@o 24 = 9 12 -46 24 0 H;!o 58 6 6 52 42 -22,22;!o 6 36 6 32 18 -22,22';
+
 export function buildBrickKilnMesh(mats, animRefs = null, fp = {}) {
-  const g = new THREE.Group();
-  const { worldX = 0, worldZ = 0, rotY = 0, baseY = 0 } = fp;
-  const topH = 0.38;
+  const bm = s2Mats(mats);
+  const [g, u] = createBuildingBase(bm, fp, 7.55, 5.55, 0.38, 0.38, 1, [0.55, 3.075, 2.0]);
+  const ph = getPhase(fp);
 
-  const stoneMat = mats.stoneWall;
-  const yardMat = mats.dirtRoad || mats.stoneRoad || stoneMat;
-  const redBrickMat = mats.redBrick;
-  const greyTileMat = mats.greyTile || mats.redTile;
-  const woodMat = mats.wood;
-  const woodLightMat = mats.woodLight || woodMat;
-  const metalMat = mats.darkMetal || S2_MATS.tractorDark;
+  buildSpec(u, bm, KILN_SPEC);
+  addShadowMesh(u, getArchGeo(), bm.redBrick, -1.35, 0.98, 1.64);
+  regGlow(animRefs, addBox(u, 0.84, 0.86, 0.12, S2M[5], -1.35, 0.52, 1.30, 0, 0, 0, false), 0.72, 0.24, 2.5, ph + 0.75);
 
-  buildDeepStoneFoundation(g, {
-    w: 7.55,
-    d: 5.55,
-    topH,
-    baseY,
-    worldX,
-    worldZ,
-    rotY,
-    topMat: yardMat,
-    skirtMat: stoneMat,
-    corniceMat: stoneMat,
-    steps: { x: 0.55, z: 5.55 / 2 + 0.30, width: 2.0 }
-  });
-
-  const upper = new THREE.Group();
-  upper.position.y = topH;
-  g.add(upper);
-
-  // 1. 厚重红砖拱顶马蹄窑主体（坐落于左后 x = -1.35, z = -0.62）
-  const kx = -1.35;
-  const kz = -0.62;
-  // 窑基石砌护裙
-  addShadowMesh(upper, new THREE.CylinderGeometry(2.04, 2.22, 0.48, 12), stoneMat, kx, 0.24, kz);
-  // 马蹄窑红砖窑身（上收圆鼓形）
-  addShadowMesh(upper, new THREE.CylinderGeometry(1.78, 2.04, 1.52, 12), redBrickMat, kx, 1.24, kz);
-  // 两侧红砖加固扶壁
-  for (const bx of [-1.96, 1.96]) {
-    addShadowMesh(upper, new THREE.BoxGeometry(0.46, 1.46, 0.72), redBrickMat, kx + bx, 0.73, kz + 0.10);
-  }
-  // 红砖圆拱穹顶（半球微压扁，凸显传统马蹄窑轮廓）
-  const dome = addShadowMesh(
-    upper,
-    new THREE.SphereGeometry(1.80, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
-    redBrickMat,
-    kx,
-    1.94,
-    kz
-  );
-  dome.scale.set(1.0, 0.72, 1.0);
-  // 窑顶青石封口圈与闷火瓦盖
-  addShadowMesh(upper, new THREE.TorusGeometry(0.56, 0.10, 8, 14), stoneMat, kx, 3.16, kz, Math.PI / 2, 0, 0);
-  addShadowMesh(upper, new THREE.CylinderGeometry(0.46, 0.52, 0.20, 10), S2_MATS.kilnSoot, kx, 3.22, kz);
-
-  // 2. 正面红砖拱券窑门 + 温暖炭火光感（严格使用 MeshStandardMaterial emissive，不用 PointLight）
-  const mouthZ = kz + 1.88;
-  // 左右厚砖门垛与门额
-  addShadowMesh(upper, new THREE.BoxGeometry(0.44, 1.24, 0.86), redBrickMat, kx - 0.66, 0.62, mouthZ);
-  addShadowMesh(upper, new THREE.BoxGeometry(0.44, 1.24, 0.86), redBrickMat, kx + 0.66, 0.62, mouthZ);
-  addShadowMesh(upper, new THREE.BoxGeometry(1.82, 0.36, 0.92), redBrickMat, kx, 1.38, mouthZ);
-  // 半圆红砖拱券
-  addShadowMesh(
-    upper,
-    new THREE.TorusGeometry(0.56, 0.16, 8, 12, Math.PI),
-    redBrickMat,
-    kx,
-    0.98,
-    mouthZ + 0.38
-  );
-  // 窑膛深处暗影背板与赤红窑内暖光壁
-  const sitePhase = ((worldX || 0) * 0.37 + (worldZ || 0) * 0.53) % (Math.PI * 2);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(0.92, 1.02, 0.14), S2_MATS.kilnSoot, kx, 0.52, mouthZ - 0.12);
-  const innerGlow = addNoShadowMesh(upper, new THREE.BoxGeometry(0.84, 0.86, 0.12), S2_MATS.kilnInnerGlow, kx, 0.52, mouthZ + 0.04);
-  registerGlowMesh(animRefs, innerGlow, {
-    base: 0.72,
-    amp: 0.24,
-    speed: 2.5,
-    phase: sitePhase + 0.75
-  });
-  // 窑口炽热炭火堆（多块高低错落的自发光红炭；复用同一材质，由主炭块驱动零分配呼吸脉动）
-  const emberSpecs = [
-    [0, 0.18, 0.24, 0.22],
-    [-0.24, 0.14, 0.28, 0.17],
-    [0.24, 0.15, 0.26, 0.18],
-    [0.06, 0.26, 0.16, 0.16],
-    [-0.14, 0.24, 0.14, 0.15]
-  ];
-  for (let i = 0; i < emberSpecs.length; i++) {
-    const [ex, ey, ez, r] = emberSpecs[i];
-    const coal = addNoShadowMesh(upper, new THREE.DodecahedronGeometry(r, 0), S2_MATS.kilnEmber, kx + ex, ey, mouthZ + ez);
-    coal.scale.set(1.15, 0.72, 1.05);
-    if (i === 0) {
-      registerGlowMesh(animRefs, coal, {
-        base: 0.85,
-        amp: 0.35,
-        speed: 3.2,
-        phase: sitePhase
-      });
-    }
-  }
-  // 窑口前青石耐火炭灰坪 + 斜放长柄铁火钩
-  addNoShadowMesh(upper, new THREE.BoxGeometry(1.96, 0.06, 1.05), stoneMat, kx, 0.03, mouthZ + 0.78);
-  addNoShadowMesh(upper, new THREE.CylinderGeometry(0.025, 0.025, 1.75, 6), metalMat, kx + 0.82, 0.10, mouthZ + 0.72, Math.PI / 2, 0.28, 0);
-
-  // 3. 高耸红砖大烟囱（窑尾连通烟道，注册炊烟粒子发射点）
-  const cx = -3.02;
-  const cz = -1.78;
-  // 水平烟道连廊
-  addShadowMesh(upper, new THREE.BoxGeometry(1.15, 0.96, 0.92), redBrickMat, -2.42, 0.48, -1.36, 0, 0.45, 0);
-  // 烟囱底座 + 收分主筒 + 铁箍 + 青石顶冠
-  addShadowMesh(upper, new THREE.BoxGeometry(1.06, 1.15, 1.06), redBrickMat, cx, 0.58, cz);
-  addShadowMesh(upper, new THREE.CylinderGeometry(0.32, 0.48, 3.45, 10), redBrickMat, cx, 2.82, cz);
-  addNoShadowMesh(upper, new THREE.TorusGeometry(0.42, 0.03, 6, 12), metalMat, cx, 2.35, cz, Math.PI / 2, 0, 0);
-  addNoShadowMesh(upper, new THREE.TorusGeometry(0.36, 0.03, 6, 12), metalMat, cx, 3.55, cz, Math.PI / 2, 0, 0);
-  addShadowMesh(upper, new THREE.CylinderGeometry(0.42, 0.36, 0.18, 10), stoneMat, cx, 4.56, cz);
-  registerChimneyEmitter(animRefs, fp, topH, cx, 4.72, cz);
-
-  // 4. 右后方简易木架晾坯棚（防雨晾晒土坯）
-  for (const [px, pz] of [[1.15, -2.25], [3.25, -2.25], [1.15, -0.55], [3.25, -0.55]]) {
-    addShadowMesh(upper, new THREE.BoxGeometry(0.13, 1.76, 0.13), woodMat, px, 0.88, pz);
-  }
-  addShadowMesh(upper, new THREE.BoxGeometry(2.55, 0.12, 2.15), greyTileMat, 2.20, 1.82, -1.40, 0.14, 0, 0);
-  // 棚下木架上整齐排列未烧土坯砖
-  for (let row = 0; row < 2; row++) {
-    for (let col = 0; col < 3; col++) {
-      addShadowMesh(
-        upper,
-        new THREE.BoxGeometry(0.46, 0.38, 0.56),
-        S2_MATS.rawClayBrick,
-        1.56 + col * 0.64,
-        0.22 + row * 0.40,
-        -1.45
-      );
-    }
+  const embers = [[0, 0.18, 0.24, 0.22], [-0.24, 0.14, 0.28, 0.17], [0.24, 0.15, 0.26, 0.18], [0.06, 0.26, 0.16, 0.16], [-0.14, 0.24, 0.14, 0.15]];
+  for (let i = 0; i < embers.length; i++) {
+    const [ex, ey, ez, r] = embers[i];
+    buildSpec(u, bm, `!%U ${r * 100} ${(-1.35 + ex) * 100} ${ey * 100} ${(1.26 + ez) * 100}`);
+    const coal = u.children[u.children.length - 1];
+    coal.scale.set(r * 1.15, r * 0.72, r * 1.05);
+    if (i === 0) regGlow(animRefs, coal, 0.85, 0.35, 3.2, ph);
   }
 
-  // 5. 前院码放整齐的青砖垛（多层级叠砌，体现砖瓦窑产出）+ 红砖小垛 + 运砖木推车
-  const addBrickStack = (sx, sz, layers, mat) => {
+  if (animRefs && Array.isArray(animRefs.chimneys)) {
+    const { worldX = 0, worldZ = 0, rotY = 0, baseY = 0 } = fp || {};
+    const co = Math.cos(rotY), si = Math.sin(rotY);
+    animRefs.chimneys.push({ x: worldX - 3.02 * co - 1.78 * si, y: baseY + 5.1, z: worldZ + 3.02 * si - 1.78 * co });
+  }
+
+  for (const [sx, sz, layers, isRed] of [[1.52, 0.86, 4, 0], [2.86, 0.86, 3, 0], [2.68, 1.94, 2, 0], [1.38, 1.96, 3, 1]]) {
+    const mat = isRed ? bm.redBrick : S2M[7];
     for (let l = 0; l < layers; l++) {
-      const shrink = l === layers - 1 ? 0.16 : 0;
-      addShadowMesh(
-        upper,
-        new THREE.BoxGeometry(1.16 - shrink, 0.24, 0.78 - shrink * 0.5),
-        mat,
-        sx,
-        0.12 + l * 0.245,
-        sz
-      );
+      const sh = l === layers - 1 ? 0.16 : 0;
+      addBox(u, 1.16 - sh, 0.24, 0.78 - sh * 0.5, mat, sx, 0.12 + l * 0.245, sz);
     }
-  };
-  addBrickStack(1.52, 0.86, 4, S2_MATS.blueBrick);
-  addBrickStack(2.86, 0.86, 3, S2_MATS.blueBrick);
-  addBrickStack(2.68, 1.94, 2, S2_MATS.blueBrick);
-  addBrickStack(1.38, 1.96, 3, redBrickMat);
-
-  // 院中木独轮运砖小推车
-  const cart = new THREE.Group();
-  cart.position.set(0.32, 0, 1.82);
-  cart.rotation.y = -0.35;
-  addShadowMesh(cart, new THREE.BoxGeometry(0.86, 0.12, 0.54), woodLightMat, 0, 0.38, 0);
-  addShadowMesh(cart, new THREE.BoxGeometry(0.56, 0.28, 0.42), S2_MATS.blueBrick, -0.05, 0.58, 0);
-  addShadowMesh(cart, new THREE.CylinderGeometry(0.24, 0.24, 0.09, 12), woodMat, -0.46, 0.24, 0, Math.PI / 2, 0, 0);
-  for (const hz of [-0.22, 0.22]) {
-    addNoShadowMesh(cart, new THREE.BoxGeometry(0.58, 0.06, 0.06), woodMat, 0.52, 0.42, hz);
-    addNoShadowMesh(cart, new THREE.BoxGeometry(0.06, 0.36, 0.06), woodMat, 0.32, 0.18, hz);
   }
-  upper.add(cart);
-
+  addSub(u, bm, CART_SPEC, 0.32, 0, 1.82, -0.35);
   return g;
 }
 
-// ============================================================================
-// 3. 拖拉机农机站（4×4 = 8m×8m）
-// 青石深裙边台基 + 青砖大木门农机棚 + 院坪微缩「东方红」红色履带/轮式拖拉机 + 备件油桶
-// ============================================================================
+// ========== 3. 拖拉机农机站（4×4 = 8m×8m）==========
+const TRACTOR_SHED =
+  'r 636 44 326 0 22 -168;g 632 224 26 0 152 -316;g 28 224 322 -302,302 152 -168;' +
+  'g 186 224 26 -223,223 152 -20;g 276 64 28 0 232 -20;' +
+  '!n 268 202 10 0 102 -292;O 215 12 68 0 72 -256;!o 10 70 56 -92,92 35 -256;!*W 16 8 6 0 198 -148;' +
+  '~Rg 356 128 662 0 262 -168 H;!f 285 36 8 0 234 -4;!y 258 6 9 0 234 -2;' +
+  '!o 102 76 10 -222,222 154 -10;!l 86 60 11 -222,222 154 -8;' +
+  '!o 68 14 50 252 7 252;O 96 56 62 148 28 256;#q 36 12 8 14 306 42 45 22 -50 0;' +
+  '@m 5.5 7.5 335 8 322 168 295;!m 72 6 6 288 330 295;!^B 24 14 10 258 324 295;!*P 9 8 6 258 314 295';
+const TRACTOR_BODY =
+  'q 215 26 88 0 56 0;p 138 78 86 -44 104 0;!e 8 64 72 -114 104 0;!y 122 7 89 -44 108 0;' +
+  '!@m 9 = 12 10 -112 112 -32,32 0 0 H;!@W 7 = 4 10 -118 112 -32,32 0 0 H;' +
+  '@m 5.5 6.5 82 8 -82 176 -22;!@m 9 5.5 8 8 -82 218 -22;@q 11 = 38 8 -58 156 24;' +
+  'p 92 52 104 62 96 0;p 98 10 108 62 188 0;!p 7 68 7 22,102 152 -46,46;!l 5 54 82 22 152 0;!#q 15 2.4 6 12 44 132 0 45 H 0;' +
+  'q 172 12 34 -4 8 -62,62;q 166 10 34 -4 66 -62,62;q 142 22 24 -4 38 -62,62;' +
+  '@q 36 = 36 12 72 38 -62,62 H;!@p 20 = 38 10 72 38 -62,62 H;@q 30 = 34 12 -78 34 -62,62 H;!@p 16 = 36 10 -78 34 -62,62 H;' +
+  '!@p 14 = 36 8 -34,0,34 20 -62,62 H;m 54 8 92 132 44 0;!e 24 32 6 146 26 -32,0,32 0 0 28';
+
 export function buildTractorStationMesh(mats, animRefs = null, fp = {}) {
-  const g = new THREE.Group();
-  const { worldX = 0, worldZ = 0, rotY = 0, baseY = 0 } = fp;
-  const topH = 0.38;
+  const bm = s2Mats(mats);
+  const [g, u] = createBuildingBase(bm, fp, 7.55, 7.55, 0.38, 0.38, 2, [0.2, 4.075, 2.75]);
+  buildSpec(u, bm, TRACTOR_SHED);
 
-  const stoneMat = mats.stoneWall;
-  const yardMat = mats.stoneRoad || mats.dirtRoad || stoneMat;
-  const greyBrickMat = mats.greyBrick || stoneMat;
-  const redBrickMat = mats.redBrick;
-  const redTileMat = mats.redTile || mats.greyTile;
-  const woodMat = mats.wood;
-  const woodLightMat = mats.woodLight || woodMat;
-  const metalMat = mats.darkMetal || S2_MATS.tractorDark;
-  const steelMat = mats.steel || metalMat;
-  const glassMat = mats.glass;
-  const warmMat = mats.windowWarm || S2_MATS.kilnEmber;
-  const goldMat = mats.gold || S2_MATS.brass;
-
-  buildDeepStoneFoundation(g, {
-    w: 7.55,
-    d: 7.55,
-    topH,
-    baseY,
-    worldX,
-    worldZ,
-    rotY,
-    topMat: yardMat,
-    skirtMat: stoneMat,
-    corniceMat: stoneMat,
-    steps: { x: 0.2, z: 7.55 / 2 + 0.30, width: 2.75 }
-  });
-
-  const upper = new THREE.Group();
-  upper.position.y = topH;
-  g.add(upper);
-
-  // 1. 青砖大木门农机棚（坐落于后半部 z = -1.68，宽 6.4m × 深 3.3m）
-  const sx = 0;
-  const sz = -1.68;
-  // 红砖勒脚 + 青砖后墙与两侧墙 + 正面左右墙垛（中留 2.7m 宽车库大门洞）
-  addShadowMesh(upper, new THREE.BoxGeometry(6.36, 0.44, 3.26), redBrickMat, sx, 0.22, sz);
-  // 后墙
-  addShadowMesh(upper, new THREE.BoxGeometry(6.32, 2.24, 0.26), greyBrickMat, sx, 1.52, sz - 1.48);
-  // 左右山墙
-  addShadowMesh(upper, new THREE.BoxGeometry(0.28, 2.24, 3.22), greyBrickMat, sx - 3.02, 1.52, sz);
-  addShadowMesh(upper, new THREE.BoxGeometry(0.28, 2.24, 3.22), greyBrickMat, sx + 3.02, 1.52, sz);
-  // 正面左右墙垛与门楣
-  addShadowMesh(upper, new THREE.BoxGeometry(1.86, 2.24, 0.26), greyBrickMat, sx - 2.23, 1.52, sz + 1.48);
-  addShadowMesh(upper, new THREE.BoxGeometry(1.86, 2.24, 0.26), greyBrickMat, sx + 2.23, 1.52, sz + 1.48);
-  addShadowMesh(upper, new THREE.BoxGeometry(2.76, 0.64, 0.28), greyBrickMat, sx, 2.32, sz + 1.48);
-
-  // 棚内幽深背景、检修工作台与暖黄工作灯
-  addNoShadowMesh(upper, new THREE.BoxGeometry(2.68, 2.02, 0.10), S2_MATS.kilnSoot, sx, 1.02, sz - 1.24);
-  addShadowMesh(upper, new THREE.BoxGeometry(2.15, 0.12, 0.68), woodLightMat, sx, 0.72, sz - 0.88);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(0.10, 0.70, 0.56), woodMat, sx - 0.92, 0.35, sz - 0.88);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(0.10, 0.70, 0.56), woodMat, sx + 0.92, 0.35, sz - 0.88);
-  addNoShadowMesh(upper, new THREE.SphereGeometry(0.16, 8, 6), warmMat, sx, 1.98, sz + 0.20);
-
-  // 双坡大瓦顶 + 门楣大红农机站标语牌匾 + 屋脊五角红星饰
-  const roof = createGableRoof(3.56, 1.28, 6.62, redTileMat, greyBrickMat);
-  roof.rotation.y = Math.PI / 2;
-  roof.position.set(sx, 2.62, sz);
-  upper.add(roof);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(2.85, 0.36, 0.08), S2_MATS.redPaper, sx, 2.34, sz + 1.64);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(2.58, 0.06, 0.09), goldMat, sx, 2.34, sz + 1.66);
-  // 门前两侧工业钢窗
-  for (const wx of [-2.22, 2.22]) {
-    addNoShadowMesh(upper, new THREE.BoxGeometry(1.02, 0.76, 0.10), woodMat, wx, 1.54, sz + 1.58);
-    addNoShadowMesh(upper, new THREE.BoxGeometry(0.86, 0.60, 0.11), glassMat || warmMat, wx, 1.54, sz + 1.60);
+  for (const s of [-1, 1]) {
+    addSub(u, bm, `o 126 198 10 ${-s * 64} 99 0;!O 116 10 13 ${-s * 64} 162,42 0;!m 32 8 14 ${-s * 22} 162,42 0`, s * 1.32, 0, -0.1, -s * 0.44);
   }
-
-  // 对开宽阔大木车库门（左右两扇微向外敞开，配铁合页与横木撑）
-  for (const side of [-1, 1]) {
-    const doorPivot = new THREE.Group();
-    doorPivot.position.set(side * 1.32, 0, sz + 1.58);
-    doorPivot.rotation.y = -side * 0.44;
-    const leafX = -side * 0.64;
-    addShadowMesh(doorPivot, new THREE.BoxGeometry(1.26, 1.98, 0.10), woodMat, leafX, 0.99, 0);
-    addNoShadowMesh(doorPivot, new THREE.BoxGeometry(1.16, 0.10, 0.13), woodLightMat, leafX, 1.62, 0);
-    addNoShadowMesh(doorPivot, new THREE.BoxGeometry(1.16, 0.10, 0.13), woodLightMat, leafX, 0.42, 0);
-    addNoShadowMesh(doorPivot, new THREE.BoxGeometry(0.32, 0.08, 0.14), metalMat, -side * 0.22, 1.62, 0);
-    addNoShadowMesh(doorPivot, new THREE.BoxGeometry(0.32, 0.08, 0.14), metalMat, -side * 0.22, 0.42, 0);
-    upper.add(doorPivot);
+  addSub(u, bm, TRACTOR_BODY, -0.92, 0, 1.68, 0.34);
+  for (const [dx, dy, dz, mc, hz] of [[2.26, 0.39, 1.18, 'b', 0], [2.92, 0.39, 1.24, 'x', 0], [2.58, 0.39, 1.82, 'b', 0], [2.52, 0.4, 2.52, 'x', 1]]) {
+    addSub(u, bm, `@${mc} 28 = 78 12 0 0 0;!#m 28.5 2.2 6 12 0 -18,18 0 H`, dx, dy, dz, 0, hz ? Math.PI / 2 : 0);
   }
-
-  // 2. 院坪精致微缩「东方红」红色履带/轮式拖拉机（停于宽敞前坪左侧，蓄势待发）
-  const tractor = new THREE.Group();
-  tractor.position.set(-0.92, 0, 1.68);
-  tractor.rotation.y = 0.34;
-
-  // 底盘大梁
-  addShadowMesh(tractor, new THREE.BoxGeometry(2.15, 0.26, 0.88), S2_MATS.tractorDark, 0, 0.56, 0);
-  // 经典方正「东方红」红色发动机罩
-  addShadowMesh(tractor, new THREE.BoxGeometry(1.38, 0.78, 0.86), S2_MATS.tractorRed, -0.44, 1.04, 0);
-  // 车头金属散热格栅 + 金色铭牌腰线 + 双暖光大灯
-  addNoShadowMesh(tractor, new THREE.BoxGeometry(0.08, 0.64, 0.72), steelMat, -1.14, 1.04, 0);
-  addNoShadowMesh(tractor, new THREE.BoxGeometry(1.22, 0.07, 0.89), goldMat, -0.44, 1.08, 0);
-  for (const lz of [-0.32, 0.32]) {
-    addNoShadowMesh(tractor, new THREE.CylinderGeometry(0.09, 0.09, 0.12, 10), metalMat, -1.12, 1.12, lz, 0, 0, Math.PI / 2);
-    addNoShadowMesh(tractor, new THREE.CylinderGeometry(0.07, 0.07, 0.04, 10), warmMat, -1.18, 1.12, lz, 0, 0, Math.PI / 2);
-  }
-  // 竖直排气管与空气滤清器
-  addShadowMesh(tractor, new THREE.CylinderGeometry(0.055, 0.065, 0.82, 8), metalMat, -0.82, 1.76, -0.22);
-  addNoShadowMesh(tractor, new THREE.CylinderGeometry(0.09, 0.055, 0.08, 8), metalMat, -0.82, 2.18, -0.22);
-  addShadowMesh(tractor, new THREE.CylinderGeometry(0.11, 0.11, 0.38, 8), S2_MATS.tractorDark, -0.58, 1.56, 0.24);
-
-  // 红色驾驶室（顶棚 + 4 柱 + 前挡风玻璃 + 座椅与方向盘）
-  addShadowMesh(tractor, new THREE.BoxGeometry(0.92, 0.52, 1.04), S2_MATS.tractorRed, 0.62, 0.96, 0);
-  addShadowMesh(tractor, new THREE.BoxGeometry(0.98, 0.10, 1.08), S2_MATS.tractorRed, 0.62, 1.88, 0);
-  for (const [cx, cz] of [[0.22, -0.46], [0.22, 0.46], [1.02, -0.46], [1.02, 0.46]]) {
-    addNoShadowMesh(tractor, new THREE.BoxGeometry(0.07, 0.68, 0.07), S2_MATS.tractorRed, cx, 1.52, cz);
-  }
-  addNoShadowMesh(tractor, new THREE.BoxGeometry(0.05, 0.54, 0.82), glassMat || warmMat, 0.22, 1.52, 0);
-  addNoShadowMesh(tractor, new THREE.TorusGeometry(0.15, 0.024, 6, 12), S2_MATS.tractorDark, 0.44, 1.32, 0, 0.45, Math.PI / 2, 0);
-
-  // 左右履带/驱动轮行走机构（履带盒 + 大后驱动轮 + 前引导轮 + 3 组红毂负重轮）
-  for (const szSide of [-0.62, 0.62]) {
-    // 履带外廓与底履带板
-    addShadowMesh(tractor, new THREE.BoxGeometry(1.72, 0.12, 0.34), S2_MATS.tractorDark, -0.04, 0.08, szSide);
-    addShadowMesh(tractor, new THREE.BoxGeometry(1.66, 0.10, 0.34), S2_MATS.tractorDark, -0.04, 0.66, szSide);
-    addShadowMesh(tractor, new THREE.BoxGeometry(1.42, 0.22, 0.24), S2_MATS.tractorDark, -0.04, 0.38, szSide);
-    // 后大驱动轮 & 前引导轮
-    addShadowMesh(tractor, new THREE.CylinderGeometry(0.36, 0.36, 0.36, 12), S2_MATS.tractorDark, 0.72, 0.38, szSide, Math.PI / 2, 0, 0);
-    addNoShadowMesh(tractor, new THREE.CylinderGeometry(0.20, 0.20, 0.38, 10), S2_MATS.tractorRed, 0.72, 0.38, szSide, Math.PI / 2, 0, 0);
-    addShadowMesh(tractor, new THREE.CylinderGeometry(0.30, 0.30, 0.34, 12), S2_MATS.tractorDark, -0.78, 0.34, szSide, Math.PI / 2, 0, 0);
-    addNoShadowMesh(tractor, new THREE.CylinderGeometry(0.16, 0.16, 0.36, 10), S2_MATS.tractorRed, -0.78, 0.34, szSide, Math.PI / 2, 0, 0);
-    // 中间 3 组红毂负重小轮
-    for (const rx of [-0.34, 0.0, 0.34]) {
-      addNoShadowMesh(tractor, new THREE.CylinderGeometry(0.14, 0.14, 0.36, 8), S2_MATS.tractorRed, rx, 0.20, szSide, Math.PI / 2, 0, 0);
-    }
-  }
-  // 车尾三点悬挂铁犁架
-  addShadowMesh(tractor, new THREE.BoxGeometry(0.54, 0.08, 0.92), metalMat, 1.32, 0.44, 0);
-  for (const pz of [-0.32, 0, 0.32]) {
-    addNoShadowMesh(tractor, new THREE.BoxGeometry(0.24, 0.32, 0.06), steelMat, 1.46, 0.26, pz, 0, 0, 0.28);
-  }
-  upper.add(tractor);
-
-  // 3. 右侧院坪备件油桶区 + 备用轮与工业绿搪瓷罩灯柱
-  const addOilDrum = (dx, dy, dz, mat, horizontal = false) => {
-    const drum = new THREE.Group();
-    drum.position.set(dx, dy, dz);
-    if (horizontal) drum.rotation.z = Math.PI / 2;
-    addShadowMesh(drum, new THREE.CylinderGeometry(0.28, 0.28, 0.78, 12), mat, 0, 0, 0);
-    addNoShadowMesh(drum, new THREE.TorusGeometry(0.285, 0.022, 6, 12), metalMat, 0, 0.18, 0, Math.PI / 2, 0, 0);
-    addNoShadowMesh(drum, new THREE.TorusGeometry(0.285, 0.022, 6, 12), metalMat, 0, -0.18, 0, Math.PI / 2, 0, 0);
-    upper.add(drum);
-  };
-  addOilDrum(2.26, 0.39, 1.18, S2_MATS.drumGreen, false);
-  addOilDrum(2.92, 0.39, 1.24, S2_MATS.drumRust, false);
-  addOilDrum(2.58, 0.39, 1.82, S2_MATS.drumGreen, false);
-  // 卧式垫木柴油桶
-  addNoShadowMesh(upper, new THREE.BoxGeometry(0.68, 0.14, 0.50), woodMat, 2.52, 0.07, 2.52);
-  addOilDrum(2.52, 0.40, 2.52, S2_MATS.drumRust, true);
-
-  // 备件木工具箱 + 斜靠备用大轮胎
-  addShadowMesh(upper, new THREE.BoxGeometry(0.96, 0.56, 0.62), woodLightMat, 1.48, 0.28, 2.56);
-  addShadowMesh(upper, new THREE.TorusGeometry(0.36, 0.12, 8, 14), S2_MATS.tractorDark, 3.06, 0.42, 0.45, 0.22, -0.5, 0);
-
-  // 院角高杆工业绿搪瓷罩灯（无 PointLight，纯 emissive 灯泡光感）
-  const lampX = 3.22;
-  const lampZ = 2.95;
-  addShadowMesh(upper, new THREE.CylinderGeometry(0.055, 0.075, 3.35, 8), metalMat, lampX, 1.68, lampZ);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(0.72, 0.06, 0.06), metalMat, lampX - 0.34, 3.30, lampZ);
-  addNoShadowMesh(
-    upper,
-    new THREE.ConeGeometry(0.24, 0.14, 10),
-    mats.lampEnamel || S2_MATS.drumGreen,
-    lampX - 0.64,
-    3.24,
-    lampZ
-  );
-  addNoShadowMesh(upper, new THREE.SphereGeometry(0.09, 8, 6), mats.bulbGlow || warmMat, lampX - 0.64, 3.14, lampZ);
-
   return g;
 }
 
-// 供 BuildingModels.js 的 buildGhostGroup 复用，保持主文件精简
+// 供 BuildingModels.js 的 buildGhostGroup 复用（全部几何体共享池化，userData.shared = true）
+const GHOSTS = {
+  market_stall: [[0, 5.65, 0.34, 5.65, 0, 0.17, 0], [0, 1.75, 1.85, 3.6, -1.66, 1.26, -0.3], [0, 1.75, 1.85, 3.6, 1.66, 1.26, -0.3], [0, 2.6, 0.46, 0.18, 0, 2.38, 2.15]],
+  brick_kiln: [[0, 7.55, 0.38, 5.55, 0, 0.19, 0], [12, 1.8, 2.08, 2.2, -1.35, 1.48, -0.62], [10, 0.36, 0.5, 4.4, -3.02, 2.58, -1.78], [0, 2.5, 1.8, 2.1, 2.2, 1.28, -1.4], [0, 2.35, 0.92, 1.75, 2.15, 0.84, 1.35]],
+  tractor_station: [[0, 7.55, 0.38, 7.55, 0, 0.19, 0], [0, 6.35, 2.65, 3.3, 0, 1.7, -1.68], [0, 2.2, 1.55, 1.4, -0.92, 1.15, 1.68, 0.34], [10, 0.3, 0.3, 0.82, 2.55, 0.78, 1.5]]
+};
+const _tmpG = new THREE.Group();
+
 export function addS2GhostMeshes(kind, addGhost) {
-  if (kind === 'market_stall') {
-    addGhost(new THREE.BoxGeometry(5.65, 0.34, 5.65), 0, 0.17, 0);
-    addGhost(new THREE.BoxGeometry(1.75, 1.85, 3.60), -1.66, 1.26, -0.30);
-    addGhost(new THREE.BoxGeometry(1.75, 1.85, 3.60), 1.66, 1.26, -0.30);
-    addGhost(new THREE.BoxGeometry(2.60, 0.46, 0.18), 0, 2.38, 2.15);
-    return true;
+  const list = GHOSTS[kind];
+  if (!list) return false;
+  for (let i = 0; i < list.length; i++) {
+    const [seg, a, b, c, x, y, z, ry = 0] = list[i];
+    const ref = seg ? addCyl(_tmpG, a, b, c, seg, null, 0, 0, 0) : addBox(_tmpG, a, b, c, null, 0, 0, 0);
+    _tmpG.children.length = 0;
+    const m = addGhost(ref.geometry, x, y, z, 0, ry, 0);
+    m.scale.copy(ref.scale);
   }
-  if (kind === 'brick_kiln') {
-    addGhost(new THREE.BoxGeometry(7.55, 0.38, 5.55), 0, 0.19, 0);
-    addGhost(new THREE.CylinderGeometry(1.80, 2.08, 2.20, 12), -1.35, 1.48, -0.62);
-    addGhost(new THREE.CylinderGeometry(0.36, 0.50, 4.40, 10), -3.02, 2.58, -1.78);
-    addGhost(new THREE.BoxGeometry(2.50, 1.80, 2.10), 2.20, 1.28, -1.40);
-    addGhost(new THREE.BoxGeometry(2.35, 0.92, 1.75), 2.15, 0.84, 1.35);
-    return true;
-  }
-  if (kind === 'tractor_station') {
-    addGhost(new THREE.BoxGeometry(7.55, 0.38, 7.55), 0, 0.19, 0);
-    addGhost(new THREE.BoxGeometry(6.35, 2.65, 3.30), 0, 1.70, -1.68);
-    addGhost(new THREE.BoxGeometry(2.20, 1.55, 1.40), -0.92, 1.15, 1.68, 0, 0.34, 0);
-    addGhost(new THREE.CylinderGeometry(0.30, 0.30, 0.82, 10), 2.55, 0.78, 1.50);
-    return true;
-  }
-  return false;
+  return true;
 }

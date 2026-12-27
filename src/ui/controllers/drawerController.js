@@ -34,6 +34,11 @@ import {
 import { resolveVillagerStory } from '../../engine/villagerStories.js';
 import { ensureMarketState } from '../../engine/market.js';
 import {
+  ensureContractState,
+  assignContractPlot,
+  unassignContractPlot
+} from '../../engine/contractPlots.js';
+import {
   batchWaterDryFields,
   batchManureFields,
   batchSowFallowFields
@@ -160,6 +165,7 @@ export function createDrawerController(ctx) {
         const nextState = built.nextState;
         ctx.setState(nextState);
         ensureMarketState(nextState);
+        ensureContractState(nextState);
         ensureOfflineState(nextState);
         if (nextState.legacy) saveLegacyToStorage(nextState.legacy);
         ctx.feedback.syncFeedbackCursor();
@@ -532,6 +538,7 @@ export function createDrawerController(ctx) {
         const fresh = createInitialState();
         ensureLegacyState(fresh, loadLegacyFromStorage());
         ensureMarketState(fresh);
+        ensureContractState(fresh);
         ensureOfflineState(fresh);
         ctx.setState(fresh);
         ctx.feedback.syncFeedbackCursor();
@@ -563,6 +570,41 @@ export function createDrawerController(ctx) {
           world3d.resetCamera();
         }
         ctx.markDirty();
+        return 'save';
+      }
+      case 'contract-assign': {
+        haptic(12);
+        const tileId = el?.dataset?.tile;
+        let villagerId = el?.dataset?.villager || '';
+        if (!villagerId && state && Array.isArray(state.villagers)) {
+          const onTile = state.villagers.find((v) => v.assignedTileId === tileId);
+          const idle = state.villagers.find((v) => !v.assignedTileId);
+          villagerId = (onTile || idle || state.villagers[0])?.id || '';
+        }
+        const res = assignContractPlot(state, tileId, villagerId);
+        if (ctx.feedback.handleSimAction(res, {
+          onOk: (r) => {
+            sfx.assign(1);
+            triggerSealStamp({
+              label: '包干到户',
+              sub: r?.plot?.villagerName ? `${r.plot.villagerName} · 定额${r.plot.quotaGrain}斤` : '',
+              tone: 'red'
+            });
+          },
+          burstTileId: tileId,
+          burstKind: 'work'
+        })) {
+          ctx.markDirty();
+        }
+        return 'save';
+      }
+      case 'contract-clear': {
+        haptic(8);
+        const tileId = el?.dataset?.tile;
+        const res = unassignContractPlot(state, tileId);
+        if (ctx.feedback.handleSimAction(res, { onOk: () => sfx.unassign() })) {
+          ctx.markDirty();
+        }
         return 'save';
       }
       case 'batch-farm-op': {

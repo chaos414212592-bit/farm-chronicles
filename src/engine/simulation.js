@@ -17,6 +17,7 @@ import {
 } from './legacy.js';
 import { getFestivalBonuses } from './solarFestivals.js';
 import { addMarketSpecialtyStock } from './market.js';
+import { recordContractHarvest } from './contractPlots.js';
 import {
   addChronicle,
   pushFeedback,
@@ -290,6 +291,7 @@ export function harvestField(state, tile) {
   state.seasonGrainHarvested += yieldAmount;
   recordOrderHarvest(state, crop.id, yieldAmount, tile.id);
   recordLegacyHarvest(state, yieldAmount);
+  recordContractHarvest(state, tile.id, yieldAmount);
   if (usedBasket) consumeBasketOnHarvest(state, 1);
 
   // 12m 内集体畜圈光环：地力衰减 -20%

@@ -59,3 +59,6 @@
 
 - **Round 12 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.03`，涉及任务：`evo-balance-05`(balance)、`evo-player-09`(player)、`evo-visual-11`(visual)）
   - 实拍审计能精准暴露移动端真机细节(button:hover优先级覆盖.p1-tab-btn.active、390px下.v-card按钮换行); 后续轮次须配合CSS/gzip瘦身把总量压回410KB以下。
+
+- **Round 13 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.00`，涉及任务：`evo-perf-11`(perf)、`evo-perf-10`(perf)、`evo-balance-06`(balance)）
+  - 合并跨文件重复CSS与清理死令牌可将样式压回121.5KB安全区；新增大型玩法(联产承包)须与共享几何/CSS/UI瘦身同轮并发才能在稳守总分同时持续扩充玩法深度。
