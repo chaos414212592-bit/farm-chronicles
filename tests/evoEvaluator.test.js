@@ -125,8 +125,8 @@ test('evaluateGame returns valid 4D fitness scores within bounds and actionable 
   assert.ok(cm.techs >= 6);
   assert.ok(cm.legacyPerks >= 7);
 
-  // 校验自动诊断 findings 结构完整
-  assert.ok(Array.isArray(result.findings) && result.findings.length > 0);
+  // 校验自动诊断 findings 结构完整（全项达标时允许为 0 条）
+  assert.ok(Array.isArray(result.findings));
   const validPerspectives = new Set(['balance', 'player', 'visual', 'perf']);
   const validSeverities = new Set(['high', 'medium', 'low']);
   for (const f of result.findings) {

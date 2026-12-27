@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-27T05:14:50.218Z",
-  "gitCommit": "8e5711f",
-  "totalScore": 96.48,
+  "timestamp": "2026-12-27T05:27:05.525Z",
+  "gitCommit": "a54e957",
+  "totalScore": 98.43,
   "hardFail": false,
   "hardFailReasons": [],
   "dimensions": {
@@ -41,58 +41,32 @@
       }
     },
     "engineering_perf": {
-      "score": 21.69,
+      "score": 23.64,
       "max": 25,
       "hardFail": false,
       "hardFailReasons": [],
       "breakdown": {
         "unitTests": 10,
-        "bundleSize": 7.69,
-        "moduleHealth": 4
+        "bundleSize": 7.64,
+        "moduleHealth": 6
       },
       "metrics": {
         "testsStatus": "passed",
-        "testFileCount": 19,
-        "testsTotal": 172,
-        "testsPassed": 172,
+        "testFileCount": 20,
+        "testsTotal": 177,
+        "testsPassed": 177,
         "testsFailed": 0,
         "buildStatus": "existing",
         "distExists": true,
         "jsChunkCount": 8,
         "maxJsChunkKb": 350.95,
-        "totalJsKb": 1416.67,
+        "totalJsKb": 1437.38,
         "totalCssKb": 127.72,
-        "totalGzipKb": 443.85,
+        "totalGzipKb": 450.97,
         "oversizedChunks": [],
-        "srcJsCount": 53,
-        "totalSrcLines": 38935,
-        "largeModules": [
-          {
-            "file": "src/world3d/BuildingModels.js",
-            "lines": 2375,
-            "kb": 102.26
-          },
-          {
-            "file": "src/world3d/Engine3D.js",
-            "lines": 3260,
-            "kb": 117.84
-          },
-          {
-            "file": "src/world3d/TerrainAndFoliage.js",
-            "lines": 2281,
-            "kb": 82.59
-          },
-          {
-            "file": "src/ui/app.js",
-            "lines": 2367,
-            "kb": 76.53
-          },
-          {
-            "file": "src/engine/simulation.js",
-            "lines": 2140,
-            "kb": 82.09
-          }
-        ]
+        "srcJsCount": 75,
+        "totalSrcLines": 40330,
+        "largeModules": []
       }
     },
     "visual_ux": {
@@ -170,7 +144,7 @@
       101,
       202
     ],
-    "totalElapsedMs": 1598.74,
+    "totalElapsedMs": 1531.49,
     "byStrategy": {
       "steady": {
         "runs": 2,
@@ -191,7 +165,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 5000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 261.06
+        "avgElapsedMs": 346.24
       },
       "expander": {
         "runs": 2,
@@ -212,7 +186,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 10932.5,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 314.56
+        "avgElapsedMs": 290.68
       },
       "casual": {
         "runs": 2,
@@ -233,7 +207,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 2000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 222.02
+        "avgElapsedMs": 126.75
       }
     },
     "runs": [
@@ -257,7 +231,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 277.93
+        "elapsedMs": 399.67
       },
       {
         "strategy": "steady",
@@ -279,7 +253,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 244.19
+        "elapsedMs": 292.8
       },
       {
         "strategy": "expander",
@@ -301,7 +275,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 7865,
         "starveTicks": 0,
-        "elapsedMs": 314.3
+        "elapsedMs": 368.62
       },
       {
         "strategy": "expander",
@@ -323,7 +297,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 14000,
         "starveTicks": 0,
-        "elapsedMs": 314.82
+        "elapsedMs": 212.74
       },
       {
         "strategy": "casual",
@@ -345,7 +319,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 274.86
+        "elapsedMs": 144.8
       },
       {
         "strategy": "casual",
@@ -367,23 +341,9 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 169.18
+        "elapsedMs": 108.7
       }
     ]
   },
-  "findings": [
-    {
-      "id": "perf_large_source_modules",
-      "perspective": "perf",
-      "title": "存在 5 个超大单文件模块（>85 KB 或 >1800 行）",
-      "reason": "大文件列表：src/world3d/BuildingModels.js (102.26KB/2375行)、src/world3d/Engine3D.js (117.84KB/3260行)、src/world3d/TerrainAndFoliage.js (82.59KB/2281行)、src/ui/app.js (76.53KB/2367行)、src/engine/simulation.js (82.09KB/2140行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
-      "severity": "low",
-      "estimatedGain": 2,
-      "suggestedFiles": [
-        "src/world3d/BuildingModels.js",
-        "src/world3d/Engine3D.js",
-        "src/world3d/TerrainAndFoliage.js"
-      ]
-    }
-  ]
+  "findings": []
 }

@@ -1,0 +1,648 @@
+import * as THREE from 'three';
+import { getTerrainHeight } from '../../data/terrainMath.js';
+import { isWinterTerm, getSolarTerm } from '../../data/solarTerms.js';
+
+const BURST_POOL_SIZE = 48;
+const BURST_EMIT_COUNT = 14;
+const WEATHER_COUNT = 160;
+const SMOKE_POOL_SIZE = 16;
+
+// 复用烟囱位置 scratch 向量，避免热循环堆分配
+const _smokePosScratch = new THREE.Vector3();
+
+const BURST_PALETTES = {
+  harvest: [0xffd447, 0xffb703, 0xfff3b0],
+  upgrade: [0xffd447, 0xd93829, 0xff7b47],
+  water:   [0x4fc3f7, 0x81d4fa, 0xe1f5fe],
+  manure:  [0x4caf50, 0x81c784, 0xc8e6c9],
+  work:    [0xfff3d6, 0xffe0a3, 0xf7c873]
+};
+
+const SEASON_THEMES = {
+  '春': {
+    bg: 0xe2eef2, fogDens: 0.0022,
+    hemiSky: 0xf4f9ff, hemiGround: 0x837252, hemiInt: 0.96,
+    sunCol: 0xfff3dc, sunInt: 2.02,
+    grass: 0xdff5be, foliageDeep: 0x457539, foliageMid: 0x629648, foliageWillow: 0x8cc25a
+  },
+  '夏': {
+    bg: 0xcce4f5, fogDens: 0.0021,
+    hemiSky: 0xe6f4ff, hemiGround: 0x726845, hemiInt: 0.95,
+    sunCol: 0xfff6e0, sunInt: 2.15,
+    grass: 0xf4fce8, foliageDeep: 0x3b6633, foliageMid: 0x527f3f, foliageWillow: 0x6f994d
+  },
+  '秋': {
+    bg: 0xecdcc4, fogDens: 0.0024,
+    hemiSky: 0xfff1dc, hemiGround: 0x8c6e46, hemiInt: 0.92,
+    sunCol: 0xffe0a8, sunInt: 1.98,
+    grass: 0xead096, foliageDeep: 0x9c6a2b, foliageMid: 0xd28b2c, foliageWillow: 0xd9a83c
+  },
+  '冬': {
+    bg: 0xd8e3ec, fogDens: 0.0027,
+    hemiSky: 0xe6eff8, hemiGround: 0x82898f, hemiInt: 0.88,
+    sunCol: 0xf0f5ff, sunInt: 1.65,
+    grass: 0xdce6ee, foliageDeep: 0x556b58, foliageMid: 0x758578, foliageWillow: 0x9aa49c
+  }
+};
+
+export function createFallbackParticleSprite() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.65)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createRainStreakSprite() {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.strokeStyle = 'rgba(220,242,255,0.92)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(21, 6);
+  ctx.lineTo(11, 58);
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * 选中光环、点击波纹、反馈粒子池、四季动态光照与天气/炊烟粒子方法集（挂载至 FarmWorld3D.prototype）
+ */
+export const weatherAndFxMethods = {
+  _initSelectionAndHoverRings() {
+    // 持久脉动选中环（零重建切换）
+    const selGroup = new THREE.Group();
+    const outerGeo = new THREE.RingGeometry(0.92, 1.03, 48);
+    outerGeo.rotateX(-Math.PI / 2);
+    this._selRingMat = new THREE.MeshBasicMaterial({
+      color: 0xd93829,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const outerMesh = new THREE.Mesh(outerGeo, this._selRingMat);
+    outerMesh.renderOrder = 2;
+    selGroup.add(outerMesh);
+
+    const innerGeo = new THREE.RingGeometry(0.83, 0.92, 48);
+    innerGeo.rotateX(-Math.PI / 2);
+    this._selInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      transparent: true,
+      opacity: 0.35,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const innerMesh = new THREE.Mesh(innerGeo, this._selInnerMat);
+    innerMesh.position.y = -0.01;
+    innerMesh.renderOrder = 1;
+    selGroup.add(innerMesh);
+
+    selGroup.visible = false;
+    selGroup.userData.baseR = 5;
+    this.selectionRing = selGroup;
+    this.fxRoot.add(this.selectionRing);
+
+    // 桌面端轻量悬停金环
+    const hoverGeo = new THREE.RingGeometry(0.95, 1.03, 40);
+    hoverGeo.rotateX(-Math.PI / 2);
+    this._hoverRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf4c553,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    this.hoverRing = new THREE.Mesh(hoverGeo, this._hoverRingMat);
+    this.hoverRing.visible = false;
+    this.hoverRing.renderOrder = 1;
+    this.fxRoot.add(this.hoverRing);
+
+    // 社员脚下温和选中光环（零重建、跟随通勤社员实时移动）
+    const vSelGroup = new THREE.Group();
+    const vOuterGeo = new THREE.RingGeometry(0.46, 0.58, 36);
+    vOuterGeo.rotateX(-Math.PI / 2);
+    this._villagerSelOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xd93829,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const vOuterMesh = new THREE.Mesh(vOuterGeo, this._villagerSelOuterMat);
+    vOuterMesh.renderOrder = 2;
+    vSelGroup.add(vOuterMesh);
+
+    const vInnerGeo = new THREE.RingGeometry(0.30, 0.46, 36);
+    vInnerGeo.rotateX(-Math.PI / 2);
+    this._villagerSelInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      transparent: true,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const vInnerMesh = new THREE.Mesh(vInnerGeo, this._villagerSelInnerMat);
+    vInnerMesh.position.y = -0.008;
+    vInnerMesh.renderOrder = 1;
+    vSelGroup.add(vInnerMesh);
+
+    vSelGroup.visible = false;
+    this.villagerSelectionRing = vSelGroup;
+    this.fxRoot.add(this.villagerSelectionRing);
+  },
+
+  _initTapRipples() {
+    this.tapRipples = [];
+    this._rippleCursor = 0;
+    const geo = new THREE.RingGeometry(0.76, 1.0, 32);
+    geo.rotateX(-Math.PI / 2);
+    geo.userData.shared = true;
+    for (let i = 0; i < 3; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffdf7e,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.visible = false;
+      mesh.renderOrder = 3;
+      this.fxRoot.add(mesh);
+      this.tapRipples.push({ mesh, mat, age: 1, maxAge: 0.46, startR: 0.5, endR: 3.4 });
+    }
+  },
+
+  _initBurstPool() {
+    const geo = new THREE.OctahedronGeometry(0.19, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.burstMesh = new THREE.InstancedMesh(geo, mat, BURST_POOL_SIZE);
+    this.burstMesh.castShadow = false;
+    this.burstMesh.receiveShadow = false;
+    this.burstMesh.frustumCulled = false;
+
+    this._burstSlots = [];
+    this._burstCursor = 0;
+    this._burstDirty = false;
+    const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    const white = new THREE.Color(0xffffff);
+    for (let i = 0; i < BURST_POOL_SIZE; i++) {
+      this.burstMesh.setMatrixAt(i, zeroMat);
+      this.burstMesh.setColorAt(i, white);
+      this._burstSlots.push({
+        active: false,
+        age: 1,
+        maxAge: 0.85,
+        x: 0, y: 0, z: 0,
+        vx: 0, vy: 0, vz: 0,
+        rot: 0, rotSpeed: 0, baseScale: 1
+      });
+    }
+    this.burstMesh.instanceMatrix.needsUpdate = true;
+    if (this.burstMesh.instanceColor) this.burstMesh.instanceColor.needsUpdate = true;
+    this.fxRoot.add(this.burstMesh);
+  },
+
+  _initWeatherPoints() {
+    const positions = new Float32Array(WEATHER_COUNT * 3);
+    this.weatherMeta = [];
+    for (let i = 0; i < WEATHER_COUNT; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 110;
+      positions[i * 3 + 1] = 0.8 + Math.random() * 25;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 110;
+      this.weatherMeta.push({
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.8 + Math.random() * 0.45,
+        driftX: (Math.random() - 0.5) * 1.4,
+        driftZ: (Math.random() - 0.5) * 1.2
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.weatherMat = new THREE.PointsMaterial({
+      size: 0.55,
+      map: this._particleTex,
+      color: 0xf8bfd0,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      sizeAttenuation: true
+    });
+    this.weatherPoints = new THREE.Points(geo, this.weatherMat);
+    this.weatherPoints.frustumCulled = false;
+    this.weatherPoints.visible = false;
+    this.outdoorScene.add(this.weatherPoints);
+  },
+
+  _initChimneySmoke() {
+    this.smokeGroup = new THREE.Group();
+    this.smokePuffs = [];
+    this._smokeTimer = 0;
+    this._smokeChimneyIdx = 0;
+    this._smokeCursor = 0;
+    for (let i = 0; i < SMOKE_POOL_SIZE; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: this._particleTex,
+        color: 0xf3efe6,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.visible = false;
+      this.smokeGroup.add(sprite);
+      this.smokePuffs.push({
+        sprite, mat,
+        active: false,
+        age: 1, maxAge: 3.4,
+        x: 0, y: 0, z: 0,
+        vx: 0.45, vy: 0.85, vz: 0.16,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+    this.outdoorScene.add(this.smokeGroup);
+  },
+
+  spawnTapRipple(worldPos, isHit = true) {
+    if (!worldPos || !Array.isArray(this.tapRipples) || this.tapRipples.length === 0) return;
+    const slot = this.tapRipples[this._rippleCursor || 0];
+    if (!slot) return;
+    this._rippleCursor = (this._rippleCursor + 1) % this.tapRipples.length;
+    const groundY = getTerrainHeight(worldPos.x, worldPos.z);
+    slot.mesh.position.set(worldPos.x, groundY + 0.26, worldPos.z);
+    slot.mat.color.setHex(isHit ? 0xffd76e : 0xf2ece1);
+    slot.startR = isHit ? 0.65 : 0.35;
+    slot.endR = isHit ? 3.9 : 2.1;
+    slot.maxAge = isHit ? 0.48 : 0.38;
+    slot.age = 0;
+    slot.mesh.scale.set(slot.startR, 1, slot.startR);
+    slot.mat.opacity = 0.72;
+    slot.mesh.visible = true;
+  },
+
+  spawnBurst(tileId, kind = 'work') {
+    const p = this.entityPosMap.get(tileId);
+    if (!p) return;
+    const palette = BURST_PALETTES[kind] || BURST_PALETTES.work;
+    const baseY = getTerrainHeight(p.x, p.z) + Math.min(2.4, (p.labelY || 2.5) * 0.55);
+
+    for (let i = 0; i < BURST_EMIT_COUNT; i++) {
+      const idx = this._burstCursor;
+      this._burstCursor = (this._burstCursor + 1) % BURST_POOL_SIZE;
+      const s = this._burstSlots[idx];
+      const ang = (i / BURST_EMIT_COUNT) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+      const spd = 1.4 + Math.random() * 2.2;
+      s.active = true;
+      s.age = 0;
+      s.maxAge = 0.72 + Math.random() * 0.34;
+      s.x = p.x + Math.cos(ang) * (0.4 + Math.random() * 1.1);
+      s.y = baseY + Math.random() * 0.55;
+      s.z = p.z + Math.sin(ang) * (0.4 + Math.random() * 1.1);
+      s.vx = Math.cos(ang) * spd;
+      s.vy = 3.2 + Math.random() * 2.9;
+      s.vz = Math.sin(ang) * spd;
+      s.rot = Math.random() * Math.PI * 2;
+      s.rotSpeed = (Math.random() - 0.5) * 8.5;
+      s.baseScale = 0.75 + Math.random() * 0.65;
+
+      this._tmpColor.setHex(palette[i % palette.length]);
+      this.burstMesh.setColorAt(idx, this._tmpColor);
+    }
+    if (this.burstMesh.instanceColor) this.burstMesh.instanceColor.needsUpdate = true;
+    this._burstDirty = true;
+  },
+
+  _updateShadowCenter(cx, cz, force = false) {
+    if (!this.sunLight) return;
+    const dx = cx - this._lastShadowCenter.x;
+    const dz = cz - this._lastShadowCenter.z;
+    if (!force && Math.hypot(dx, dz) <= 26) return;
+    const sx = Math.round(cx / 8) * 8;
+    const sz = Math.round(cz / 8) * 8;
+    this._lastShadowCenter.x = sx;
+    this._lastShadowCenter.z = sz;
+    this.sunLight.position.set(sx + 56, 78, sz + 42);
+    this.sunLight.target.position.set(sx, 0, sz);
+    this.sunLight.target.updateMatrixWorld();
+    this.renderer.shadowMap.needsUpdate = true;
+  },
+
+  _applyWeatherLighting(state) {
+    const termIdx = (((state.termIndex || 0) % 24) + 24) % 24;
+    const term = getSolarTerm(termIdx);
+    const season = term ? term.season : (isWinterTerm(termIdx) ? '冬' : '春');
+    const base = SEASON_THEMES[season] || SEASON_THEMES['春'];
+
+    let bg = base.bg;
+    let fogDens = base.fogDens;
+    let hemiSky = base.hemiSky;
+    let hemiGround = base.hemiGround;
+    let hemiInt = base.hemiInt;
+    let sunCol = base.sunCol;
+    let sunInt = base.sunInt;
+    let grassCol = base.grass;
+
+    if (state.droughtActive) {
+      bg = 0xebd8b8;
+      fogDens = 0.0028;
+      hemiSky = 0xfff0d4;
+      hemiGround = 0x99794c;
+      hemiInt = 0.92;
+      sunCol = 0xffd796;
+      sunInt = 2.30;
+      grassCol = 0xdcc088;
+    } else if (state.weather === '喜雨') {
+      bg = 0xc0d2dc;
+      fogDens = 0.0033;
+      hemiSky = 0xd6e4ec;
+      hemiGround = 0x626b64;
+      hemiInt = 0.86;
+      sunCol = 0xdce8f0;
+      sunInt = 1.35;
+    }
+
+    // 原地微调共享材质季节色相（保留常青松柏与竹林，0 重建开销）
+    if (this.mats.grass) this.mats.grass.color.setHex(grassCol);
+    if (this.mats.foliageDeep) this.mats.foliageDeep.color.setHex(base.foliageDeep);
+    if (this.mats.foliageMid) this.mats.foliageMid.color.setHex(base.foliageMid);
+    if (this.mats.foliageWillow) this.mats.foliageWillow.color.setHex(base.foliageWillow);
+
+    if (this.blossomGroup) this.blossomGroup.visible = (season === '春');
+    if (this.snowCapGroup) this.snowCapGroup.visible = (season === '冬');
+
+    this._lightTarget = {
+      bg: new THREE.Color(bg),
+      hemiSky: new THREE.Color(hemiSky),
+      hemiGround: new THREE.Color(hemiGround),
+      sunCol: new THREE.Color(sunCol),
+      fogDens,
+      hemiInt,
+      sunInt
+    };
+
+    if (!this._lightInitialized) {
+      this._lightInitialized = true;
+      this.outdoorScene.background.copy(this._lightTarget.bg);
+      this.outdoorScene.fog.color.copy(this._lightTarget.bg);
+      this.outdoorScene.fog.density = fogDens;
+      this.hemiLight.color.copy(this._lightTarget.hemiSky);
+      this.hemiLight.groundColor.copy(this._lightTarget.hemiGround);
+      this.hemiLight.intensity = hemiInt;
+      this.sunLight.color.copy(this._lightTarget.sunCol);
+      this.sunLight.intensity = sunInt;
+    }
+
+    // 切换单 Draw Call 天气粒子模式
+    let nextMode = 'none';
+    if (state.weather === '喜雨') {
+      nextMode = 'rain';
+    } else if (state.droughtActive) {
+      nextMode = 'dust';
+    } else if (termIdx >= 19) {
+      nextMode = 'snow';
+    } else if (season === '春') {
+      nextMode = 'petals';
+    }
+    this._setWeatherMode(nextMode);
+  },
+
+  _setWeatherMode(mode) {
+    if (this.weatherMode === mode) return;
+    this.weatherMode = mode;
+    if (mode === 'none') {
+      this.weatherPoints.visible = false;
+      return;
+    }
+    this.weatherPoints.visible = true;
+    if (mode === 'rain') {
+      this.weatherMat.map = this._rainStreakTex;
+      this.weatherMat.color.setHex(0xc8e4f8);
+      this.weatherMat.size = 0.85;
+      this.weatherMat.opacity = 0.62;
+    } else if (mode === 'dust') {
+      this.weatherMat.map = this._particleTex;
+      this.weatherMat.color.setHex(0xe8c78a);
+      this.weatherMat.size = 0.62;
+      this.weatherMat.opacity = 0.46;
+    } else if (mode === 'snow') {
+      this.weatherMat.map = this._particleTex;
+      this.weatherMat.color.setHex(0xf7fbff);
+      this.weatherMat.size = 0.62;
+      this.weatherMat.opacity = 0.86;
+    } else {
+      // Spring pink petals
+      this.weatherMat.map = this._particleTex;
+      this.weatherMat.color.setHex(0xf8bfd0);
+      this.weatherMat.size = 0.56;
+      this.weatherMat.opacity = 0.80;
+    }
+    this.weatherMat.needsUpdate = true;
+  },
+
+  _updateLightingLerp(dt) {
+    if (!this._lightTarget) return;
+    const lk = 1 - Math.exp(-3.2 * dt);
+    const t = this._lightTarget;
+    this.outdoorScene.background.lerp(t.bg, lk);
+    this.outdoorScene.fog.color.lerp(t.bg, lk);
+    this.outdoorScene.fog.density += (t.fogDens - this.outdoorScene.fog.density) * lk;
+    this.hemiLight.color.lerp(t.hemiSky, lk);
+    this.hemiLight.groundColor.lerp(t.hemiGround, lk);
+    this.hemiLight.intensity += (t.hemiInt - this.hemiLight.intensity) * lk;
+    this.sunLight.color.lerp(t.sunCol, lk);
+    this.sunLight.intensity += (t.sunInt - this.sunLight.intensity) * lk;
+  },
+
+  _updateWeatherPoints(timeSec, dt) {
+    if (!this.weatherPoints || !this.weatherPoints.visible) return;
+    const posAttr = this.weatherPoints.geometry.attributes.position;
+    const arr = posAttr.array;
+    const mode = this.weatherMode;
+    const cx = this.outdoorCam.tx;
+    const cz = this.outdoorCam.tz;
+    const baseY = Math.max(0, this.outdoorCam.ty);
+    const halfSpan = 55;
+    const fullSpan = 110;
+
+    for (let i = 0; i < WEATHER_COUNT; i++) {
+      const m = this.weatherMeta[i];
+      const i3 = i * 3;
+      let x = arr[i3];
+      let y = arr[i3 + 1];
+      let z = arr[i3 + 2];
+
+      if (mode === 'rain') {
+        x -= 3.6 * m.speed * dt;
+        y -= 17.5 * m.speed * dt;
+        z -= 1.1 * m.speed * dt;
+      } else if (mode === 'dust') {
+        x += (2.8 + Math.sin(timeSec * 0.9 + m.phase) * 1.1) * m.speed * dt;
+        y += Math.sin(timeSec * 1.4 + m.phase) * 0.35 * dt - 0.15 * dt;
+        z += (0.8 + m.driftZ * 0.5) * dt;
+      } else if (mode === 'snow') {
+        x += (Math.sin(timeSec * 1.1 + m.phase) * 0.9 + 0.35) * dt;
+        y -= 2.1 * m.speed * dt;
+        z += Math.cos(timeSec * 0.9 + m.phase) * 0.65 * dt;
+      } else {
+        // Spring floating petals
+        x += (Math.sin(timeSec * 1.3 + m.phase) * 1.25 + 0.65) * dt;
+        y -= 1.3 * m.speed * dt;
+        z += Math.cos(timeSec * 1.0 + m.phase) * 0.85 * dt;
+      }
+
+      if (y < baseY + 0.3) {
+        y = baseY + (mode === 'dust' ? 1.5 + Math.random() * 11 : 21 + Math.random() * 6);
+        x = cx + (Math.random() - 0.5) * fullSpan;
+        z = cz + (Math.random() - 0.5) * fullSpan;
+      } else if (y > baseY + 28) {
+        y = baseY + 1.0 + Math.random() * 4;
+      }
+
+      let dx = x - cx;
+      if (dx < -halfSpan || dx > halfSpan) {
+        dx = ((((dx + halfSpan) % fullSpan) + fullSpan) % fullSpan) - halfSpan;
+        x = cx + dx;
+      }
+      let dz = z - cz;
+      if (dz < -halfSpan || dz > halfSpan) {
+        dz = ((((dz + halfSpan) % fullSpan) + fullSpan) % fullSpan) - halfSpan;
+        z = cz + dz;
+      }
+
+      arr[i3] = x;
+      arr[i3 + 1] = y;
+      arr[i3 + 2] = z;
+    }
+    posAttr.needsUpdate = true;
+  },
+
+  _updateChimneySmoke(timeSec, dt) {
+    if (!Array.isArray(this.smokePuffs) || this.smokePuffs.length === 0) return;
+    const chimneys = this.animRefs && this.animRefs.chimneys;
+    const poolLen = this.smokePuffs.length;
+    if (chimneys && chimneys.length > 0) {
+      this._smokeTimer = (this._smokeTimer || 0) + dt;
+      const emitInterval = Math.max(0.24, 0.42 / Math.min(3, chimneys.length));
+      if (this._smokeTimer >= emitInterval) {
+        this._smokeTimer = 0;
+        const chIdx = (this._smokeChimneyIdx || 0) % chimneys.length;
+        const ch = chimneys[chIdx];
+        this._smokeChimneyIdx = (chIdx + 1) % chimneys.length;
+
+        let cx = 0, cy = 0, cz = 0;
+        if (ch && typeof ch.getWorldPosition === 'function') {
+          const tmpPos = this._tmpVec || _smokePosScratch;
+          ch.getWorldPosition(tmpPos);
+          cx = tmpPos.x; cy = tmpPos.y; cz = tmpPos.z;
+        } else if (ch) {
+          cx = ch.x || 0; cy = ch.y || 0; cz = ch.z || 0;
+        }
+
+        const cursor = (this._smokeCursor || 0) % poolLen;
+        const puff = this.smokePuffs[cursor];
+        this._smokeCursor = (cursor + 1) % poolLen;
+        puff.active = true;
+        puff.age = 0;
+        puff.maxAge = 3.0 + Math.random() * 1.1;
+        puff.x = cx + (Math.random() - 0.5) * 0.14;
+        puff.y = cy;
+        puff.z = cz + (Math.random() - 0.5) * 0.14;
+        puff.vx = 0.42 + Math.random() * 0.25;
+        puff.vy = 0.78 + Math.random() * 0.28;
+        puff.vz = 0.14 + (Math.random() - 0.5) * 0.18;
+        puff.sprite.visible = true;
+      }
+    }
+
+    for (let i = 0; i < poolLen; i++) {
+      const p = this.smokePuffs[i];
+      if (!p.active) continue;
+      p.age += dt;
+      const t = p.age / p.maxAge;
+      if (t >= 1) {
+        p.active = false;
+        p.sprite.visible = false;
+        continue;
+      }
+      p.x += (p.vx + Math.sin(timeSec * 1.4 + p.phase) * 0.16) * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.sprite.position.set(p.x, p.y, p.z);
+      const sc = 0.48 + t * 1.45;
+      p.sprite.scale.set(sc, sc, 1);
+      const fadeIn = Math.min(1, t / 0.18);
+      const fadeOut = 1 - t;
+      p.mat.opacity = fadeIn * fadeOut * 0.34;
+    }
+  },
+
+  _updateTapRipples(dt) {
+    if (!Array.isArray(this.tapRipples) || this.tapRipples.length === 0) return;
+    for (let i = 0; i < this.tapRipples.length; i++) {
+      const r = this.tapRipples[i];
+      if (!r.mesh.visible) continue;
+      r.age += dt;
+      const t = r.age / r.maxAge;
+      if (t >= 1) {
+        r.mesh.visible = false;
+        continue;
+      }
+      const ease = 1 - (1 - t) * (1 - t);
+      const rad = r.startR + (r.endR - r.startR) * ease;
+      r.mesh.scale.set(rad, 1, rad);
+      r.mat.opacity = (1 - t) * 0.72;
+    }
+  },
+
+  _updateBurstPool(dt) {
+    if (!this._burstDirty || !Array.isArray(this._burstSlots) || !this.burstMesh) return;
+    let anyActive = false;
+    const dummy = this._tmpDummy;
+
+    for (let i = 0; i < BURST_POOL_SIZE; i++) {
+      const s = this._burstSlots[i];
+      if (!s.active) continue;
+      s.age += dt;
+      const t = s.age / s.maxAge;
+      if (t >= 1) {
+        s.active = false;
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        this.burstMesh.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
+      anyActive = true;
+      s.vy -= 8.8 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.z += s.vz * dt;
+      s.rot += s.rotSpeed * dt;
+
+      const pop = t < 0.15 ? t / 0.15 : 1 - ((t - 0.15) / 0.85);
+      const sc = Math.max(0.001, s.baseScale * pop);
+      dummy.position.set(s.x, s.y, s.z);
+      dummy.rotation.set(s.rot, s.rot * 0.7, 0);
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      this.burstMesh.setMatrixAt(i, dummy.matrix);
+    }
+
+    this.burstMesh.instanceMatrix.needsUpdate = true;
+    this._burstDirty = anyActive;
+  }
+};

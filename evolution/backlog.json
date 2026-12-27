@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T05:14:59.096Z",
+  "updatedAt": "2026-12-27T05:27:14.710Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -1092,7 +1092,7 @@
       "title": "3D 建筑与地形模块按职责拆分（BuildingModels + TerrainAndFoliage 降至 <1800 行/<85 KB）",
       "perspective": "perf",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 4.8,
       "riskCost": 1.5,
@@ -1118,16 +1118,18 @@
         "所有 3D 模型构建与 foliageVisuals 测试全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 8,
+      "source": "review-panel",
+      "completedRound": 8,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-perf-06",
       "title": "核心引擎、主控 UI 与仿真引擎模块化拆分（Engine3D + app + simulation 超大模块清零）",
       "perspective": "perf",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 5.2,
       "riskCost": 1.7,
@@ -1155,9 +1157,11 @@
         "shadowMap.autoUpdate=false 与全部单测全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 8,
+      "source": "review-panel",
+      "completedRound": 8,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-player-05",
@@ -1279,7 +1283,7 @@
       "title": "江淮村庄四季生态活态：盘旋飞燕白鹭与四季氛围微粒（春瓣/夏萤/秋叶/冬雪，零 GC 对象池）",
       "perspective": "visual",
       "kind": "explore",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.8,
       "riskCost": 1.3,
@@ -1304,9 +1308,11 @@
         "ambientLife.test.js 覆盖四季切换与零分配护栏"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 8,
+      "source": "review-panel",
+      "completedRound": 8,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-balance-04",
