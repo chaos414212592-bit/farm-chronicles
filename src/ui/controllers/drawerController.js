@@ -43,6 +43,10 @@ import {
   batchManureFields,
   batchSowFallowFields
 } from '../../engine/batchFarmOps.js';
+import {
+  computeAnnualReport,
+  formatShareableReportText
+} from '../../engine/annualReport.js';
 import { sfx } from '../sound.js';
 import { resolveInitialGuideCollapsed, renderBatchFarmBarHtml } from '../hudViews.js';
 import { launchFlyingTokens, triggerSealStamp } from '../fxJuice.js';
@@ -611,6 +615,16 @@ export function createDrawerController(ctx) {
         const op = el && el.dataset ? el.dataset.batchFarmOp : '';
         const res = executeBatchFarmOp(op, el);
         if (!res) return 'unhandled';
+        return 'save';
+      }
+      case 'copy-annual-report': {
+        haptic(8);
+        const text = formatShareableReportText(computeAnnualReport(state));
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+        sfx.tap();
+        ctx.feedback.showToast('年度丰收志战报已复制，可直接转发微信！', 'ok');
         return 'save';
       }
       default:

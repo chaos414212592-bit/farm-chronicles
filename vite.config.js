@@ -194,6 +194,7 @@ const UNUSED_WEBGL_TEXTURES_FNS = {
   setTextureCube: 'function setTextureCube() {}',
   setTexture3D: 'function setTexture3D() {}',
   setTexture2DArray: 'function setTexture2DArray() {}',
+  updateVideoTexture: 'function updateVideoTexture() {}',
   resizeImage: 'function resizeImage(image) { return image; }'
 };
 
@@ -204,7 +205,11 @@ const UNUSED_WEBGL_RENDERER_THIS_METHODS = {
   readRenderTargetPixelsAsync: 'function() { return Promise.resolve(); }',
   compile: 'function() {}',
   compileAsync: 'function(s) { return Promise.resolve(s); }',
-  setEffects: 'function() {}'
+  setEffects: 'function() {}',
+  setRenderTargetTextures: 'function() {}',
+  setRenderTargetFramebuffer: 'function() {}',
+  initTexture: 'function() {}',
+  setDrawingBufferSize: 'function() {}'
 };
 
 const UNUSED_WEBGL_RENDERER_INNER_FNS = {
@@ -226,6 +231,159 @@ const UNUSED_PATH_METHODS = new Set([
   'ellipse'
 ]);
 
+const UNUSED_CORE_CLASS_METHODS = {
+  BufferGeometry: new Set(['computeTangents', 'toNonIndexed', 'mergeGroups']),
+  InstancedMesh: new Set(['setMorphAt', 'getMorphAt']),
+  Vector4: new Set(['setAxisAngleFromRotationMatrix']),
+  Texture: new Set(['transformUv']),
+  Triangle: new Set(['closestPointToPoint', 'intersectsBox']),
+  Box3: new Set(['intersectsTriangle'])
+};
+
+const UNUSED_THREE_TYPE_FLAGS = new Set([
+  'isCompressedTexture',
+  'isCompressedArrayTexture',
+  'isCompressedCubeTexture',
+  'isVideoTexture',
+  'isVideoFrameTexture',
+  'isHTMLTexture',
+  'isExternalTexture',
+  'isData3DTexture',
+  'isDataArrayTexture',
+  'isCubeTexture',
+  'isFramebufferTexture',
+  'isWebGLCubeRenderTarget',
+  'isWebGL3DRenderTarget',
+  'isWebGLArrayRenderTarget',
+  'isSpotLight',
+  'isRectAreaLight',
+  'isLightProbe',
+  'isAmbientLight',
+  'isMeshPhongMaterial',
+  'isMeshToonMaterial',
+  'isMeshMatcapMaterial',
+  'isMeshNormalMaterial',
+  'isMeshPhysicalMaterial',
+  'isLineDashedMaterial',
+  'isLineBasicMaterial',
+  'isLine',
+  'isLineSegments',
+  'isLineLoop',
+  'isBatchedMesh',
+  'isLOD',
+  'isInstancedBufferGeometry',
+  'isGLBufferAttribute',
+  'isArrayCamera',
+  'isStereoCamera'
+]);
+
+const UNUSED_UNIFORMS_LIB_KEYS = new Set([
+  'specularmap',
+  'envmap',
+  'aomap',
+  'lightmap',
+  'normalmap',
+  'displacementmap',
+  'emissivemap',
+  'metalnessmap',
+  'roughnessmap',
+  'gradientmap'
+]);
+
+const DISABLED_PROGRAM_BOOL_PARAMS = new Set([
+  'alphaHash',
+  'alphaMap',
+  'alphaMapUv',
+  'anisotropy',
+  'anisotropyMap',
+  'anisotropyMapUv',
+  'aoMap',
+  'aoMapUv',
+  'batching',
+  'batchingColor',
+  'clearcoat',
+  'clearcoatMap',
+  'clearcoatMapUv',
+  'clearcoatNormalMap',
+  'clearcoatNormalMapUv',
+  'clearcoatRoughnessMap',
+  'clearcoatRoughnessMapUv',
+  'decodeVideoTexture',
+  'decodeVideoTextureEmissive',
+  'diffuseRoughness',
+  'diffuseRoughnessMap',
+  'diffuseRoughnessMapUv',
+  'dispersion',
+  'displacementMap',
+  'displacementMapUv',
+  'dithering',
+  'emissiveMap',
+  'emissiveMapUv',
+  'envMap',
+  'envMapPMREM',
+  'flatShading',
+  'gradientMap',
+  'instancingMorph',
+  'iridescence',
+  'iridescenceMap',
+  'iridescenceMapUv',
+  'iridescenceThicknessMap',
+  'iridescenceThicknessMapUv',
+  'lightMap',
+  'lightMapUv',
+  'logarithmicDepthBuffer',
+  'matcap',
+  'metalnessMap',
+  'metalnessMapUv',
+  'morphColors',
+  'morphNormals',
+  'morphTargets',
+  'normalMap',
+  'normalMapObjectSpace',
+  'normalMapTangentSpace',
+  'normalMapUv',
+  'packedNormalMap',
+  'retroreflection',
+  'reversedDepthBuffer',
+  'roughnessMap',
+  'roughnessMapUv',
+  'sheen',
+  'sheenColorMap',
+  'sheenColorMapUv',
+  'sheenRoughnessMap',
+  'sheenRoughnessMapUv',
+  'specularColorMap',
+  'specularColorMapUv',
+  'specularIntensityMap',
+  'specularIntensityMapUv',
+  'specularMap',
+  'specularMapUv',
+  'thicknessMap',
+  'thicknessMapUv',
+  'transmission',
+  'transmissionMap',
+  'transmissionMapUv',
+  'vertexTangents',
+  'vertexUv1s',
+  'vertexUv2s',
+  'vertexUv3s'
+]);
+
+const ZERO_PROGRAM_NUM_PARAMS = new Set([
+  'numClipIntersection',
+  'numClippingPlanes',
+  'numLightProbeGrids',
+  'numPointLightShadows',
+  'numRectAreaLights',
+  'numSpotLightMaps',
+  'numSpotLightShadows',
+  'numSpotLightShadowsWithMaps',
+  'numSpotLights',
+  'numSunLightShadows',
+  'numSunLights',
+  'morphTargetsCount'
+]);
+
 const UNUSED_CORE_PROTO_CLASSES = new Set([
   'KeyframeTrack',
   'BooleanKeyframeTrack',
@@ -241,7 +399,10 @@ const THREE_CORE_STUBS = {
   BatchedMesh: 'class BatchedMesh extends Mesh { constructor() { super(); this.isBatchedMesh = true; } }',
   PropertyBinding: 'class PropertyBinding { constructor() {} }',
   AnimationObjectGroup: 'class AnimationObjectGroup { constructor() { this.isAnimationObjectGroup = true; } }',
-  MeshDistanceMaterial: 'class MeshDistanceMaterial extends Material { constructor() { super(); this.isMeshDistanceMaterial = true; this.type = "MeshDistanceMaterial"; } }'
+  MeshDistanceMaterial: 'class MeshDistanceMaterial extends Material { constructor() { super(); this.isMeshDistanceMaterial = true; this.type = "MeshDistanceMaterial"; } }',
+  CubeTexture: 'class CubeTexture extends Texture { constructor() { super(); this.isCubeTexture = true; } }',
+  CubeDepthTexture: 'class CubeDepthTexture extends Texture { constructor() { super(); this.isCubeDepthTexture = true; this.isCubeTexture = true; } }',
+  ArrayCamera: 'class ArrayCamera extends PerspectiveCamera { constructor(cameras = []) { super(); this.isArrayCamera = true; this.cameras = cameras; } }'
 };
 
 const THREE_MODULE_STUBS = {
@@ -560,6 +721,8 @@ function minifyGlsl(src) {
     if (!line) continue;
     line = line.replace(/[ \t]+/g, ' ');
     if (line.startsWith('#')) {
+      const mInc = line.match(/^#include\s*<(\w+)>$/);
+      if (mInc && UNUSED_THREE_SHADER_CHUNKS.has(mInc[1])) continue;
       flush();
       out.push(line);
     } else {
@@ -645,6 +808,122 @@ function collectPureWarnEdits(ast, edits, existingRanges) {
   });
 }
 
+function collectUnusedTypeFlagEdits(ast, edits, existingRanges) {
+  const overlaps = (start, end) => existingRanges.some((r) => start < r.end && end > r.start);
+  const walk = (node, parent) => {
+    if (!node || typeof node !== 'object') return;
+    if (
+      node.type === 'MemberExpression' &&
+      !node.computed &&
+      node.property &&
+      node.property.type === 'Identifier' &&
+      UNUSED_THREE_TYPE_FLAGS.has(node.property.name) &&
+      !(parent && parent.type === 'AssignmentExpression' && parent.left === node) &&
+      !(parent && parent.type === 'UnaryExpression' && parent.operator === 'delete') &&
+      isPureAstExpr(node.object) &&
+      !overlaps(node.start, node.end)
+    ) {
+      edits.push({ start: node.start, end: node.end, text: 'false' });
+      return;
+    }
+    for (const key of Object.keys(node)) {
+      const val = node[key];
+      if (Array.isArray(val)) {
+        for (const item of val) {
+          if (item && typeof item === 'object' && item.type) walk(item, node);
+        }
+      } else if (val && typeof val === 'object' && val.type) {
+        walk(val, node);
+      }
+    }
+  };
+  walk(ast, null);
+}
+
+function collectDisabledProgramParamEdits(fnNode, edits, existingRanges, { foldProps = false, foldMaterial = false } = {}) {
+  const overlaps = (start, end) => existingRanges.some((r) => start < r.end && end > r.start);
+  const walk = (node, parent) => {
+    if (!node || typeof node !== 'object') return;
+    if (
+      foldProps &&
+      node.type === 'ExpressionStatement' &&
+      node.expression &&
+      node.expression.type === 'CallExpression' &&
+      node.expression.callee &&
+      node.expression.callee.type === 'MemberExpression' &&
+      node.expression.callee.property &&
+      node.expression.callee.property.name === 'push' &&
+      node.expression.arguments.length === 1 &&
+      node.expression.arguments[0].type === 'MemberExpression' &&
+      !node.expression.arguments[0].computed &&
+      node.expression.arguments[0].object &&
+      node.expression.arguments[0].object.type === 'Identifier' &&
+      node.expression.arguments[0].object.name === 'parameters' &&
+      node.expression.arguments[0].property &&
+      (DISABLED_PROGRAM_BOOL_PARAMS.has(node.expression.arguments[0].property.name) ||
+        ZERO_PROGRAM_NUM_PARAMS.has(node.expression.arguments[0].property.name)) &&
+      !overlaps(node.start, node.end)
+    ) {
+      edits.push({ start: node.start, end: node.end, text: ';' });
+      return;
+    }
+    if (
+      node.type === 'MemberExpression' &&
+      !node.computed &&
+      node.object &&
+      node.object.type === 'Identifier' &&
+      (node.object.name === 'parameters' || (foldMaterial && node.object.name === 'material')) &&
+      node.property &&
+      node.property.type === 'Identifier' &&
+      !(parent && parent.type === 'AssignmentExpression' && parent.left === node) &&
+      !(parent && parent.type === 'UnaryExpression' && parent.operator === 'delete') &&
+      !overlaps(node.start, node.end)
+    ) {
+      const name = node.property.name;
+      if (DISABLED_PROGRAM_BOOL_PARAMS.has(name)) {
+        edits.push({ start: node.start, end: node.end, text: 'false' });
+        return;
+      }
+      if (node.object.name === 'parameters' && ZERO_PROGRAM_NUM_PARAMS.has(name)) {
+        edits.push({ start: node.start, end: node.end, text: '0' });
+        return;
+      }
+    }
+    if (
+      foldProps &&
+      node.type === 'Property' &&
+      !node.computed &&
+      node.key &&
+      node.key.type === 'Identifier' &&
+      node.value &&
+      parent &&
+      parent.type === 'ObjectExpression' &&
+      !overlaps(node.value.start, node.value.end)
+    ) {
+      const name = node.key.name;
+      if (DISABLED_PROGRAM_BOOL_PARAMS.has(name)) {
+        edits.push({ start: node.value.start, end: node.value.end, text: 'false' });
+        return;
+      }
+      if (ZERO_PROGRAM_NUM_PARAMS.has(name)) {
+        edits.push({ start: node.value.start, end: node.value.end, text: '0' });
+        return;
+      }
+    }
+    for (const key of Object.keys(node)) {
+      const val = node[key];
+      if (Array.isArray(val)) {
+        for (const item of val) {
+          if (item && typeof item === 'object' && item.type) walk(item, node);
+        }
+      } else if (val && typeof val === 'object' && val.type) {
+        walk(val, node);
+      }
+    }
+  };
+  walk(fnNode, null);
+}
+
 function createBundleSlimPlugin() {
   const glslSig = /(#ifdef|#ifndef|#include|#define|void |vec[234]|float |uniform |gl_|diffuseColor|transformed)/;
 
@@ -670,6 +949,8 @@ function createBundleSlimPlugin() {
                     text: member.static ? 'static fromJSON() { return null; }' : 'fromJSON() { return this; }'
                   });
                 } else if (node.id && node.id.name === 'Path' && UNUSED_PATH_METHODS.has(member.key.name)) {
+                  edits.push({ start: member.start, end: member.end, text: `${member.key.name}() { return this; }` });
+                } else if (node.id && UNUSED_CORE_CLASS_METHODS[node.id.name]?.has(member.key.name)) {
                   edits.push({ start: member.start, end: member.end, text: `${member.key.name}() { return this; }` });
                 }
               }
@@ -701,6 +982,7 @@ function createBundleSlimPlugin() {
           }
         }
         collectPureWarnEdits(ast, edits, edits.slice());
+        collectUnusedTypeFlagEdits(ast, edits, edits.slice());
         return edits.length ? { code: applySourceEdits(code, edits), map: null } : null;
       }
 
@@ -749,6 +1031,10 @@ function createBundleSlimPlugin() {
             node.expression.left.property.name === 'physical'
           ) {
             edits.push({ start: node.start, end: node.end, text: 'ShaderLib.physical = ShaderLib.standard;' });
+          } else if (node.type === 'FunctionDeclaration' && node.id && node.id.name === 'WebGLProgram') {
+            collectDisabledProgramParamEdits(node, edits, edits.slice());
+          } else if (node.type === 'FunctionDeclaration' && node.id && node.id.name === 'WebGLPrograms') {
+            collectDisabledProgramParamEdits(node, edits, edits.slice(), { foldProps: true, foldMaterial: true });
           } else if (
             node.type === 'FunctionDeclaration' &&
             node.id &&
@@ -761,6 +1047,7 @@ function createBundleSlimPlugin() {
                 edits.push({ start: stmt.start, end: stmt.end, text: `function ${stmt.id.name}() {}` });
               }
             }
+            collectDisabledProgramParamEdits(node, edits, edits.slice(), { foldMaterial: true });
           } else if (
             node.type === 'FunctionDeclaration' &&
             node.id &&
@@ -836,6 +1123,12 @@ function createBundleSlimPlugin() {
                       edits.push({ start: prop.value.start, end: prop.value.end, text: 'null' });
                     }
                   }
+                } else if (decl.id.name === 'UniformsLib' && decl.init.type === 'ObjectExpression') {
+                  for (const prop of decl.init.properties) {
+                    if (prop.type === 'Property' && prop.key && UNUSED_UNIFORMS_LIB_KEYS.has(prop.key.name || prop.key.value)) {
+                      edits.push({ start: prop.value.start, end: prop.value.end, text: '{}' });
+                    }
+                  }
                 } else if (
                   node.declarations.length === 1 &&
                   decl.init.type === 'Literal' &&
@@ -856,6 +1149,7 @@ function createBundleSlimPlugin() {
           }
         }
         collectPureWarnEdits(ast, edits, edits.slice());
+        collectUnusedTypeFlagEdits(ast, edits, edits.slice());
         let out = applySourceEdits(code, edits);
         out = out.replace(/\/\* glsl \*\/\s*`([^`]*)`/g, (_, glsl) => `\`${minifyGlsl(glsl)}\``);
         return { code: out, map: null };
@@ -873,14 +1167,15 @@ function createBundleSlimPlugin() {
           for (let i = 0; i < node.quasis.length; i++) {
             const q = node.quasis[i];
             const raw = q.value.raw;
-            if (!raw.includes('\n') && !raw.includes('<!--') && !raw.includes('  ') && !raw.includes(' />')) continue;
+            if (!raw.includes('\n') && !raw.includes('<!--') && !raw.includes('  ') && !raw.includes(' />') && !raw.includes('style="')) continue;
             let compact = raw
               .replace(/<!--[\s\S]*?-->/g, '')
               .replace(/>\s+</g, '><')
               .replace(/\r?\n[ \t]+/g, ' ')
               .replace(/[ \t]+\r?\n/g, ' ')
               .replace(/[ \t]{2,}/g, ' ')
-              .replace(/ \/>/g, '/>');
+              .replace(/ \/>/g, '/>')
+              .replace(/style="([^"]*)"/g, (_, st) => `style="${st.replace(/:\s+/g, ':').replace(/;\s+/g, ';').replace(/;$/, '')}"`);
             if (i === 0) compact = compact.replace(/^\s+</, '<');
             if (i === node.quasis.length - 1) compact = compact.replace(/>\s+$/, '>');
             if (compact !== raw) {
@@ -958,6 +1253,17 @@ export default defineConfig({
               test: (id) =>
                 /[\\/]src[\\/]data[\\/]/.test(id) && !/[\\/]initialState\.js$/.test(id),
               priority: 25
+            },
+            {
+              name: 'game-engine',
+              test: (id) =>
+                /[\\/]src[\\/]engine[\\/]/.test(id) || /[\\/]src[\\/]data[\\/]initialState\.js$/.test(id),
+              priority: 22
+            },
+            {
+              name: 'ui-sheets',
+              test: /[\\/]src[\\/]ui[\\/](sheetViews|p1Views|p2Views|ordersView|marketView|villagerPortrait|offlineView|annualReportView|icons)\.js$/,
+              priority: 20
             }
           ]
         }

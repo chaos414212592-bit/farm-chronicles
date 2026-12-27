@@ -1,6 +1,6 @@
 {
-  "roundNumber": 13,
-  "plannedAt": "2026-12-27T11:04:01.086Z",
+  "roundNumber": 14,
+  "plannedAt": "2026-12-27T11:42:36.457Z",
   "mode": "balanced",
   "requiresHumanReview": false,
   "humanCheckpointEvery": 3,
@@ -16,69 +16,13 @@
   },
   "selected": [
     {
-      "id": "evo-perf-11",
-      "title": "样式表无损瘦身（129.24 KB 压降至 <=122 KB，去重媒体查询/死令牌与重复声明块）",
+      "id": "evo-perf-12",
+      "title": "UI 抽屉视图拆包（ui-sheets 独立 chunk）与 p1Views/p2Views/ordersView/marketView 公共模板无损压降",
       "perspective": "perf",
       "kind": "exploit",
       "status": "open",
-      "severity": "medium",
-      "expectedGain": 3.2,
-      "riskCost": 1,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "perf"
-      ],
-      "sources": [
-        "review-panel"
-      ],
-      "nominationKeys": [
-        "review-panel:perf"
-      ],
-      "filesHint": [
-        "src/styles/tokens.css",
-        "src/styles/hud.css",
-        "src/styles/sheets.css",
-        "src/styles/p1.css",
-        "src/styles/p2.css",
-        "src/styles/orders.css",
-        "src/styles/fx.css"
-      ],
-      "rationale": "当前 dist CSS 达 129.24 KB（距 130 KB 仅余 0.76 KB），清理死令牌、重复 keyframes 与分散媒体查询可压降至 <=122 KB，同步降 gzip 并为后续迭代留足空间。",
-      "acceptanceCriteria": [
-        "dist CSS <= 122 KB 且 gzip 净降 >= 2 KB",
-        "保留 overscroll-behavior:none、eco-mode 去模糊、z-index 层序与双视口零回退",
-        "npm test 与 npm run build 全绿"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel",
-      "score": 7.6347,
-      "scoreBreakdown": {
-        "ucbWeight": 1.6454,
-        "expectedGain": 3.2,
-        "riskCost": 1,
-        "valueRatio": 3.2,
-        "severityMult": 1,
-        "stalenessBoost": 1.45,
-        "antiRepeatFactor": 1,
-        "consensusCount": 1,
-        "consensusBoost": 1
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-1-perf",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "evo-perf-10",
-      "title": "S2 建筑子模块共享几何池复用与 TextureFactory 程序化贴图工厂去重瘦身",
-      "perspective": "perf",
-      "kind": "exploit",
-      "status": "open",
-      "severity": "medium",
-      "expectedGain": 3.5,
+      "severity": "high",
+      "expectedGain": 4.4,
       "riskCost": 1.1,
       "consensusCount": 1,
       "nominatedBy": [
@@ -91,28 +35,81 @@
         "review-panel:perf"
       ],
       "filesHint": [
-        "src/world3d/buildings/s2Buildings.js",
-        "src/world3d/TextureFactory.js"
+        "vite.config.js",
+        "src/ui/p1Views.js",
+        "src/ui/p2Views.js",
+        "src/ui/ordersView.js",
+        "src/ui/marketView.js"
       ],
-      "rationale": "将 s2Buildings.js 139 处未池化 Geometry 接入 buildingHelpers.js 共享几何池，并抽提 TextureFactory.js 重复贴图/材质样板为公共工厂，在 world3d chunk 无损节省 ~8 KB gzip。",
+      "rationale": "当前 index chunk 已达 425.09 KB 逼近 440 KB 红线；在 vite.config.js 增设 ui-sheets 分包并将四大抽屉视图的重复卡片/胶囊/标题条抽提公共辅助，可将最大 JS chunk 压降至 <=320 KB 并净减 >=6-8 KB gzip。",
       "acceptanceCriteria": [
-        "s2Buildings.js 全面复用共享几何池且零未共享泄漏",
-        "TextureFactory.js 保持 seededRand 像素输出等价及 Node 无 DOM 安全",
-        "world3d chunk 体积与总 gzip 净降且全测试绿"
+        "dist 最大 JS chunk <= 340 KB（远离 440 KB 红线），JS chunk 数 >= 6",
+        "四大视图渲染快照 100% 语义等价，总 gzip 净降 >= 5 KB，npm test 全绿"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "review-panel",
-      "score": 7.5912,
+      "score": 10.3383,
       "scoreBreakdown": {
-        "ucbWeight": 1.6454,
-        "expectedGain": 3.5,
+        "ucbWeight": 1.5581,
+        "expectedGain": 4.4,
         "riskCost": 1.1,
-        "valueRatio": 3.1818,
-        "severityMult": 1,
+        "valueRatio": 4,
+        "severityMult": 1.3,
         "stalenessBoost": 1.45,
-        "antiRepeatFactor": 1,
+        "antiRepeatFactor": 0.88,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-1-perf",
+      "executionMode": "parallel"
+    },
+    {
+      "id": "evo-perf-14",
+      "title": "数据表紧凑编码（villagerRoster/villagerStories/solarAlmanac 重复键名压降与零损耗解码）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.2,
+      "riskCost": 1.1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:perf"
+      ],
+      "filesHint": [
+        "src/data/villagerRoster.js",
+        "src/data/villagerStories.js",
+        "src/data/solarAlmanac.js"
+      ],
+      "rationale": "game-data chunk 占 60.25 KB gzip；通过紧凑数组元组表 + 启动一次性零损耗还原对象，保持 120 社员/24 农谚/30 故事 100% 相同运行时结构同时大幅压降 gzip。",
+      "acceptanceCriteria": [
+        "game-data chunk gzip 净降 >= 6-10 KB",
+        "运行时导出数据结构与 120 名社员/24 农谚/30 故事深比较 100% 一致，全量单测通过"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel",
+      "score": 9.8684,
+      "scoreBreakdown": {
+        "ucbWeight": 1.5581,
+        "expectedGain": 4.2,
+        "riskCost": 1.1,
+        "valueRatio": 3.8182,
+        "severityMult": 1.3,
+        "stalenessBoost": 1.45,
+        "antiRepeatFactor": 0.88,
         "consensusCount": 1,
         "consensusBoost": 1
       },
@@ -123,67 +120,75 @@
       "executionMode": "parallel"
     },
     {
-      "id": "evo-balance-06",
-      "title": "实装 S2 家庭联产承包责任制（contract_responsibility）分田包干到户定额与季末超产结算机制",
-      "perspective": "balance",
+      "id": "evo-player-12",
+      "title": "年度丰收志纪念战报与一键分享摘要（年末结算/村志页图文评级与纯文本战报复制）",
+      "perspective": "player",
       "kind": "explore",
       "status": "open",
       "severity": "high",
-      "expectedGain": 4.5,
-      "riskCost": 1.6,
+      "expectedGain": 4.2,
+      "riskCost": 1.2,
       "consensusCount": 1,
       "nominatedBy": [
-        "balance"
+        "player"
       ],
       "sources": [
         "review-panel"
       ],
       "nominationKeys": [
-        "review-panel:balance"
+        "review-panel:player"
       ],
       "filesHint": [
-        "src/engine/contractPlots.js",
-        "src/engine/sim/termAdvance.js",
+        "src/engine/annualReport.js",
+        "src/ui/annualReportView.js",
         "src/ui/sheetViews.js",
-        "src/ui/controllers/drawerController.js",
-        "tests/contractPlots.test.js"
+        "tests/annualReport.test.js"
       ],
-      "rationale": "将 era2Preview.js 中的 ERA2_CONTRACT_RULES 落盘为真实可玩机制：研发 contract_responsibility 后可指派社员包干责任田，按田块等级核定定额并在季末结算超产工分与士气红利。",
+      "rationale": "为放置种田玩家提供年末与时代传承的情感高光：聚合当年收粮、红旗、五星社员、集市成交与联产超产生成 S/A/B/C 丰收志评级卡片与可一键复制微信分享文本。",
       "acceptanceCriteria": [
-        "新增 ensureContractState 与包干指派/解除接口",
-        "季末结算按达标/超产发放额外工分与士气红利，未研发科技零副作用",
-        "contractPlots.test.js 与全量单测全绿、三策略 AI 100% 通关"
+        "annualReport.js 确定性计算年度/累计丰收志评级、高光人物与微信分享纯文本",
+        "村志面板集成年度丰收志预览与复制触发，tests/annualReport.test.js 与全量单测全绿"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "review-panel",
-      "score": 8.0538,
+      "score": 10.6503,
       "scoreBreakdown": {
-        "ucbWeight": 1.7263,
-        "expectedGain": 4.5,
-        "riskCost": 1.6,
-        "valueRatio": 2.8125,
+        "ucbWeight": 1.6143,
+        "expectedGain": 4.2,
+        "riskCost": 1.2,
+        "valueRatio": 3.5,
         "severityMult": 1.3,
         "stalenessBoost": 1.45,
-        "antiRepeatFactor": 0.88,
+        "antiRepeatFactor": 1,
         "consensusCount": 1,
         "consensusBoost": 1
       },
       "sequential": false,
       "conflictWith": [],
       "conflictFiles": [],
-      "workerSlot": "slot-3-balance",
+      "workerSlot": "slot-3-player",
       "executionMode": "parallel"
     }
   ],
   "deferredTop5": [
     {
+      "id": "evo-player-13",
+      "title": "移动端省电/高清画质切换轻反馈与省电护栏全回归测试加固",
+      "perspective": "player",
+      "kind": "exploit",
+      "score": 7.9585,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
       "id": "evo-visual-10",
       "title": "成熟金穗摇曳微光与水车/水田生态微动精修（零 GC / 零新增 Draw Call）",
       "perspective": "visual",
       "kind": "explore",
-      "score": 6.712,
+      "score": 7.6576,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -193,41 +198,33 @@
       "title": "斜坡地块选中光环 polygonOffset 防埋地贴合与 390×844 竖屏底栏微抛光",
       "perspective": "visual",
       "kind": "exploit",
-      "score": 6.5514,
+      "score": 7.4743,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
     },
     {
-      "id": "evo-balance-07",
-      "title": "补齐联产承包工坊 +15% 加工工分、油菜榨油增益（oilYieldBonus）及 S1→S2 过渡农作公社订单",
+      "id": "evo-balance-08",
+      "title": "旧存档全版本向后兼容、Era1→Era2 时代传承全链路与 NaN 边界自愈护盾",
       "perspective": "balance",
       "kind": "exploit",
-      "score": 6.0999,
+      "score": 7.2215,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-perf-13",
+      "title": "TerrainAndFoliage/BuildingModels/villagerGeometries 共享几何表与参数化去重瘦身",
+      "perspective": "perf",
+      "kind": "exploit",
+      "score": 6.868,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
     }
   ],
   "perspectiveSnapshot": {
-    "balance": {
-      "id": "balance",
-      "name": "数值与系统策划",
-      "focus": "AI 跑局曲线、资源闭环、系统利用率",
-      "baseWeight": 1.18,
-      "pulls": 6,
-      "ewmaReward": 0.8502,
-      "reworkCount": 0,
-      "acceptedCount": 6,
-      "revertedCount": 0,
-      "lastPulledRound": 12,
-      "explorationBonus": 0.6127,
-      "reworkPenalty": 0,
-      "rawUcb": 1.4629,
-      "ucbScore": 1.7263,
-      "acceptRate": 1,
-      "rank": 1
-    },
     "visual": {
       "id": "visual",
       "name": "3D 美术、动画与 UI 手感",
@@ -239,30 +236,30 @@
       "acceptedCount": 10,
       "revertedCount": 0,
       "lastPulledRound": 12,
-      "explorationBonus": 0.4888,
+      "explorationBonus": 0.4939,
       "reworkPenalty": 0,
-      "rawUcb": 1.2778,
-      "ucbScore": 1.6611,
+      "rawUcb": 1.2829,
+      "ucbScore": 1.6677,
+      "acceptRate": 1,
+      "rank": 1
+    },
+    "balance": {
+      "id": "balance",
+      "name": "数值与系统策划",
+      "focus": "AI 跑局曲线、资源闭环、系统利用率",
+      "baseWeight": 1.19,
+      "pulls": 7,
+      "ewmaReward": 0.7976,
+      "reworkCount": 0,
+      "acceptedCount": 7,
+      "revertedCount": 0,
+      "lastPulledRound": 13,
+      "explorationBonus": 0.5791,
+      "reworkPenalty": 0,
+      "rawUcb": 1.3767,
+      "ucbScore": 1.6383,
       "acceptRate": 1,
       "rank": 2
-    },
-    "perf": {
-      "id": "perf",
-      "name": "工程性能与首屏加载",
-      "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
-      "baseWeight": 1.27,
-      "pulls": 9,
-      "ewmaReward": 0.7829,
-      "reworkCount": 0,
-      "acceptedCount": 9,
-      "revertedCount": 0,
-      "lastPulledRound": 11,
-      "explorationBonus": 0.5127,
-      "reworkPenalty": 0,
-      "rawUcb": 1.2956,
-      "ucbScore": 1.6454,
-      "acceptRate": 1,
-      "rank": 3
     },
     "player": {
       "id": "player",
@@ -275,16 +272,34 @@
       "acceptedCount": 11,
       "revertedCount": 0,
       "lastPulledRound": 12,
-      "explorationBonus": 0.468,
+      "explorationBonus": 0.4729,
       "reworkPenalty": 0,
-      "rawUcb": 1.2089,
-      "ucbScore": 1.6078,
+      "rawUcb": 1.2138,
+      "ucbScore": 1.6143,
+      "acceptRate": 1,
+      "rank": 3
+    },
+    "perf": {
+      "id": "perf",
+      "name": "工程性能与首屏加载",
+      "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
+      "baseWeight": 1.29,
+      "pulls": 11,
+      "ewmaReward": 0.735,
+      "reworkCount": 0,
+      "acceptedCount": 11,
+      "revertedCount": 0,
+      "lastPulledRound": 13,
+      "explorationBonus": 0.4729,
+      "reworkPenalty": 0,
+      "rawUcb": 1.2079,
+      "ucbScore": 1.5581,
       "acceptRate": 1,
       "rank": 4
     }
   },
   "committed": true,
   "verdict": "ACCEPT",
-  "totalDelta": 0,
-  "committedAt": "2026-12-27T11:42:08.683Z"
+  "totalDelta": 0.04,
+  "committedAt": "2026-12-27T12:12:09.354Z"
 }

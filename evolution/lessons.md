@@ -62,3 +62,6 @@
 
 - **Round 13 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.00`，涉及任务：`evo-perf-11`(perf)、`evo-perf-10`(perf)、`evo-balance-06`(balance)）
   - 合并跨文件重复CSS与清理死令牌可将样式压回121.5KB安全区；新增大型玩法(联产承包)须与共享几何/CSS/UI瘦身同轮并发才能在稳守总分同时持续扩充玩法深度。
+
+- **Round 14 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.04`，涉及任务：`evo-perf-12`(perf)、`evo-perf-14`(perf)、`evo-player-12`(player)）
+  - 将 UI 抽屉与引擎拆为 ui-sheets + game-engine 并配合无环单向依赖，可把入口 chunk 压降 77% 并进一步释放 Three.js 死代码树摇空间。

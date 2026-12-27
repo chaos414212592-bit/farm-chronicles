@@ -1,52 +1,19 @@
 // 1960s–70s 青禾村百人社员名录（120 名独立具名社员 + 共享 2D/3D 外观 DNA 契约）
-// 采用列式紧凑编码 + 启动时无损展开，保持与原 120 名社员全部字段/数值 100% 字节级等价。
+// 采用混合基数 Base90 紧凑 DNA 编码（每名社员 7 字节）+ 启动时一次性无损展开，100% 字节级等价。
+
+const sp = (s) => s.split(' ');
 
 export const APPEARANCE_ENUMS = {
-  skin: ['fair', 'warm', 'tan', 'bronze'],
-  hairStyle: [
-    'short_crop',
-    'side_part',
-    'twin_braids',
-    'single_braid',
-    'bun',
-    'bob',
-    'balding_elder',
-    'crew'
-  ],
-  hairColor: ['ink_black', 'charcoal', 'warm_brown', 'silver_grey'],
-  hat: [
-    'straw_conical',
-    'straw_brim',
-    'liberation_cap',
-    'blue_worker_cap',
-    'towel_wrap',
-    'red_kerchief',
-    'none'
-  ],
-  outfitStyle: [
-    'mao_jacket',
-    'cotton_vest',
-    'floral_blouse',
-    'work_overalls',
-    'tech_shirt',
-    'apron_tunic'
-  ],
-  outfitColor: [
-    'indigo_blue',
-    'army_green',
-    'terracotta_red',
-    'slate_grey',
-    'ochre_cotton',
-    'cream_shirt',
-    'forest_green',
-    'plum_floral',
-    'navy_blue',
-    'mustard_cloth'
-  ],
-  pantsColor: ['deep_navy', 'charcoal', 'khaki', 'olive', 'indigo'],
-  accessory: ['red_scarf', 'towel_neck', 'satchel', 'glasses', 'mustache', 'none'],
-  tool: ['hoe', 'shovel', 'sickle', 'bucket', 'clipboard', 'basket'],
-  expression: ['smile', 'determined', 'gentle', 'cheerful']
+  skin: sp('fair warm tan bronze'),
+  hairStyle: sp('short_crop side_part twin_braids single_braid bun bob balding_elder crew'),
+  hairColor: sp('ink_black charcoal warm_brown silver_grey'),
+  hat: sp('straw_conical straw_brim liberation_cap blue_worker_cap towel_wrap red_kerchief none'),
+  outfitStyle: sp('mao_jacket cotton_vest floral_blouse work_overalls tech_shirt apron_tunic'),
+  outfitColor: sp('indigo_blue army_green terracotta_red slate_grey ochre_cotton cream_shirt forest_green plum_floral navy_blue mustard_cloth'),
+  pantsColor: sp('deep_navy charcoal khaki olive indigo'),
+  accessory: sp('red_scarf towel_neck satchel glasses mustache none'),
+  tool: sp('hoe shovel sickle bucket clipboard basket'),
+  expression: sp('smile determined gentle cheerful')
 };
 
 export const TOOL_LABELS = {
@@ -62,9 +29,9 @@ const ENUM_SETS = Object.fromEntries(
   Object.entries(APPEARANCE_ENUMS).map(([key, vals]) => [key, new Set(vals)])
 );
 
-const AGE_GROUPS = ['adult', 'youth', 'elder'];
-const TIER_LIST = ['strong', 'half', 'tech', 'elder'];
-const B64 = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_';
+const AGE_GROUPS = sp('adult youth elder');
+const TIER_LIST = sp('strong half tech elder');
+const RADICES = [2, 3, 4, 41, 4, 8, 4, 7, 6, 10, 5, 6, 6, 4, 21, 22];
 
 // 120 名社员文本列（name|role|bio，按编号 001–120 顺序严格保留）
 const ROSTER_TEXT = `陈大柱|生产队长|扛过铁锹带过队，全村人心里最踏实的主心骨。
@@ -188,53 +155,63 @@ const ROSTER_TEXT = `陈大柱|生产队长|扛过铁锹带过队，全村人心
 宁铁锤|修桥能手|青禾古渠上那座结实石板桥，就是他带头架起来的。
 岳秀华|生产副队长|统筹派工条理清晰，和陈大柱一文一武撑起全队。`;
 
-// 每位社员 16 字符紧凑属性与外观 DNA 编码：
-// [0]gender [1]ageGroup [2]tier [3]efficiency(B64+75)/100
-// [4..13]10 项 appearance 枚举索引 [14]scaleH(B64+85)/100 [15]scaleW(B64+85)/100
+// 每位社员 7 字符 Base90 混合基数紧凑 DNA 编码（取代 16 字符展开串，净省 >1 KB raw）：
+// 按 RADICES 顺序打包 gender/ageGroup/tier/efficiency/10 项 appearance/bodyScale.h/bodyScale.w
 const ROSTER_CODES =
-  '000E2002013111lm000u3700100101kl000u2014331510mn000p1103080503ij100u1205220021eb100p0401564552ca01101700142053551110022129455344102z0506450342d8023f3631131430bd' +
-  '000w3004113111no000t1110004502hg100v1201061101fc000x2702013211lk000w3716342103np100r0300270553b9012y0106452340ga102z0406400242c9002A2003381113ji100s1415574520bb' +
-  '0119272119253345111b020642004375000v2013141511jk102z0301453242d9000u3704130131ln111a120554455066002B1102413341ie112x052600024396023k2633031442cf100s1401591530cd' +
-  '000w3014331101ko100v2300120123ge023l3030042400dc102A0506454242b8023i1634531452ag100w1502013011fb000x3716161111np102w0326200253c9002A2103300531jh123f14352715528a' +
-  '000u2001363111kl111a020022455355012y0113450342fa100t1400500530db000v3011042410kl123g143653455279002B2703381201jj100r1405550133cf000w3004143551mn111c050649004065' +
-  '000u2711332111kk100v1305080521eb023h3630101430ac102x0306460342c7002z1102453242hd100s1211204500ca0119200016252356112y020145023196023j3031063402de100t1425290553dc' +
-  '000x3704381111np100q0406544152ba0118102013200334123i143056155298000v2002013501kj102B0501400341d9000u3713121110jm111a020126455365002A2103080211kj123e24330315518b' +
-  '000w3004313511mn100s1311520123dc012x0006402240ea100x1202013001gd023h2631142450ab102w0516030342b9000v3700000101ll1119032525455355012z0106031342g9100t2400580131ed' +
-  '111a120152253354123g14360715529c000w3000113501kl1117121524055034002A1111452242ie100s0300264523ca023k2633341410ce102z0406450342b9000v2702180111lm111b052149323375' +
-  '000t3014042500ik123h2430591552890118270110400347100u1205313111fc002B1103330231jh112y0306420340a6000x3704101153np100r1411563530ce023f36340314019c100q0306274522b9' +
-  '002y1001413331hd111a050625004265023j3034331401ej100v2200540521eb000x3712313111mo123g14312045008a012x1103480113fd1119020029455354000w2000143103jj102z0306451242c8' +
-  '000u3701162131lm100u1205020503db023k3636031411ch100r1425571530bd111b050201324375112y0206400343a7002A1111062222if123i14315445509a000w3703391111ln100x1503000241fb';
+  '*I?B`D$b02xk&$YT>]H%$9Y=^Wq#|#w^nW5#eLc,H5|aNp:w*.z;i*M;P2O=oP8`;Vd3e3X+B_5-$]qM)d}#' +
+  'V*cvoZ5:ky%/0$/>4/u-$+}sp(N5FOQ_+J-)MZgfP8HVRXt}&v|0s|Q5`GR[@8+Suf:Do;{@gkJ)$vJcf[P8' +
+  'U%(2m&$8LHY+m;:P39:$(JpI5Oz=fyWxVs3-d]SyQ5wtot7-${o2>b[5g5][jv3Z^@qqS8kP38il3=%4?1_5' +
+  '5~DYw0$fHfcYG8l]I)}}&J/[bO:Dng#ZE%$EO>j?l;#3pr,J-/uTg{T5+L.<4*$jP[bR=DnX)jW%(Swa2xN5' +
+  ';aj`5-$t41Har;ZA9B)&$|w`_yZ5H)lQ8k398m/XJ8xK#05z&*)YJjQ5F|JIZ7+]PS_2}=8`%nep3Z.1I%U5' +
+  '5M#|t0${,ri0K5mM2{r3+_)J~UCD)`{=H)$Ej=rrV8(`y|n&$[hP,@l;GZAz|}&?N&T68D/uRh5-$6PC-sQ5' +
+  'cj0U{F-$mx?ua5`~McNj3$DPRiG8xN+Kn*$EbxRKi;KXg~-M-f#iweU5uYlD*m;clCLR=D+AtJ4-$aXSt$d;' +
+  '}8aR9}&T+<H+Q5q6e+Ws3$2vifP8NvJ~)*$~QDXao;:X=)0#$I;xX=ADOcfh95+PG?cnW55fZP:$(Np^a<}=' +
+  'Y[9ot0$RxY+yN5c{.W4e31,$.(K5M;hf)w&1d72[l;~|>rfp3|}m}X[5BItLv0$,(`~P=D3#`AmG-Dz~9=i;' +
+  '=2W?J,$:#H:^P8y_M;l&$x3rTnW5$6A}At3rV%K|N5STUF]o;ts114}=x3s@9}&#M2>VCDbRY-r-$bgC24b5';
 
 const E = APPEARANCE_ENUMS;
 
+function decodeDna(str, offset) {
+  let n = 0;
+  for (let k = 6; k >= 0; k--) {
+    const c = str.charCodeAt(offset + k);
+    n = n * 90 + (c > 92 ? c - 37 : c > 39 ? c - 36 : c - 35);
+  }
+  const v = new Array(16);
+  for (let i = 15; i >= 0; i--) {
+    v[i] = n % RADICES[i];
+    n = Math.floor(n / RADICES[i]);
+  }
+  return v;
+}
+
 export const VILLAGER_ROSTER = ROSTER_TEXT.split('\n').map((line, idx) => {
   const [name, role, bio] = line.split('|');
-  const o = idx * 16;
-  const c = ROSTER_CODES;
+  const d = decodeDna(ROSTER_CODES, idx * 7);
   return {
     rosterId: `char_${String(idx + 1).padStart(3, '0')}`,
     name,
-    gender: c[o] === '0' ? 'm' : 'f',
-    ageGroup: AGE_GROUPS[+c[o + 1]],
+    gender: d[0] ? 'f' : 'm',
+    ageGroup: AGE_GROUPS[d[1]],
     role,
-    tier: TIER_LIST[+c[o + 2]],
-    efficiency: (B64.indexOf(c[o + 3]) + 75) / 100,
+    tier: TIER_LIST[d[2]],
+    efficiency: (d[3] + 75) / 100,
     bio,
     appearance: {
-      skin: E.skin[+c[o + 4]],
-      hairStyle: E.hairStyle[+c[o + 5]],
-      hairColor: E.hairColor[+c[o + 6]],
-      hat: E.hat[+c[o + 7]],
-      outfitStyle: E.outfitStyle[+c[o + 8]],
-      outfitColor: E.outfitColor[+c[o + 9]],
-      pantsColor: E.pantsColor[+c[o + 10]],
-      accessory: E.accessory[+c[o + 11]],
-      tool: E.tool[+c[o + 12]],
+      skin: E.skin[d[4]],
+      hairStyle: E.hairStyle[d[5]],
+      hairColor: E.hairColor[d[6]],
+      hat: E.hat[d[7]],
+      outfitStyle: E.outfitStyle[d[8]],
+      outfitColor: E.outfitColor[d[9]],
+      pantsColor: E.pantsColor[d[10]],
+      accessory: E.accessory[d[11]],
+      tool: E.tool[d[12]],
       bodyScale: {
-        h: (B64.indexOf(c[o + 14]) + 85) / 100,
-        w: (B64.indexOf(c[o + 15]) + 85) / 100
+        h: (d[14] + 88) / 100,
+        w: (d[15] + 89) / 100
       },
-      expression: E.expression[+c[o + 13]]
+      expression: E.expression[d[13]]
     }
   };
 });

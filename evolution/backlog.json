@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T11:42:08.687Z",
+  "updatedAt": "2026-12-27T12:12:09.358Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -1984,6 +1984,219 @@
       "source": "review-panel",
       "completedRound": 13,
       "lastOutcome": "ACCEPT"
+    },
+    {
+      "id": "evo-perf-12",
+      "title": "UI 抽屉视图拆包（ui-sheets 独立 chunk）与 p1Views/p2Views/ordersView/marketView 公共模板无损压降",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "done",
+      "severity": "high",
+      "expectedGain": 4.4,
+      "riskCost": 1.1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:perf"
+      ],
+      "filesHint": [
+        "vite.config.js",
+        "src/ui/p1Views.js",
+        "src/ui/p2Views.js",
+        "src/ui/ordersView.js",
+        "src/ui/marketView.js"
+      ],
+      "rationale": "当前 index chunk 已达 425.09 KB 逼近 440 KB 红线；在 vite.config.js 增设 ui-sheets 分包并将四大抽屉视图的重复卡片/胶囊/标题条抽提公共辅助，可将最大 JS chunk 压降至 <=320 KB 并净减 >=6-8 KB gzip。",
+      "acceptanceCriteria": [
+        "dist 最大 JS chunk <= 340 KB（远离 440 KB 红线），JS chunk 数 >= 6",
+        "四大视图渲染快照 100% 语义等价，总 gzip 净降 >= 5 KB，npm test 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 1,
+      "lastTouchedRound": 14,
+      "source": "review-panel",
+      "completedRound": 14,
+      "lastOutcome": "ACCEPT"
+    },
+    {
+      "id": "evo-perf-14",
+      "title": "数据表紧凑编码（villagerRoster/villagerStories/solarAlmanac 重复键名压降与零损耗解码）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "done",
+      "severity": "high",
+      "expectedGain": 4.2,
+      "riskCost": 1.1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:perf"
+      ],
+      "filesHint": [
+        "src/data/villagerRoster.js",
+        "src/data/villagerStories.js",
+        "src/data/solarAlmanac.js"
+      ],
+      "rationale": "game-data chunk 占 60.25 KB gzip；通过紧凑数组元组表 + 启动一次性零损耗还原对象，保持 120 社员/24 农谚/30 故事 100% 相同运行时结构同时大幅压降 gzip。",
+      "acceptanceCriteria": [
+        "game-data chunk gzip 净降 >= 6-10 KB",
+        "运行时导出数据结构与 120 名社员/24 农谚/30 故事深比较 100% 一致，全量单测通过"
+      ],
+      "createdRound": 0,
+      "attempts": 1,
+      "lastTouchedRound": 14,
+      "source": "review-panel",
+      "completedRound": 14,
+      "lastOutcome": "ACCEPT"
+    },
+    {
+      "id": "evo-perf-13",
+      "title": "TerrainAndFoliage/BuildingModels/villagerGeometries 共享几何表与参数化去重瘦身",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.8,
+      "riskCost": 1.1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:perf"
+      ],
+      "filesHint": [
+        "src/world3d/TerrainAndFoliage.js",
+        "src/world3d/BuildingModels.js",
+        "src/world3d/villager/villagerGeometries.js"
+      ],
+      "rationale": "收拢地形植被、通用建筑壳与社员骨骼几何体的重复样板，全部共享几何标记 userData.shared = true，进一步压降 world3d gzip 并守住 0 超大模块。",
+      "acceptanceCriteria": [
+        "world3d chunk gzip 净降 >= 3-5 KB，全部共享几何带 userData.shared = true",
+        "零新增 Draw Call / 零 transmission / 零 disposeGroup 泄漏，全部 world3d 单测通过"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel"
+    },
+    {
+      "id": "evo-player-12",
+      "title": "年度丰收志纪念战报与一键分享摘要（年末结算/村志页图文评级与纯文本战报复制）",
+      "perspective": "player",
+      "kind": "explore",
+      "status": "done",
+      "severity": "high",
+      "expectedGain": 4.2,
+      "riskCost": 1.2,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:player"
+      ],
+      "filesHint": [
+        "src/engine/annualReport.js",
+        "src/ui/annualReportView.js",
+        "src/ui/sheetViews.js",
+        "tests/annualReport.test.js"
+      ],
+      "rationale": "为放置种田玩家提供年末与时代传承的情感高光：聚合当年收粮、红旗、五星社员、集市成交与联产超产生成 S/A/B/C 丰收志评级卡片与可一键复制微信分享文本。",
+      "acceptanceCriteria": [
+        "annualReport.js 确定性计算年度/累计丰收志评级、高光人物与微信分享纯文本",
+        "村志面板集成年度丰收志预览与复制触发，tests/annualReport.test.js 与全量单测全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 1,
+      "lastTouchedRound": 14,
+      "source": "review-panel",
+      "completedRound": 14,
+      "lastOutcome": "ACCEPT"
+    },
+    {
+      "id": "evo-player-13",
+      "title": "移动端省电/高清画质切换轻反馈与省电护栏全回归测试加固",
+      "perspective": "player",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.4,
+      "riskCost": 1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:player"
+      ],
+      "filesHint": [
+        "src/world3d/Engine3D.js",
+        "src/ui/controllers/feedbackController.js",
+        "tests/renderPerf.test.js"
+      ],
+      "rationale": "切换省电/高清画质时通过 toast 明确告知当前帧率与阴影策略，细化移动端待机降帧保护，并固化省电模式核心护栏回归单测（保持 getRenderBudgetStats 精确 7 键）。",
+      "acceptanceCriteria": [
+        "省电模式默认 30fps/512阴影/pixelRatio<=1.15/autoUpdate=false 全项由单测锁死",
+        "getRenderBudgetStats 精确保持 7 键，切换画质有清晰中文反馈，npm test 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel"
+    },
+    {
+      "id": "evo-balance-08",
+      "title": "旧存档全版本向后兼容、Era1→Era2 时代传承全链路与 NaN 边界自愈护盾",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.8,
+      "riskCost": 1.1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:balance"
+      ],
+      "filesHint": [
+        "src/engine/legacy.js",
+        "src/engine/sim/simCore.js",
+        "tests/saveCompat.test.js"
+      ],
+      "rationale": "随着自由集市、联产承包、出工日志升级等系统叠加，需在 simCore 与 legacy 补齐旧版存档迁移自愈、资源 NaN/负值夹紧与 Era1→Era2 传承全链路回归单测。",
+      "acceptanceCriteria": [
+        "simCore.js 提供零开销数值夹紧与旧存档字段自愈，Era1→Era2 传承无缝保留传承加成与图鉴",
+        "tests/saveCompat.test.js 覆盖 v1/v2 残缺存档迁移、离线结算顺序与边界自愈，全量单测全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel"
     }
   ]
 }
