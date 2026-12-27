@@ -37,11 +37,43 @@ function uniqueStrings(arr) {
   return Array.from(set);
 }
 
+function safeInt(v, fb = 0, min = 0, max = 1e9) {
+  const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+  if (!Number.isFinite(n)) return fb;
+  const i = Math.floor(n);
+  return i < min ? min : i > max ? max : i;
+}
+
+function sanitizeHistoryEntry(item) {
+  if (!item || typeof item !== 'object') return null;
+  return {
+    generation: safeInt(item.generation, 1, 1, 1e5),
+    endYear: safeInt(item.endYear, 1965, 1965, 9999),
+    endTerm: typeof item.endTerm === 'string' && item.endTerm.trim() ? item.endTerm.trim() : getSolarTerm(0).name,
+    pointsEarned: safeInt(item.pointsEarned, 0, 0, 1e7),
+    totalGrain: safeInt(item.totalGrain),
+    population: safeInt(item.population, 10, 1, 1e5),
+    redFlags: safeInt(item.redFlags, 0, 0, 1e5),
+    reputation: safeInt(item.reputation, 55, 0, 100),
+    victory: Boolean(item.victory)
+  };
+}
+
+function sanitizeLastAscension(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  return {
+    ...raw,
+    fromGeneration: safeInt(raw.fromGeneration, 1, 1, 1e5),
+    toGeneration: safeInt(raw.toGeneration, 2, 1, 1e5),
+    pointsEarned: safeInt(raw.pointsEarned, 0, 0, 1e7),
+    breakdown: Array.isArray(raw.breakdown) ? raw.breakdown : []
+  };
+}
+
 function normalizePerks(raw) {
   const out = {};
   for (const perk of LEGACY_PERKS) {
-    const lv = raw && typeof raw === 'object' ? Math.floor(Number(raw[perk.id]) || 0) : 0;
-    out[perk.id] = Math.max(0, Math.min(perk.maxLevel, lv));
+    out[perk.id] = raw && typeof raw === 'object' ? safeInt(raw[perk.id], 0, 0, perk.maxLevel) : 0;
   }
   return out;
 }
@@ -96,13 +128,14 @@ export function saveLegacyToStorage(legacyData, customStorage = null) {
   const store = resolveStorage(customStorage);
   if (!store || !legacyData || typeof legacyData !== 'object') return false;
   try {
+    const rawHist = Array.isArray(legacyData.eraHistory) ? legacyData.eraHistory : [];
     const payload = {
       version: LEGACY_VERSION,
-      generation: Math.max(1, Math.floor(Number(legacyData.generation) || 1)),
-      points: Math.max(0, Math.floor(Number(legacyData.points) || 0)),
-      lifetimePoints: Math.max(0, Math.floor(Number(legacyData.lifetimePoints) || 0)),
+      generation: safeInt(legacyData.generation, 1, 1, 1e5),
+      points: safeInt(legacyData.points),
+      lifetimePoints: safeInt(legacyData.lifetimePoints),
       perks: normalizePerks(legacyData.perks),
-      eraHistory: Array.isArray(legacyData.eraHistory) ? legacyData.eraHistory.slice(0, 20) : [],
+      eraHistory: rawHist.map(sanitizeHistoryEntry).filter(Boolean).slice(0, 20),
       archiveAlmanacIds: uniqueSortedNumbers(legacyData.archiveAlmanacIds),
       archiveStoryIds: uniqueStrings(legacyData.archiveStoryIds)
     };
@@ -122,31 +155,30 @@ function mergeLegacyRecords(base, incoming) {
   for (const perk of LEGACY_PERKS) {
     mergedPerks[perk.id] = Math.max(perksA[perk.id], perksB[perk.id]);
   }
-  const genA = Math.max(1, Math.floor(Number(a.generation) || 1));
-  const genB = Math.max(1, Math.floor(Number(b.generation) || 1));
+  const genA = safeInt(a.generation, 1, 1, 1e5);
+  const genB = safeInt(b.generation, 1, 1, 1e5);
   const useIncomingWallet = incoming != null && (genB > genA || (!base && incoming));
-  const points = useIncomingWallet
-    ? Math.max(0, Math.floor(Number(b.points) || 0))
-    : Math.max(0, Math.floor(Number(a.points ?? b.points) || 0));
-  const lifetimePoints = Math.max(
-    Math.floor(Number(a.lifetimePoints) || 0),
-    Math.floor(Number(b.lifetimePoints) || 0),
-    points
-  );
+  const aPts = safeInt(a.points, -1);
+  const bPts = safeInt(b.points);
+  const points = useIncomingWallet ? bPts : (aPts >= 0 ? aPts : bPts);
+  const lifetimePoints = Math.max(safeInt(a.lifetimePoints), safeInt(b.lifetimePoints), points);
 
   const historyMap = new Map();
   const pushHist = (list) => {
     if (!Array.isArray(list)) return;
     for (const item of list) {
-      if (!item || typeof item !== 'object') continue;
-      const key = `${item.generation || 0}:${item.endYear || 0}:${item.pointsEarned || 0}`;
-      if (!historyMap.has(key)) historyMap.set(key, { ...item });
+      const clean = sanitizeHistoryEntry(item);
+      if (!clean) continue;
+      const key = `${clean.generation}:${clean.endYear}:${clean.pointsEarned}`;
+      if (!historyMap.has(key)) historyMap.set(key, clean);
     }
   };
   pushHist(a.eraHistory);
+  pushHist(a.history);
   pushHist(b.eraHistory);
+  pushHist(b.history);
   const eraHistory = Array.from(historyMap.values())
-    .sort((x, y) => (y.generation || 0) - (x.generation || 0))
+    .sort((x, y) => y.generation - x.generation)
     .slice(0, 20);
 
   return {
@@ -164,12 +196,12 @@ function mergeLegacyRecords(base, incoming) {
       ...(Array.isArray(a.archiveStoryIds) ? a.archiveStoryIds : []),
       ...(Array.isArray(b.archiveStoryIds) ? b.archiveStoryIds : [])
     ]),
-    lastAscension: a.lastAscension || b.lastAscension || null,
+    lastAscension: sanitizeLastAscension(a.lastAscension) || sanitizeLastAscension(b.lastAscension) || null,
     runStats: {
-      totalGrainHarvested: Math.max(0, Math.floor(Number(a.runStats && a.runStats.totalGrainHarvested) || 0)),
-      peakPopulation: Math.max(1, Math.floor(Number(a.runStats && a.runStats.peakPopulation) || 10)),
-      ordersCompleted: Math.max(0, Math.floor(Number(a.runStats && a.runStats.ordersCompleted) || 0)),
-      festivalsCompleted: Math.max(0, Math.floor(Number(a.runStats && a.runStats.festivalsCompleted) || 0))
+      totalGrainHarvested: safeInt(a.runStats && a.runStats.totalGrainHarvested),
+      peakPopulation: safeInt(a.runStats && a.runStats.peakPopulation, 10, 1, 1e5),
+      ordersCompleted: safeInt(a.runStats && a.runStats.ordersCompleted, 0, 0, 1e6),
+      festivalsCompleted: safeInt(a.runStats && a.runStats.festivalsCompleted, 0, 0, 1e6)
     }
   };
 }
@@ -189,10 +221,10 @@ export function ensureLegacyState(state, savedLegacy) {
   if (curPop > merged.runStats.peakPopulation) {
     merged.runStats.peakPopulation = curPop;
   }
-  if (state.orderBoard && typeof state.orderBoard.completedCount === 'number') {
+  if (state.orderBoard && state.orderBoard.completedCount != null) {
     merged.runStats.ordersCompleted = Math.max(
       merged.runStats.ordersCompleted,
-      state.orderBoard.completedCount
+      safeInt(state.orderBoard.completedCount, 0, 0, 1e6)
     );
   }
   if (state.almanac && Array.isArray(state.almanac.collectedIds)) {
@@ -216,7 +248,7 @@ export function ensureLegacyState(state, savedLegacy) {
 export function recordLegacyHarvest(state, amount) {
   if (!state || typeof state !== 'object') return 0;
   const legacy = ensureLegacyState(state, null);
-  const add = Math.max(0, Math.round(Number(amount) || 0));
+  const add = safeInt(typeof amount === 'number' ? Math.round(amount) : amount, 0, 0, 1e9);
   legacy.runStats.totalGrainHarvested += add;
   return legacy.runStats.totalGrainHarvested;
 }
@@ -241,10 +273,10 @@ export function calculateChroniclePoints(state) {
   const legacy = state.legacy || createEmptyLegacyData();
   const runStats = legacy.runStats || {};
   const curPop = Array.isArray(state.villagers) ? state.villagers.length : 0;
-  const peakPop = Math.max(curPop, Number(runStats.peakPopulation) || 0);
-  const trackedHarvest = Math.max(0, Number(runStats.totalGrainHarvested) || 0);
-  const seasonHarvest = Math.max(0, Number(state.seasonGrainHarvested) || 0);
-  const surplusGrain = Math.max(0, Math.floor(Number(state.grain) || 0) - 460);
+  const peakPop = Math.max(curPop, safeInt(runStats.peakPopulation, 0, 0, 1e5));
+  const trackedHarvest = safeInt(runStats.totalGrainHarvested, 0, 0, 1e9);
+  const seasonHarvest = safeInt(state.seasonGrainHarvested, 0, 0, 1e9);
+  const surplusGrain = Math.max(0, safeInt(state.grain, 0, 0, 1e9) - 460);
   const effectiveGrain = Math.max(trackedHarvest, seasonHarvest + surplusGrain);
 
   // 产粮：前 5000 斤每 250 斤记 1 点（最多 20 点），之后每 500 斤记 1 点（柔和防膨胀）
@@ -253,26 +285,28 @@ export function calculateChroniclePoints(state) {
     : 20 + Math.floor((effectiveGrain - 5000) / 500);
 
   const popPts = Math.max(0, peakPop - 8) * 2;
-  const reputation = Math.max(0, Math.min(100, Math.round(Number(state.reputation ?? 55))));
+  const repRaw = typeof state.reputation === 'number' ? Math.round(state.reputation) : state.reputation;
+  const reputation = safeInt(repRaw, 55, 0, 100);
   const repPts = Math.floor(Math.max(0, reputation - 40) / 5);
-  const redFlags = Math.max(0, Math.floor(Number(state.redFlags) || 0));
+  const redFlags = safeInt(state.redFlags, 0, 0, 1e5);
   const flagPts = redFlags * 8;
   const milestonesDone = countCompletedStage1Milestones(state);
   const milestonePts = milestonesDone * 10;
-  const yearsElapsed = Math.max(0, Math.floor(Number(state.year) || 1965) - 1965);
+  const curYear = safeInt(state.year, 1965, 1965, 9999);
+  const yearsElapsed = Math.max(0, curYear - 1965);
   const yearPts = yearsElapsed * 3;
 
-  const almanacSet = new Set([
+  const almanacSet = new Set(uniqueSortedNumbers([
     ...(Array.isArray(legacy.archiveAlmanacIds) ? legacy.archiveAlmanacIds : []),
     ...(state.almanac && Array.isArray(state.almanac.collectedIds) ? state.almanac.collectedIds : [])
-  ]);
-  const storySet = new Set([
+  ]));
+  const storySet = new Set(uniqueStrings([
     ...(Array.isArray(legacy.archiveStoryIds) ? legacy.archiveStoryIds : []),
     ...(state.stories && Array.isArray(state.stories.unlockedIds) ? state.stories.unlockedIds : [])
-  ]);
+  ]));
   const collectionPts = Math.floor(almanacSet.size / 4) * 2 + Math.floor(storySet.size / 3) * 2;
 
-  const victoryBonus = Boolean(state.victoryAchieved || (state.year || 1965) >= 1978);
+  const victoryBonus = Boolean(state.victoryAchieved || curYear >= 1978);
   const victoryPts = victoryBonus ? 35 : 0;
 
   const breakdown = [
@@ -311,7 +345,7 @@ export function canAscendEra(state) {
   if (!state || typeof state !== 'object') {
     return { ok: false, reason: '无效存档状态', minYear: LEGACY_MIN_YEAR, currentYear: 1965, victoryAchieved: false, projectedPoints: 0 };
   }
-  const currentYear = Math.floor(Number(state.year) || 1965);
+  const currentYear = safeInt(state.year, 1965, 1965, 9999);
   const victoryAchieved = Boolean(state.victoryAchieved);
   const yearReached = currentYear >= LEGACY_MIN_YEAR;
   const calc = calculateChroniclePoints(state);
@@ -335,7 +369,7 @@ export function canAscendEra(state) {
 export function getLegacyPerkCost(perkId, currentLevel = 0) {
   const def = getLegacyPerkDef(perkId);
   if (!def) return null;
-  const lv = Math.max(0, Math.floor(Number(currentLevel) || 0));
+  const lv = safeInt(currentLevel, 0, 0, def.maxLevel);
   if (lv >= def.maxLevel) return null;
   return def.costs[lv];
 }
@@ -357,12 +391,12 @@ export function canPurchaseLegacyPerk(legacyOrState, perkId) {
   if (!legacy.perks || typeof legacy.perks !== 'object') {
     legacy.perks = normalizePerks(null);
   }
-  const currentLevel = Math.max(0, Math.min(def.maxLevel, Math.floor(Number(legacy.perks[perkId]) || 0)));
+  const currentLevel = safeInt(legacy.perks[perkId], 0, 0, def.maxLevel);
   if (currentLevel >= def.maxLevel) {
     return { ok: false, reason: '已升至满级', cost: null, currentLevel, maxLevel: def.maxLevel };
   }
   const cost = def.costs[currentLevel];
-  const points = Math.max(0, Math.floor(Number(legacy.points) || 0));
+  const points = safeInt(legacy.points, 0, 0, 1e9);
   if (points < cost) {
     return {
       ok: false,
@@ -395,10 +429,10 @@ export function purchaseLegacyPerk(legacyData, perkId, customStorage = null) {
   if (!check.ok || !def) {
     const msg = check.reason || '无法升级该村志传承';
     if (isState) legacyData.lastToast = msg;
-    return { ok: false, msg, perk: def, currentLevel: check.currentLevel, remainingPoints: legacy ? legacy.points : 0 };
+    return { ok: false, msg, perk: def, currentLevel: check.currentLevel, remainingPoints: legacy ? safeInt(legacy.points, 0) : 0 };
   }
 
-  legacy.points = Math.max(0, Math.floor(Number(legacy.points) || 0) - check.cost);
+  legacy.points = Math.max(0, safeInt(legacy.points, 0, 0, 1e9) - check.cost);
   legacy.perks[perkId] = check.nextLevel;
   saveLegacyToStorage(legacy, customStorage);
 
@@ -425,7 +459,7 @@ export function getLegacyBonuses(state) {
   const lv = (id) => {
     const def = getLegacyPerkDef(id);
     if (!def) return 0;
-    return Math.max(0, Math.min(def.maxLevel, Math.floor(Number(perks[id]) || 0)));
+    return safeInt(perks[id], 0, 0, def.maxLevel);
   };
   const val = (id, key, fallback = 0) => {
     const def = getLegacyPerkDef(id);
@@ -505,22 +539,24 @@ export function getAffordableLegacyPerkCount(state) {
 export function applyLegacyStarterBonuses(state) {
   if (!state || typeof state !== 'object') return state;
   const bonuses = getLegacyBonuses(state);
+  const safeNum = (v, fb) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
 
+  const cap = safeInt(state.grainCap, 2000, 300, 1e7);
+  state.grainCap = cap;
   if (bonuses.startGrain > 0) {
-    const cap = Number(state.grainCap) || 2000;
-    state.grain = Math.min(cap, (Number(state.grain) || 0) + bonuses.startGrain);
+    state.grain = Math.min(cap, Math.max(0, safeNum(state.grain, 0)) + bonuses.startGrain);
   }
   if (bonuses.startWorkpoints > 0) {
-    state.workpoints = (Number(state.workpoints) || 0) + bonuses.startWorkpoints;
+    state.workpoints = Math.max(0, safeNum(state.workpoints, 0)) + bonuses.startWorkpoints;
   }
   if (bonuses.startManure > 0) {
-    state.manure = (Number(state.manure) || 0) + bonuses.startManure;
+    state.manure = Math.max(0, safeNum(state.manure, 0)) + bonuses.startManure;
   }
   if (bonuses.startReputation > 0) {
-    state.reputation = Math.min(100, (Number(state.reputation) || 55) + bonuses.startReputation);
+    state.reputation = Math.min(100, Math.max(0, safeNum(state.reputation, 55)) + bonuses.startReputation);
   }
   if (bonuses.moraleFloorBonus > 0) {
-    state.morale = Math.min(100, (Number(state.morale) || 76) + Math.min(10, bonuses.moraleFloorBonus));
+    state.morale = Math.min(100, Math.max(0, safeNum(state.morale, 76)) + Math.min(10, bonuses.moraleFloorBonus));
   }
 
   if ((bonuses.starterExp > 0 || bonuses.starterStarBoostCount > 0) && Array.isArray(state.villagers)) {
@@ -567,7 +603,8 @@ export function buildNextEraState(currentState, createFreshStateFn, opts = {}) {
   }
 
   const calc = calculateChroniclePoints(currentState);
-  const nextGeneration = (prevLegacy.generation || 1) + 1;
+  const prevGen = safeInt(prevLegacy.generation, 1, 1, 1e5);
+  const nextGeneration = prevGen + 1;
 
   // 合并跨周目图鉴收藏（农谚 + 社员故事）
   const archiveAlmanacIds = uniqueSortedNumbers([
@@ -580,30 +617,30 @@ export function buildNextEraState(currentState, createFreshStateFn, opts = {}) {
   ]);
 
   const historyEntry = {
-    generation: prevLegacy.generation || 1,
-    endYear: Math.floor(Number(currentState.year) || 1965),
-    endTerm: getSolarTerm(currentState.termIndex || 0).name,
-    pointsEarned: calc.total,
-    totalGrain: calc.metrics.effectiveGrain,
-    population: calc.metrics.peakPop,
-    redFlags: calc.metrics.redFlags,
-    reputation: calc.metrics.reputation,
-    victory: calc.metrics.victoryBonus
+    generation: prevGen,
+    endYear: safeInt(currentState.year, 1965, 1965, 9999),
+    endTerm: getSolarTerm(safeInt(currentState.termIndex, 0, -1e6, 1e6)).name,
+    pointsEarned: safeInt(calc.total, 0, 0, 1e7),
+    totalGrain: safeInt(calc.metrics.effectiveGrain, 0, 0, 1e9),
+    population: safeInt(calc.metrics.peakPop, 10, 1, 1e5),
+    redFlags: safeInt(calc.metrics.redFlags, 0, 0, 1e5),
+    reputation: safeInt(calc.metrics.reputation, 55, 0, 100),
+    victory: Boolean(calc.metrics.victoryBonus)
   };
 
   const carriedLegacy = {
     version: LEGACY_VERSION,
     generation: nextGeneration,
-    points: prevLegacy.points + calc.total,
-    lifetimePoints: prevLegacy.lifetimePoints + calc.total,
+    points: safeInt(prevLegacy.points, 0, 0, 1e9) + historyEntry.pointsEarned,
+    lifetimePoints: safeInt(prevLegacy.lifetimePoints, 0, 0, 1e9) + historyEntry.pointsEarned,
     perks: normalizePerks(prevLegacy.perks),
     eraHistory: [historyEntry, ...prevLegacy.eraHistory].slice(0, 20),
     archiveAlmanacIds,
     archiveStoryIds,
     lastAscension: {
-      fromGeneration: prevLegacy.generation || 1,
+      fromGeneration: prevGen,
       toGeneration: nextGeneration,
-      pointsEarned: calc.total,
+      pointsEarned: historyEntry.pointsEarned,
       breakdown: calc.breakdown
     },
     runStats: {
@@ -615,11 +652,14 @@ export function buildNextEraState(currentState, createFreshStateFn, opts = {}) {
   };
 
   const fresh = createFreshStateFn();
+  if (!fresh || typeof fresh !== 'object') return null;
+  fresh.year = safeInt(fresh.year, 1965, 1965, 9999);
+  const startTermIdx = ((safeInt(fresh.termIndex, 2, -1e6, 1e6) % 24) + 24) % 24;
+  fresh.termIndex = startTermIdx;
   fresh.legacy = carriedLegacy;
-  fresh.legacy.runStats.peakPopulation = Array.isArray(fresh.villagers) ? fresh.villagers.length : 10;
+  fresh.legacy.runStats.peakPopulation = Math.max(1, Array.isArray(fresh.villagers) ? fresh.villagers.length : 10);
 
   // 将已保留的农谚与人物志图鉴无缝预载入新周目
-  const startTermIdx = ((Number(fresh.termIndex) || 0) % 24 + 24) % 24;
   const mergedAlmanacIds = uniqueSortedNumbers([...archiveAlmanacIds, startTermIdx]);
   fresh.legacy.archiveAlmanacIds = mergedAlmanacIds;
   fresh.almanac = {
@@ -654,13 +694,13 @@ export function buildNextEraState(currentState, createFreshStateFn, opts = {}) {
     : '可在「村志传承」页消费村志点点亮永久天赋。';
 
   if (Array.isArray(fresh.chronicle)) {
-    const term = getSolarTerm(fresh.termIndex || 0);
+    const term = getSolarTerm(startTermIdx);
     fresh.chronicle.unshift({
       stamp: `${fresh.year}年 · ${term.name}`,
       title: `第 ${nextGeneration} 世开篇 · 载入村志续新章`,
-      text: `第 ${historyEntry.generation} 世载入村志，获评 ${calc.total} 点村志点（现有 ${fresh.legacy.points} 点）！已承袭 ${mergedAlmanacIds.length} 张节气农谚与 ${archiveStoryIds.length} 篇人物志。${perkNote}`
+      text: `第 ${historyEntry.generation} 世载入村志，获评 ${historyEntry.pointsEarned} 点村志点（现有 ${fresh.legacy.points} 点）！已承袭 ${mergedAlmanacIds.length} 张节气农谚与 ${archiveStoryIds.length} 篇人物志。${perkNote}`
     });
   }
-  fresh.lastToast = `已开启第 ${nextGeneration} 世新周目！上世结算村志点 +${calc.total}（现有 ${fresh.legacy.points} 点）`;
+  fresh.lastToast = `已开启第 ${nextGeneration} 世新周目！上世结算村志点 +${historyEntry.pointsEarned}（现有 ${fresh.legacy.points} 点）`;
   return fresh;
 }

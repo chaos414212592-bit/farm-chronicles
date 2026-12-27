@@ -8,15 +8,21 @@ import {
   sampleFootprintMinRel
 } from './buildingHelpers.js';
 
+const regSpin = (ar, o, axis, speed, fp, off = 0) => {
+  o.userData.spinPart = { axis, speed, phase: (((fp.worldX || 0) * 0.37 + (fp.worldZ || 0) * 0.53 + off) % 6.283) };
+  if (ar && typeof ar === 'object') (ar.spinParts || (ar.spinParts = [])).push(o);
+  return o;
+};
+
 // 6A. 电灌机井（2×2 = 4m×4m）：青石井台 + 红砖小泵房红瓦斜顶 + 绿色铸铁水泵飞轮 + 蓄水石槽 + 拱形混凝土出水口
-export function buildWell(mats, fp = {}) {
+export function buildWell(mats, fp = {}, animRefs = null) {
   const [g, u] = createBuildingBase(mats, fp, 3.65, 3.65, 0.36, 0.14, 0);
   buildSpec(u, mats, 'r 152 152 148 -82 96 -68;R 186 14 176 -82 182 -68 18;o 62 105 10 -82 75 8;!m 46 34 8 -82 138 8;@s 42 48 42 12 72 42 -65;@b 24 28 92 10 72 98 -65;@m 8 = 115 8 10 134 -65 0 0 H;@m 8.5 = 105 8 72 135 -5 H;@m 8 = 72 8 72 102 44;s 215 16 115 -15 28 88;s 215 44 14 -15 52 140,36;s 14 44 105 -115,85 52 88;_u 188 90 -15 62 88');
 
   const wheel = new THREE.Group();
   wheel.position.set(0.72, 1.12, -0.32);
   buildSpec(wheel, mats, '#b 34 5.5 8 16 0 0 0;!m 62 6 5 0 0 0;!m 6 62 5 0 0 0;!@y 9 = 12 8 0 0 0 H');
-  u.add(wheel);
+  u.add(regSpin(animRefs, wheel, 'z', 1.35, fp));
 
   const outlet = new THREE.Group();
   outlet.position.set(1.32, 0.22, 0.88);
@@ -55,7 +61,12 @@ export function buildThreshing(mats, fp = {}) {
 // 6D. 集体磨坊（3×3 = 6m×6m）：深埋青石台基 + 青砖粉墙磨房青瓦顶 + 侧挂大木水轮水槽 + 露天石磨盘与面粉麻袋垛
 export function buildMill(mats, animRefs, fp = {}) {
   const [g, u] = createBuildingBase(mats, fp, 5.65, 5.65, 0.36, 0.36, 2, [-0.35, 3.125, 1.65]);
-  buildSpec(u, mats, 'g 345 72 295 -55 36 -62;w 338 138 288 -55 141 -62;~Gw 308 115 366 -55 208 -62 H;o 92 142 10 -55 71 87;!f 148 28 7 -55 172 88;!y 132 5 8 -55 172 90;!o 68 62 9 -158,48 124 86;!W 54 48 11 -158,48 124 87;s 88 42 265 178 21 -62;!_u 58 238 178 43.5 -62;@o 10 = 112 8 140 128 -62 0 0 H;@s 62 68 34 16 -135 17 172;@S 54 56 24 16 -135 46 172;!@o 6 = 44 6 -103 68 190 20 0 -25;@w 24 28 44 10 115 22 148 0 0 0 105 100 85;@k 24 28 44 10 168 22 154 0 0 0 105 100 85;@w 24 28 44 10 138 22 198 0 0 0 105 100 85;@w 24 28 44 10 142 56 166 0 0 0 105 100 85');
+  buildSpec(u, mats, 'g 345 72 295 -55 36 -62;w 338 138 288 -55 141 -62;~Gw 308 115 366 -55 208 -62 H;o 92 142 10 -55 71 87;!f 148 28 7 -55 172 88;!y 132 5 8 -55 172 90;!o 68 62 9 -158,48 124 86;!W 54 48 11 -158,48 124 87;s 88 42 265 178 21 -62;!_u 58 238 178 43.5 -62;@o 10 = 112 8 140 128 -62 0 0 H;@s 62 68 34 16 -135 17 172;@w 24 28 44 10 115 22 148 0 0 0 105 100 85;@k 24 28 44 10 168 22 154 0 0 0 105 100 85;@w 24 28 44 10 138 22 198 0 0 0 105 100 85;@w 24 28 44 10 142 56 166 0 0 0 105 100 85');
+
+  const millStone = new THREE.Group();
+  millStone.position.set(-1.35, 0.46, 1.72);
+  buildSpec(millStone, mats, '@S 54 56 24 16 0 0 0;!@o 6 = 44 6 32 22 18 20 0 -25');
+  u.add(regSpin(animRefs, millStone, 'y', 0.65, fp, 1.2));
 
   const wheelRim = new THREE.Group();
   wheelRim.position.set(1.62, 1.28, -0.62);
@@ -64,7 +75,7 @@ export function buildMill(mats, animRefs, fp = {}) {
     const ang = (i / 8) * Math.PI * 2;
     addBox(wheelRim, 0.32, 0.08, 0.26, mats.woodLight, 0, Math.cos(ang) * 0.92, Math.sin(ang) * 0.92, ang, 0, 0, false);
   }
-  u.add(wheelRim);
+  u.add(regSpin(animRefs, wheelRim, 'x', 0.95, fp));
   return g;
 }
 

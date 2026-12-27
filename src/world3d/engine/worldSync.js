@@ -19,6 +19,36 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+const SQRT1_2 = Math.SQRT1_2;
+
+/**
+ * 零堆分配光环高程采样：取中心与半径圆周 8 方位地形最高值并柔和抬升，防止坡地/河岸埋地
+ */
+export function sampleRingTerrainY(x, z, radius, lift = 0.24) {
+  let maxY = getTerrainHeight(x, z);
+  const r = Number.isFinite(radius) && radius > 0 ? radius : 0;
+  if (r > 0) {
+    const d = r * SQRT1_2;
+    let h = getTerrainHeight(x + r, z);
+    if (h > maxY) maxY = h;
+    h = getTerrainHeight(x - r, z);
+    if (h > maxY) maxY = h;
+    h = getTerrainHeight(x, z + r);
+    if (h > maxY) maxY = h;
+    h = getTerrainHeight(x, z - r);
+    if (h > maxY) maxY = h;
+    h = getTerrainHeight(x + d, z + d);
+    if (h > maxY) maxY = h;
+    h = getTerrainHeight(x - d, z + d);
+    if (h > maxY) maxY = h;
+    h = getTerrainHeight(x + d, z - d);
+    if (h > maxY) maxY = h;
+    h = getTerrainHeight(x - d, z - d);
+    if (h > maxY) maxY = h;
+  }
+  return maxY + lift;
+}
+
 /**
  * 室外地形/建筑/道路增量同步、社员选中/聚焦与通勤路径挂载方法集（挂载至 FarmWorld3D.prototype）
  */
@@ -34,9 +64,10 @@ export const worldSyncMethods = {
       if (this.selectionRing) this.selectionRing.visible = false;
       return;
     }
-    const baseY = getTerrainHeight(p.x, p.z);
+    const ringR = Number.isFinite(p.r) && p.r > 0 ? p.r : 5;
+    const ringY = sampleRingTerrainY(p.x, p.z, ringR * 1.05, 0.24);
     if (this.selectionRing) {
-      this.selectionRing.position.set(p.x, baseY + 0.24, p.z);
+      this.selectionRing.position.set(p.x, ringY, p.z);
       this.selectionRing.userData.baseR = p.r;
       this.selectionRing.scale.set(p.r, 1, p.r);
       this.selectionRing.visible = true;

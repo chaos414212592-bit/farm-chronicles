@@ -1,8 +1,8 @@
 {
-  "roundNumber": 14,
-  "plannedAt": "2026-12-27T11:42:36.457Z",
+  "roundNumber": 15,
+  "plannedAt": "2026-12-27T12:12:12.453Z",
   "mode": "balanced",
-  "requiresHumanReview": false,
+  "requiresHumanReview": true,
   "humanCheckpointEvery": 3,
   "budget": {
     "batchSize": 3,
@@ -16,150 +16,45 @@
   },
   "selected": [
     {
-      "id": "evo-perf-12",
-      "title": "UI 抽屉视图拆包（ui-sheets 独立 chunk）与 p1Views/p2Views/ordersView/marketView 公共模板无损压降",
-      "perspective": "perf",
+      "id": "evo-balance-08",
+      "title": "旧存档全版本向后兼容、Era1→Era2 时代传承全链路与 NaN 边界自愈护盾",
+      "perspective": "balance",
       "kind": "exploit",
       "status": "open",
-      "severity": "high",
-      "expectedGain": 4.4,
+      "severity": "medium",
+      "expectedGain": 3.8,
       "riskCost": 1.1,
       "consensusCount": 1,
       "nominatedBy": [
-        "perf"
+        "balance"
       ],
       "sources": [
         "review-panel"
       ],
       "nominationKeys": [
-        "review-panel:perf"
+        "review-panel:balance"
       ],
       "filesHint": [
-        "vite.config.js",
-        "src/ui/p1Views.js",
-        "src/ui/p2Views.js",
-        "src/ui/ordersView.js",
-        "src/ui/marketView.js"
+        "src/engine/legacy.js",
+        "src/engine/sim/simCore.js",
+        "tests/saveCompat.test.js"
       ],
-      "rationale": "当前 index chunk 已达 425.09 KB 逼近 440 KB 红线；在 vite.config.js 增设 ui-sheets 分包并将四大抽屉视图的重复卡片/胶囊/标题条抽提公共辅助，可将最大 JS chunk 压降至 <=320 KB 并净减 >=6-8 KB gzip。",
+      "rationale": "随着自由集市、联产承包、出工日志升级等系统叠加，需在 simCore 与 legacy 补齐旧版存档迁移自愈、资源 NaN/负值夹紧与 Era1→Era2 传承全链路回归单测。",
       "acceptanceCriteria": [
-        "dist 最大 JS chunk <= 340 KB（远离 440 KB 红线），JS chunk 数 >= 6",
-        "四大视图渲染快照 100% 语义等价，总 gzip 净降 >= 5 KB，npm test 全绿"
+        "simCore.js 提供零开销数值夹紧与旧存档字段自愈，Era1→Era2 传承无缝保留传承加成与图鉴",
+        "tests/saveCompat.test.js 覆盖 v1/v2 残缺存档迁移、离线结算顺序与边界自愈，全量单测全绿"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "review-panel",
-      "score": 10.3383,
+      "score": 8.2388,
       "scoreBreakdown": {
-        "ucbWeight": 1.5581,
-        "expectedGain": 4.4,
+        "ucbWeight": 1.6448,
+        "expectedGain": 3.8,
         "riskCost": 1.1,
-        "valueRatio": 4,
-        "severityMult": 1.3,
-        "stalenessBoost": 1.45,
-        "antiRepeatFactor": 0.88,
-        "consensusCount": 1,
-        "consensusBoost": 1
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-1-perf",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "evo-perf-14",
-      "title": "数据表紧凑编码（villagerRoster/villagerStories/solarAlmanac 重复键名压降与零损耗解码）",
-      "perspective": "perf",
-      "kind": "exploit",
-      "status": "open",
-      "severity": "high",
-      "expectedGain": 4.2,
-      "riskCost": 1.1,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "perf"
-      ],
-      "sources": [
-        "review-panel"
-      ],
-      "nominationKeys": [
-        "review-panel:perf"
-      ],
-      "filesHint": [
-        "src/data/villagerRoster.js",
-        "src/data/villagerStories.js",
-        "src/data/solarAlmanac.js"
-      ],
-      "rationale": "game-data chunk 占 60.25 KB gzip；通过紧凑数组元组表 + 启动一次性零损耗还原对象，保持 120 社员/24 农谚/30 故事 100% 相同运行时结构同时大幅压降 gzip。",
-      "acceptanceCriteria": [
-        "game-data chunk gzip 净降 >= 6-10 KB",
-        "运行时导出数据结构与 120 名社员/24 农谚/30 故事深比较 100% 一致，全量单测通过"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel",
-      "score": 9.8684,
-      "scoreBreakdown": {
-        "ucbWeight": 1.5581,
-        "expectedGain": 4.2,
-        "riskCost": 1.1,
-        "valueRatio": 3.8182,
-        "severityMult": 1.3,
-        "stalenessBoost": 1.45,
-        "antiRepeatFactor": 0.88,
-        "consensusCount": 1,
-        "consensusBoost": 1
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-2-perf",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "evo-player-12",
-      "title": "年度丰收志纪念战报与一键分享摘要（年末结算/村志页图文评级与纯文本战报复制）",
-      "perspective": "player",
-      "kind": "explore",
-      "status": "open",
-      "severity": "high",
-      "expectedGain": 4.2,
-      "riskCost": 1.2,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "player"
-      ],
-      "sources": [
-        "review-panel"
-      ],
-      "nominationKeys": [
-        "review-panel:player"
-      ],
-      "filesHint": [
-        "src/engine/annualReport.js",
-        "src/ui/annualReportView.js",
-        "src/ui/sheetViews.js",
-        "tests/annualReport.test.js"
-      ],
-      "rationale": "为放置种田玩家提供年末与时代传承的情感高光：聚合当年收粮、红旗、五星社员、集市成交与联产超产生成 S/A/B/C 丰收志评级卡片与可一键复制微信分享文本。",
-      "acceptanceCriteria": [
-        "annualReport.js 确定性计算年度/累计丰收志评级、高光人物与微信分享纯文本",
-        "村志面板集成年度丰收志预览与复制触发，tests/annualReport.test.js 与全量单测全绿"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel",
-      "score": 10.6503,
-      "scoreBreakdown": {
-        "ucbWeight": 1.6143,
-        "expectedGain": 4.2,
-        "riskCost": 1.2,
-        "valueRatio": 3.5,
-        "severityMult": 1.3,
+        "valueRatio": 3.4545,
+        "severityMult": 1,
         "stalenessBoost": 1.45,
         "antiRepeatFactor": 1,
         "consensusCount": 1,
@@ -168,8 +63,117 @@
       "sequential": false,
       "conflictWith": [],
       "conflictFiles": [],
-      "workerSlot": "slot-3-player",
+      "workerSlot": "slot-1-balance",
       "executionMode": "parallel"
+    },
+    {
+      "id": "evo-visual-12",
+      "title": "斜坡地块选中光环 polygonOffset 防埋地贴合与 390×844 竖屏底栏微抛光",
+      "perspective": "visual",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.4,
+      "riskCost": 1.1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:visual"
+      ],
+      "filesHint": [
+        "src/world3d/engine/weatherAndFx.js",
+        "src/world3d/engine/worldSync.js",
+        "src/styles/hud.css"
+      ],
+      "rationale": "为 selectionRing/hoverRing 开启 polygonOffset 与坡度自适应抬升消除北岭梯田半边埋地与 z-fighting，同时微调 390×844 竖屏底栏与拇指垫间距。",
+      "acceptanceCriteria": [
+        "北岭梯田与斜坡农田选中光环完整清晰无 z-fighting",
+        "390×844 竖屏底栏与拇指垫间距整洁且 CSS <= 130 KB",
+        "npm test 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel",
+      "score": 7.5016,
+      "scoreBreakdown": {
+        "ucbWeight": 1.6738,
+        "expectedGain": 3.4,
+        "riskCost": 1.1,
+        "valueRatio": 3.0909,
+        "severityMult": 1,
+        "stalenessBoost": 1.45,
+        "antiRepeatFactor": 1,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-2-visual",
+      "executionMode": "parallel"
+    },
+    {
+      "id": "evo-visual-10",
+      "title": "成熟金穗摇曳微光与水车/水田生态微动精修（零 GC / 零新增 Draw Call）",
+      "perspective": "visual",
+      "kind": "explore",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.8,
+      "riskCost": 1.2,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:visual"
+      ],
+      "filesHint": [
+        "src/world3d/buildings/fieldMeshes.js",
+        "src/world3d/buildings/workshopBuildings.js",
+        "src/world3d/engine/weatherAndFx.js",
+        "src/world3d/Engine3D.js"
+      ],
+      "rationale": "为成熟农田金穗增加柔和风浪金辉微闪、让磨坊水轮与水井飞轮在 runMicroAnim 帧原地平稳转动、让水田 paddyWater 随天气联动波光，零 GC 零新增 Draw Call。",
+      "acceptanceCriteria": [
+        "水轮与飞轮原地平滑转动且 eco/远景自动降频",
+        "paddyWater 与 cropRipe 零分配微动，严禁 transmission 与 shadowMap.autoUpdate=true",
+        "npm test 与 npm run build 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel",
+      "score": 7.6856,
+      "scoreBreakdown": {
+        "ucbWeight": 1.6738,
+        "expectedGain": 3.8,
+        "riskCost": 1.2,
+        "valueRatio": 3.1667,
+        "severityMult": 1,
+        "stalenessBoost": 1.45,
+        "antiRepeatFactor": 1,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": true,
+      "conflictWith": [
+        "evo-visual-12"
+      ],
+      "conflictFiles": [
+        "src/world3d/engine/weatherAndFx.js"
+      ],
+      "workerSlot": "slot-3-visual",
+      "executionMode": "sequential"
     }
   ],
   "deferredTop5": [
@@ -178,37 +182,7 @@
       "title": "移动端省电/高清画质切换轻反馈与省电护栏全回归测试加固",
       "perspective": "player",
       "kind": "exploit",
-      "score": 7.9585,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
-    },
-    {
-      "id": "evo-visual-10",
-      "title": "成熟金穗摇曳微光与水车/水田生态微动精修（零 GC / 零新增 Draw Call）",
-      "perspective": "visual",
-      "kind": "explore",
-      "score": 7.6576,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
-    },
-    {
-      "id": "evo-visual-12",
-      "title": "斜坡地块选中光环 polygonOffset 防埋地贴合与 390×844 竖屏底栏微抛光",
-      "perspective": "visual",
-      "kind": "exploit",
-      "score": 7.4743,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
-    },
-    {
-      "id": "evo-balance-08",
-      "title": "旧存档全版本向后兼容、Era1→Era2 时代传承全链路与 NaN 边界自愈护盾",
-      "perspective": "balance",
-      "kind": "exploit",
-      "score": 7.2215,
+      "score": 6.9549,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -218,7 +192,17 @@
       "title": "TerrainAndFoliage/BuildingModels/villagerGeometries 共享几何表与参数化去重瘦身",
       "perspective": "perf",
       "kind": "exploit",
-      "score": 6.868,
+      "score": 6.9059,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-balance-07",
+      "title": "补齐联产承包工坊 +15% 加工工分、油菜榨油增益（oilYieldBonus）及 S1→S2 过渡农作公社订单",
+      "perspective": "balance",
+      "kind": "exploit",
+      "score": 6.6044,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -236,10 +220,10 @@
       "acceptedCount": 10,
       "revertedCount": 0,
       "lastPulledRound": 12,
-      "explorationBonus": 0.4939,
+      "explorationBonus": 0.4986,
       "reworkPenalty": 0,
-      "rawUcb": 1.2829,
-      "ucbScore": 1.6677,
+      "rawUcb": 1.2876,
+      "ucbScore": 1.6738,
       "acceptRate": 1,
       "rank": 1
     },
@@ -254,10 +238,10 @@
       "acceptedCount": 7,
       "revertedCount": 0,
       "lastPulledRound": 13,
-      "explorationBonus": 0.5791,
+      "explorationBonus": 0.5846,
       "reworkPenalty": 0,
-      "rawUcb": 1.3767,
-      "ucbScore": 1.6383,
+      "rawUcb": 1.3822,
+      "ucbScore": 1.6448,
       "acceptRate": 1,
       "rank": 2
     },
@@ -265,17 +249,17 @@
       "id": "player",
       "name": "休闲玩家体验与留存",
       "focus": "前 5 分钟爽感、目标引导、情绪价值、离线与日常循环",
-      "baseWeight": 1.33,
-      "pulls": 11,
-      "ewmaReward": 0.7409,
+      "baseWeight": 1.35,
+      "pulls": 12,
+      "ewmaReward": 0.7289,
       "reworkCount": 0,
-      "acceptedCount": 11,
+      "acceptedCount": 12,
       "revertedCount": 0,
-      "lastPulledRound": 12,
-      "explorationBonus": 0.4729,
+      "lastPulledRound": 14,
+      "explorationBonus": 0.4586,
       "reworkPenalty": 0,
-      "rawUcb": 1.2138,
-      "ucbScore": 1.6143,
+      "rawUcb": 1.1875,
+      "ucbScore": 1.6031,
       "acceptRate": 1,
       "rank": 3
     },
@@ -283,23 +267,23 @@
       "id": "perf",
       "name": "工程性能与首屏加载",
       "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
-      "baseWeight": 1.29,
-      "pulls": 11,
-      "ewmaReward": 0.735,
+      "baseWeight": 1.35,
+      "pulls": 13,
+      "ewmaReward": 0.7186,
       "reworkCount": 0,
-      "acceptedCount": 11,
+      "acceptedCount": 13,
       "revertedCount": 0,
-      "lastPulledRound": 13,
-      "explorationBonus": 0.4729,
+      "lastPulledRound": 14,
+      "explorationBonus": 0.4419,
       "reworkPenalty": 0,
-      "rawUcb": 1.2079,
-      "ucbScore": 1.5581,
+      "rawUcb": 1.1605,
+      "ucbScore": 1.5667,
       "acceptRate": 1,
       "rank": 4
     }
   },
   "committed": true,
   "verdict": "ACCEPT",
-  "totalDelta": 0.04,
-  "committedAt": "2026-12-27T12:12:09.354Z"
+  "totalDelta": 0,
+  "committedAt": "2026-12-27T12:27:34.899Z"
 }

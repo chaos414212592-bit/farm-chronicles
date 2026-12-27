@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_BOUNDS, getTerrainHeight } from '../../data/terrainMath.js';
 import { BUILDING_CATALOG } from '../../data/buildingCatalog.js';
+import { sampleRingTerrainY } from './worldSync.js';
 
 export const OVERSCROLL = 5.5;
 export const EDGE_RESIST = 0.3;
@@ -529,8 +530,9 @@ export const cameraControlMethods = {
       this.canvas.style.cursor = 'pointer';
       const p = this.entityPosMap.get(tileId);
       if (p && tileId !== this.selectedTileId) {
-        const baseY = getTerrainHeight(p.x, p.z);
-        this.hoverRing.position.set(p.x, baseY + 0.21, p.z);
+        const ringR = Number.isFinite(p.r) && p.r > 0 ? p.r : 5;
+        const hoverY = sampleRingTerrainY(p.x, p.z, ringR * 1.05, 0.21);
+        this.hoverRing.position.set(p.x, hoverY, p.z);
         this.hoverRing.scale.set(p.r * 1.02, 1, p.r * 1.02);
         this.hoverRing.userData.tileId = tileId;
         this.hoverRing.visible = true;

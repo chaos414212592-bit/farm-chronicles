@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T12:12:09.358Z",
+  "updatedAt": "2026-12-27T12:27:34.903Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -1769,7 +1769,7 @@
       "title": "成熟金穗摇曳微光与水车/水田生态微动精修（零 GC / 零新增 Draw Call）",
       "perspective": "visual",
       "kind": "explore",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.8,
       "riskCost": 1.2,
@@ -1796,9 +1796,11 @@
         "npm test 与 npm run build 全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 15,
+      "source": "review-panel",
+      "completedRound": 15,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-visual-11",
@@ -1842,7 +1844,7 @@
       "title": "斜坡地块选中光环 polygonOffset 防埋地贴合与 390×844 竖屏底栏微抛光",
       "perspective": "visual",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.4,
       "riskCost": 1.1,
@@ -1868,9 +1870,11 @@
         "npm test 全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 15,
+      "source": "review-panel",
+      "completedRound": 15,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-perf-09",
@@ -2169,7 +2173,7 @@
       "title": "旧存档全版本向后兼容、Era1→Era2 时代传承全链路与 NaN 边界自愈护盾",
       "perspective": "balance",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.8,
       "riskCost": 1.1,
@@ -2194,9 +2198,11 @@
         "tests/saveCompat.test.js 覆盖 v1/v2 残缺存档迁移、离线结算顺序与边界自愈，全量单测全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 15,
+      "source": "review-panel",
+      "completedRound": 15,
+      "lastOutcome": "ACCEPT"
     }
   ]
 }

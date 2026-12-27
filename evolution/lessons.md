@@ -65,3 +65,6 @@
 
 - **Round 14 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.04`，涉及任务：`evo-perf-12`(perf)、`evo-perf-14`(perf)、`evo-player-12`(player)）
   - 将 UI 抽屉与引擎拆为 ui-sheets + game-engine 并配合无环单向依赖，可把入口 chunk 压降 77% 并进一步释放 Three.js 死代码树摇空间。
+
+- **Round 15 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.00`，涉及任务：`evo-balance-08`(balance)、`evo-visual-12`(visual)、`evo-visual-10`(visual)）
+  - 在视觉迭代轮次同步复用 buildingHelpers 共享几何池化 fieldMeshes，可在新增多种生态微动与 polygonOffset 的同时实现 world3d 净瘦身。
