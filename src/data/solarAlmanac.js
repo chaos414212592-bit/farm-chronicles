@@ -1,4 +1,4 @@
-// 二十四节气农谚图鉴 + 6 大节气限时盛事（1965–1978 江淮乡村农时风物志）
+// 二十四节气农谚图鉴 + 8 大节气限时盛事（1965–1978 江淮乡村农时风物志）
 // 基于 src/data/solarTerms.js 完整扩充每张农谚收藏卡与四季里程碑奖励
 
 import { SOLAR_TERMS } from './solarTerms.js';
@@ -300,9 +300,24 @@ export function getSolarAlmanacCard(termId) {
 }
 
 /**
- * 6 大节气限时盛事：到达对应节气自动激活，提供实时增益 + 限时目标 + 专属氛围标签 + 额外嘉奖
+ * 8 大节气限时盛事：到达对应节气自动激活，提供实时增益 + 限时目标 + 专属氛围标签 + 额外嘉奖
  */
 export const SOLAR_FESTIVALS = [
+  {
+    id: 'lichun_plow',
+    termId: 0,
+    termName: '立春',
+    name: '立春 · 迎春开犁礼',
+    atmosphereTag: '东风解冻 · 迎春开犁',
+    season: '春',
+    icon: 'season-spring',
+    desc: '东风解冻春雷将动，全队磨亮铁犁、备足冬肥、检视农田与民房，热火朝天迎来开春头一犁！',
+    buffLabel: '春备施工 +10%，农家肥积肥 +12%',
+    buffs: { buildSpeedBonus: 0.10, manureBonus: 0.12 },
+    goalKind: 'spring_kickoff',
+    goalLabel: '已有民房，或农家肥 ≥ 2 份，或在播熟田 ≥ 1 块',
+    reward: { workpoints: 25, manure: 2, reputation: 3, morale: 4 }
+  },
   {
     id: 'qingming_sowing',
     termId: 4,
@@ -377,6 +392,21 @@ export const SOLAR_FESTIVALS = [
     goalKind: 'grain_reserve',
     goalLabel: '集体粮仓余粮 ≥ 500 斤，或本季产粮 ≥ 300 斤',
     reward: { workpoints: 60, grain: 110, reputation: 6, morale: 8 }
+  },
+  {
+    id: 'shuangjiang_storage',
+    termId: 17,
+    termName: '霜降',
+    name: '霜降 · 晒秋囤粮会',
+    atmosphereTag: '霜降见霜 · 晒秋囤粮',
+    season: '秋',
+    icon: 'threshing',
+    desc: '霜降秋收归拢，晒谷场翻晒金黄稻谷、粮仓与工坊紧锣密鼓囤储过冬口粮与加工物资！',
+    buffLabel: '秋末单产 +8%，记工分 +8%',
+    buffs: { yieldBonus: 0.08, workpointsBonus: 0.08 },
+    goalKind: 'autumn_storage',
+    goalLabel: '粮仓余粮 ≥ 400 斤，或已建分粮仓/加工工坊',
+    reward: { workpoints: 30, grain: 60, reputation: 4, morale: 5 }
   },
   {
     id: 'dongzhi_waterworks',

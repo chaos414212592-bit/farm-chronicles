@@ -326,5 +326,241 @@ export const STAGE1_EVENTS = {
         }
       }
     ]
+  },
+
+  supply_coop_support: {
+    id: 'supply_coop_support',
+    type: '支农互助',
+    title: '供销社支农 · 铁犁下乡',
+    speaker: '王铁柱（供销社支农员）',
+    desc: '县供销社的支农马车摇着铃铛进了青禾村！车上满载新打的铁铧犁、草编蓑衣与豆饼肥，支农员热情询问咱们三小队当下最急需哪一头支援。',
+    choices: [
+      {
+        id: 'A',
+        label: '分支 A：申领新铁犁与修渠铁镐',
+        hint: '若有在建工程则推进 25% 进度，并获得工分 +45、声望 +4。',
+        apply(state) {
+          const proj = Array.isArray(state.tiles)
+            ? state.tiles.find((t) => t.fog === 'preview' && Number(t.projectRequired) > 0)
+            : null;
+          if (proj) {
+            const cap = Math.max(proj.projectProgress || 0, proj.projectRequired - 5);
+            proj.projectProgress = Math.min(cap, (proj.projectProgress || 0) + proj.projectRequired * 0.25);
+          }
+          state.workpoints = (Number(state.workpoints) || 0) + 45;
+          state.seasonWorkpoints = (Number(state.seasonWorkpoints) || 0) + 45;
+          state.reputation = Math.min(100, (Number(state.reputation) || 55) + 4);
+          return proj
+            ? '新铁犁与铁镐立竿见影！在建工程推进 25%，集体工分 +45、声望 +4！'
+            : '领回一批锃亮的新铁犁与农具，备耕效率大增，工分 +45、声望 +4！';
+        }
+      },
+      {
+        id: 'B',
+        label: '分支 B：换购豆饼肥与备荒口粮',
+        hint: '获得农家肥 +3 份、集体口粮 +55 斤，充实底肥与粮仓储备。',
+        apply(state) {
+          const cap = Number(state.grainCap) || 2000;
+          state.manure = (Number(state.manure) || 0) + 3;
+          state.grain = Math.min(cap, (Number(state.grain) || 0) + 55);
+          return '支农马车卸下豆饼肥与备荒口粮，农家肥 +3、余粮 +55 斤！';
+        }
+      },
+      {
+        id: 'C',
+        label: '分支 C：配发新蓑衣草鞋改善劳保',
+        hint: '全体社员体力 +16、全队士气 +7，风雨出工更踏实。',
+        apply(state) {
+          if (Array.isArray(state.villagers)) {
+            state.villagers.forEach((v) => {
+              v.stamina = Math.min(100, (Number(v.stamina) || 0) + 16);
+            });
+          }
+          state.morale = Math.min(100, (Number(state.morale) || 76) + 7);
+          return '社员们领到新草鞋与蓑衣笑逐颜开，全员体力 +16、全队士气 +7！';
+        }
+      }
+    ]
+  },
+
+  neighbor_canal_aid: {
+    id: 'neighbor_canal_aid',
+    type: '互助事件',
+    title: '邻队互助 · 借来龙骨水车',
+    speaker: '赵满仓（二小队副队长）',
+    desc: '隔壁二小队刚把自家高田灌透，听闻青禾村几块熟田地头偏旱，特意抬来两架龙骨水车前来搭把手，只盼农忙时两队照旧互助。',
+    choices: [
+      {
+        id: 'A',
+        label: '分支 A：全队合力踩水车灌透熟田',
+        hint: '所有已开垦熟田墒情 +22、工分 +40、声望 +4；全体社员体力 -6。',
+        apply(state) {
+          if (Array.isArray(state.tiles)) {
+            state.tiles.forEach((t) => {
+              if (t.kind === 'field' && t.fog === 'unlocked') {
+                t.moisture = Math.min(100, (Number(t.moisture) || 0) + 22);
+              }
+            });
+          }
+          if (Array.isArray(state.villagers)) {
+            state.villagers.forEach((v) => {
+              v.stamina = Math.max(15, (Number(v.stamina) || 50) - 6);
+            });
+          }
+          state.workpoints = (Number(state.workpoints) || 0) + 40;
+          state.seasonWorkpoints = (Number(state.seasonWorkpoints) || 0) + 40;
+          state.reputation = Math.min(100, (Number(state.reputation) || 55) + 4);
+          return '龙骨水车踩得哗哗响，清流引遍熟田！墒情 +22、工分 +40、声望 +4。';
+        }
+      },
+      {
+        id: 'B',
+        label: '分支 B：备茶送粮致谢并借用半日',
+        hint: '消耗集体口粮 35 斤，所有熟田墒情 +18、声望 +6，不耗社员体力。',
+        apply(state) {
+          const spent = Math.min(Number(state.grain) || 0, 35);
+          state.grain = Math.max(0, (Number(state.grain) || 0) - spent);
+          if (Array.isArray(state.tiles)) {
+            state.tiles.forEach((t) => {
+              if (t.kind === 'field' && t.fog === 'unlocked') {
+                t.moisture = Math.min(100, (Number(t.moisture) || 0) + 18);
+              }
+            });
+          }
+          state.reputation = Math.min(100, (Number(state.reputation) || 55) + 6);
+          return `备上粗茶与 ${spent} 斤口粮谢过二小队，熟田稳稳灌足墒情 +18，两队情谊更深！`;
+        }
+      },
+      {
+        id: 'C',
+        label: '分支 C：请教修车木工手艺并清毛渠',
+        hint: '获得农家肥 +2 份、工分 +30、士气 +5，稳步夯实田间水利。',
+        apply(state) {
+          state.manure = (Number(state.manure) || 0) + 2;
+          state.workpoints = (Number(state.workpoints) || 0) + 30;
+          state.seasonWorkpoints = (Number(state.seasonWorkpoints) || 0) + 30;
+          state.morale = Math.min(100, (Number(state.morale) || 76) + 5);
+          return '跟着邻队老师傅学会了修水车榫卯，顺手清出沟泥沤肥 +2、工分 +30、士气 +5！';
+        }
+      }
+    ]
+  },
+
+  bamboo_rain_repair: {
+    id: 'bamboo_rain_repair',
+    type: '随机突发',
+    title: '梅雨连阴 · 抢修草垛与排水沟',
+    speaker: '周老栓（老把式）',
+    desc: '江淮黄梅天连下三夜细雨，低洼田头渐生积水，晒场边的稻草垛与肥堆也快被雨水泡透。老把式披着蓑衣提灯敲响了队部门板！',
+    choices: [
+      {
+        id: 'A',
+        label: '分支 A：壮劳力雨夜抢挖田埂明沟',
+        hint: '在岗社员体力 -8；全队熟田墒情保底 ≥ 65 且地力 +3，获得工分 +45。',
+        apply(state) {
+          if (Array.isArray(state.villagers)) {
+            state.villagers.forEach((v) => {
+              if (v.assignedTileId && (Number(v.sickTerms) || 0) <= 0) {
+                v.stamina = Math.max(15, (Number(v.stamina) || 50) - 8);
+              }
+            });
+          }
+          if (Array.isArray(state.tiles)) {
+            state.tiles.forEach((t) => {
+              if (t.kind === 'field' && t.fog === 'unlocked') {
+                t.moisture = Math.min(100, Math.max(Number(t.moisture) || 0, 65));
+                t.fertility = Math.min(100, (Number(t.fertility) || 50) + 3);
+              }
+            });
+          }
+          state.workpoints = (Number(state.workpoints) || 0) + 45;
+          state.seasonWorkpoints = (Number(state.seasonWorkpoints) || 0) + 45;
+          return '明沟一通积水速排！熟田免受涝渍、地力 +3，全队记工分 +45！';
+        }
+      },
+      {
+        id: 'B',
+        label: '分支 B：竹席草帘抢苫草垛与肥堆',
+        hint: '保住 2 份农家肥，并获工分 +25、士气 +4，不耗社员体力。',
+        apply(state) {
+          state.manure = (Number(state.manure) || 0) + 2;
+          state.workpoints = (Number(state.workpoints) || 0) + 25;
+          state.seasonWorkpoints = (Number(state.seasonWorkpoints) || 0) + 25;
+          state.morale = Math.min(100, (Number(state.morale) || 76) + 4);
+          return '竹席苫得严严实实，稻草垛与堆肥丝毫未淋坏，农家肥 +2、工分 +25、士气 +4！';
+        }
+      },
+      {
+        id: 'C',
+        label: '分支 C：烧姜汤干粮稳住伙房并清沟',
+        hint: '消耗口粮 25 斤，全体社员体力 +12、士气 +6，熟田地力 +2。',
+        apply(state) {
+          const spent = Math.min(Number(state.grain) || 0, 25);
+          state.grain = Math.max(0, (Number(state.grain) || 0) - spent);
+          if (Array.isArray(state.villagers)) {
+            state.villagers.forEach((v) => {
+              v.stamina = Math.min(100, (Number(v.stamina) || 0) + 12);
+            });
+          }
+          if (Array.isArray(state.tiles)) {
+            state.tiles.forEach((t) => {
+              if (t.kind === 'field' && t.fog === 'unlocked') {
+                t.fertility = Math.min(100, (Number(t.fertility) || 50) + 2);
+              }
+            });
+          }
+          state.morale = Math.min(100, (Number(state.morale) || 76) + 6);
+          return `一碗热姜汤配 ${spent} 斤干粮驱走梅雨寒气，全员体力 +12、士气 +6，沟渠也顺手清净！`;
+        }
+      }
+    ]
+  },
+
+  autumn_tea_fair: {
+    id: 'autumn_tea_fair',
+    type: '时代农事',
+    title: '金秋农副集市 · 公社交流会',
+    speaker: '陈大柱（生产队长）',
+    desc: '秋高气爽，公社在镇口老槐树下办起了金秋农副物资交流会！各队摆出新稻、豆饼、竹箩筐和江淮粗茶互通有无，青禾村也分到了临街好摊位。',
+    choices: [
+      {
+        id: 'A',
+        label: '分支 A：展出新粮与竹编土产打招牌',
+        hint: '获得工分 +60、声望 +6、士气 +4，扬名公社金秋交流会。',
+        apply(state) {
+          state.workpoints = (Number(state.workpoints) || 0) + 60;
+          state.seasonWorkpoints = (Number(state.seasonWorkpoints) || 0) + 60;
+          state.reputation = Math.min(100, (Number(state.reputation) || 55) + 6);
+          state.morale = Math.min(100, (Number(state.morale) || 76) + 4);
+          return '青禾村的新稻与竹编摊位围满社员，赢得满堂喝彩！工分 +60、声望 +6、士气 +4。';
+        }
+      },
+      {
+        id: 'B',
+        label: '分支 B：以工换物补足冬备口粮与底肥',
+        hint: '获得集体口粮 +70 斤、农家肥 +2 份，为秋播冬藏充实家底。',
+        apply(state) {
+          const cap = Number(state.grainCap) || 2000;
+          state.grain = Math.min(cap, (Number(state.grain) || 0) + 70);
+          state.manure = (Number(state.manure) || 0) + 2;
+          return '赶集换回实打实的余粮 +70 斤与农家肥 +2 份，越冬仓底更踏实！';
+        }
+      },
+      {
+        id: 'C',
+        label: '分支 C：置办红糖粗茶慰劳全队社员',
+        hint: '全体社员体力 +20、士气 +9，病休社员提前康复归队。',
+        apply(state) {
+          if (Array.isArray(state.villagers)) {
+            state.villagers.forEach((v) => {
+              v.stamina = Math.min(100, (Number(v.stamina) || 0) + 20);
+              v.sickTerms = 0;
+            });
+          }
+          state.morale = Math.min(100, (Number(state.morale) || 76) + 9);
+          return '大伙喝着热茶吃着红糖糕欢声笑语，全员体力 +20、士气 +9，病号全数康复！';
+        }
+      }
+    ]
   }
 };

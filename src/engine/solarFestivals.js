@@ -156,6 +156,50 @@ function evaluateFestivalGoal(state, def) {
         detail: `粮仓余粮 ${grain}/500 斤 · 本季产粮 ${harvest}/300 斤`
       };
     }
+    case 'spring_kickoff': {
+      const manure = Math.floor(Number(state.manure) || 0);
+      const hasDorm = Array.isArray(state.tiles) && state.tiles.some(
+        (t) => t.kind === 'dorm' && t.fog === 'unlocked'
+      );
+      const done = hasDorm || manure >= 2 || sownFields.length >= 1;
+      const rManure = manure / 2;
+      const rSown = sownFields.length / 1;
+      const detail = hasDorm
+        ? '社员民房就绪 · 迎春备耕达标'
+        : sownFields.length >= 1
+          ? `已有 ${sownFields.length} 块熟田在播达标`
+          : `农家肥储备 ${manure}/2 · 在播熟田 ${sownFields.length}/1`;
+      return {
+        current: done ? 2 : manure,
+        target: 2,
+        unit: '肥',
+        ratio: done ? 1 : Math.min(1, Math.max(rManure, rSown)),
+        done,
+        detail
+      };
+    }
+    case 'autumn_storage': {
+      const grain = Math.floor(Number(state.grain) || 0);
+      const granaryCount = Array.isArray(state.tiles)
+        ? state.tiles.filter((t) => t.kind === 'granary' && t.fog === 'unlocked').length
+        : 0;
+      const hasWorkshop = Array.isArray(state.tiles) && state.tiles.some(
+        (t) => t.fog === 'unlocked' && (t.kind === 'mill' || t.kind === 'oil_press' || t.kind === 'bamboo_shop')
+      );
+      const hasFacility = granaryCount >= 2 || hasWorkshop;
+      const target = 400;
+      const done = grain >= target || hasFacility;
+      return {
+        current: done ? Math.max(grain, target) : grain,
+        target,
+        unit: '斤',
+        ratio: done ? 1 : Math.min(1, grain / target),
+        done,
+        detail: hasFacility
+          ? (granaryCount >= 2 ? '分粮仓已建成 · 囤粮达标' : '加工工坊已建成 · 晒秋囤储达标')
+          : `粮仓余粮 ${grain}/${target} 斤`
+      };
+    }
     case 'winter_prep': {
       const manure = Math.floor(Number(state.manure) || 0);
       const hasInfra = Array.isArray(state.tiles) && state.tiles.some(
@@ -318,7 +362,7 @@ export function ensureAlmanacState(state) {
  * 节气推进钩子：
  * 1) 结算上一节气已完成但尚未手动领取的限时盛事（离线安静模式与正常推进皆不丢奖、不弹模态框）
  * 2) 点亮新到达节气的农谚收藏卡，同步写入跨周目村志归档
- * 3) 若新节气对应 6 大节气盛事之一，自动激活盛事并给出实时目标与增益
+ * 3) 若新节气对应 8 大节气盛事之一，自动激活盛事并给出实时目标与增益
  */
 export function onAlmanacTermAdvance(state) {
   if (!state || typeof state !== 'object') {

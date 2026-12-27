@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T05:03:53.071Z",
+  "updatedAt": "2026-12-27T05:14:59.096Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -824,7 +824,7 @@
       "title": "样式表产物总计 169.13 KB，可精简冗余规则",
       "perspective": "perf",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "low",
       "expectedGain": 0.52,
       "riskCost": 1.5,
@@ -847,7 +847,9 @@
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "evaluator"
+      "source": "evaluator",
+      "completedRound": 6,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "balance_rescue_rate",
@@ -1053,7 +1055,7 @@
       "title": "3D 人物与动画模块按职责拆分（VillagerModels3D + VillagerAnimator 降至 <1800 行/<85 KB）",
       "perspective": "perf",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 4.8,
       "riskCost": 1.5,
@@ -1079,9 +1081,11 @@
         "严格保留 SkinnedMesh/contactShadow/LOD 与共享材质护栏"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 7,
+      "source": "review-panel",
+      "completedRound": 7,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-perf-05",
@@ -1192,6 +1196,152 @@
       "source": "review-panel",
       "completedRound": 6,
       "lastOutcome": "ACCEPT"
+    },
+    {
+      "id": "evo-player-06",
+      "title": "江淮四季农事丰盈包：新增 2 场节气盛事（立春开犁/霜降晒秋）+ 4 项乡土事件 + 第 8 项村志天赋",
+      "perspective": "player",
+      "kind": "exploit",
+      "status": "done",
+      "severity": "high",
+      "expectedGain": 4.9,
+      "riskCost": 1.1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:player"
+      ],
+      "filesHint": [
+        "src/data/solarAlmanac.js",
+        "src/engine/solarFestivals.js",
+        "src/data/events.js",
+        "src/data/legacy.js",
+        "src/engine/legacy.js",
+        "tests/p2Systems.test.js"
+      ],
+      "rationale": "当前节气盛事 6/8、随机事件 6/10、村志传承 7/8，补齐立春开犁礼与霜降晒秋囤粮会、4 项地道江淮乡土事件及第 8 项村志天赋「改革春风先声」，直接抬升内容深度 +0.84 分并丰富四季节奏。",
+      "acceptanceCriteria": [
+        "SOLAR_FESTIVALS 达 8 项、STAGE1_EVENTS 达 10 项、LEGACY_PERKS 达 8 项",
+        "所有新增盛事/事件/天赋均有完整机制与单测验证"
+      ],
+      "createdRound": 0,
+      "attempts": 1,
+      "lastTouchedRound": 7,
+      "source": "review-panel",
+      "completedRound": 7,
+      "lastOutcome": "ACCEPT"
+    },
+    {
+      "id": "evo-player-07",
+      "title": "S2 江南绿茶（8/8 作物）+ 联产责任制科技（9/9 科技）+ 自由集市行市贸易引擎",
+      "perspective": "player",
+      "kind": "explore",
+      "status": "done",
+      "severity": "high",
+      "expectedGain": 4.6,
+      "riskCost": 1.4,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:player"
+      ],
+      "filesHint": [
+        "src/data/crops.js",
+        "src/data/tech.js",
+        "src/engine/market.js",
+        "src/ui/marketView.js",
+        "tests/era2Market.test.js"
+      ],
+      "rationale": "补齐第 8 种经济作物「江南绿茶」与第 9 项科技「联产承包责任制」，并实装随节气波动的自由集市农产品贸易模块与防通胀规则，使 content_depth 冲顶 20/20。",
+      "acceptanceCriteria": [
+        "CROPS 达 8 种、STAGE1_TECHS 达 9 项且保持 1965 科技单测全绿",
+        "自由集市引擎与视图单测全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 1,
+      "lastTouchedRound": 7,
+      "source": "review-panel",
+      "completedRound": 7,
+      "lastOutcome": "ACCEPT"
+    },
+    {
+      "id": "evo-visual-07",
+      "title": "江淮村庄四季生态活态：盘旋飞燕白鹭与四季氛围微粒（春瓣/夏萤/秋叶/冬雪，零 GC 对象池）",
+      "perspective": "visual",
+      "kind": "explore",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.8,
+      "riskCost": 1.3,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:visual"
+      ],
+      "filesHint": [
+        "src/world3d/AmbientLife3D.js",
+        "src/world3d/Engine3D.js",
+        "tests/ambientLife.test.js"
+      ],
+      "rationale": "在 10x 全景沙盘上空加入低开销 InstancedMesh 盘旋飞鸟与随节气切换的轻量飘落微粒，增强微缩世界生机感且严格零 GC 抖动、无 transmission。",
+      "acceptanceCriteria": [
+        "纯 InstancedMesh 对象池，远景自动休眠",
+        "ambientLife.test.js 覆盖四季切换与零分配护栏"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel"
+    },
+    {
+      "id": "evo-balance-04",
+      "title": "S2 三大新地标光环实装（农机站增产/砖瓦窑加速/集市摊位工分）与自由集市交易入口接通",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.8,
+      "riskCost": 1.3,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:balance"
+      ],
+      "filesHint": [
+        "src/engine/simulation.js",
+        "src/engine/buildingAuras.js",
+        "src/ui/app.js",
+        "tests/era2Market.test.js"
+      ],
+      "rationale": "让自由集市摊位、社办砖瓦窑、拖拉机农机站的光环效果在仿真与 HUD 中真正生效，并在抽屉接入自由集市实时交易交互，形成 S2 可玩闭环。",
+      "acceptanceCriteria": [
+        "三大新建筑光环在仿真中生效且不破坏三策略 100% 通关与 0 返销粮",
+        "自由集市可在 UI 中真实买卖结算"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel"
     }
   ]
 }

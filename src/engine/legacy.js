@@ -444,12 +444,15 @@ export function getLegacyBonuses(state) {
   const droughtMitigation = val('bluestone_canal', 'droughtMitigation', 0);
   const waterBonus = val('bluestone_canal', 'waterBonus', 0);
   const startReputation = val('red_flag_prestige', 'startReputation', 0);
-  const orderRewardBonus = val('red_flag_prestige', 'orderRewardBonus', 0);
+  const redFlagOrderBonus = val('red_flag_prestige', 'orderRewardBonus', 0);
   const buildCostDiscount = val('artisan_housing', 'buildCostDiscount', 0);
   const dormRestBonus = val('artisan_housing', 'dormRestBonus', 0);
   const buildSpeedBonus = val('solar_craft', 'buildSpeedBonus', 0);
   const moraleFloorBonus = val('solar_craft', 'moraleFloorBonus', 0);
   const festivalRewardBonus = val('solar_craft', 'festivalRewardBonus', 0);
+  const processingOutputBonus = val('reform_pioneer', 'processingOutputBonus', 0);
+  const marketOrderWpBonus = val('reform_pioneer', 'marketOrderWpBonus', 0);
+  const orderRewardBonus = +(redFlagOrderBonus + marketOrderWpBonus).toFixed(4);
 
   const activePerks = LEGACY_PERKS
     .map((p) => ({ id: p.id, name: p.name, level: lv(p.id), maxLevel: p.maxLevel, shortTag: p.shortTag }))
@@ -479,6 +482,10 @@ export function getLegacyBonuses(state) {
     moraleFloorBonus,
     festivalRewardBonus,
     festivalRewardMult: +(1 + festivalRewardBonus).toFixed(4),
+    processingOutputBonus,
+    processingOutputMult: +(1 + processingOutputBonus).toFixed(4),
+    marketOrderWpBonus,
+    marketOrderWpMult: +(1 + marketOrderWpBonus).toFixed(4),
     activePerks
   };
 }

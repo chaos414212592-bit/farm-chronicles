@@ -32,11 +32,12 @@ import {
 // =========================================================================
 // 1. 新增 2 种过渡作物与 2 项过渡科技合法性 + 原有数值零波动校验
 // =========================================================================
-test('CROPS expands from 5 to 7 with rapeseed & sweet_potato while preserving original 5 crops', () => {
+test('CROPS expands to 8 with rapeseed, sweet_potato & tea while preserving original 5 crops', () => {
   const ids = Object.keys(CROPS);
-  assert.equal(ids.length, 7);
+  assert.equal(ids.length, 8);
   assert.ok(CROPS.rapeseed, 'missing rapeseed crop');
   assert.ok(CROPS.sweet_potato, 'missing sweet_potato crop');
+  assert.ok(CROPS.tea, 'missing tea crop');
 
   // 原有 5 种作物核心数值严格保持不变
   assert.equal(CROPS.wheat.baseYield, 340);
@@ -57,17 +58,23 @@ test('CROPS expands from 5 to 7 with rapeseed & sweet_potato while preserving or
   assert.ok(CROPS.sweet_potato.waterNeed < 0.8, 'sweet_potato should be drought-tolerant with low waterNeed');
   assert.ok(CROPS.sweet_potato.droughtResist > 0);
 
+  assert.equal(CROPS.tea.unlockedByDefault, true);
+  assert.equal(CROPS.tea.isWinterHardy, false);
+  assert.equal(CROPS.tea.cashCrop, true);
+  assert.ok(CROPS.tea.baseYield > 0 && CROPS.tea.growthTerms > 0);
+
   // getUnlockedCrops 按科技过滤准确
   const baseUnlocked = getUnlockedCrops([]).map((c) => c.id);
   assert.ok(baseUnlocked.includes('sweet_potato'));
+  assert.ok(baseUnlocked.includes('tea'));
   assert.ok(!baseUnlocked.includes('rapeseed'));
 
   const withOilBreed = getUnlockedCrops(['rapeseed_oil_breed']).map((c) => c.id);
   assert.ok(withOilBreed.includes('rapeseed'));
 });
 
-test('STAGE1_TECHS expands from 6 to 8 with valid prereqs, icons, and unchanged S1 milestones', () => {
-  assert.equal(STAGE1_TECHS.length, 8);
+test('STAGE1_TECHS expands to 9 with valid prereqs, icons, and unchanged S1 milestones', () => {
+  assert.equal(STAGE1_TECHS.length, 9);
   const byId = new Map(STAGE1_TECHS.map((t) => [t.id, t]));
 
   // 原有关键通关科技成本严格不变
@@ -76,15 +83,19 @@ test('STAGE1_TECHS expands from 6 to 8 with valid prereqs, icons, and unchanged 
   assert.equal(byId.get('hybrid_rice').costGrain, 500);
   assert.equal(byId.get('hybrid_rice').costWorkpoints, 1010);
 
-  // 新增 2 项 S1→S2 过渡农技
+  // 新增过渡与农政科技
   const rapeTech = byId.get('rapeseed_oil_breed');
   const plasticTech = byId.get('plastic_greenhouse');
+  const contractTech = byId.get('contract_responsibility');
   assert.ok(rapeTech, 'missing rapeseed_oil_breed');
   assert.ok(plasticTech, 'missing plastic_greenhouse');
+  assert.ok(contractTech, 'missing contract_responsibility');
   assert.equal(rapeTech.requiresTech, 'dwarf_wheat');
   assert.equal(rapeTech.requiresKind, 'research');
   assert.equal(plasticTech.requiresTech, 'diesel_well');
   assert.equal(plasticTech.requiresKind, 'research');
+  assert.equal(contractTech.costGrain, 220);
+  assert.equal(contractTech.costWorkpoints, 420);
 
   // 所有科技图标均存在于 icons.js 且 ID 唯一
   const iconSet = new Set(ICON_NAMES);

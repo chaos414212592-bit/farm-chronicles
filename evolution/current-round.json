@@ -1,8 +1,8 @@
 {
-  "roundNumber": 6,
-  "plannedAt": "2026-12-27T04:19:21.266Z",
+  "roundNumber": 7,
+  "plannedAt": "2026-12-27T05:04:39.347Z",
   "mode": "balanced",
-  "requiresHumanReview": true,
+  "requiresHumanReview": false,
   "humanCheckpointEvery": 3,
   "budget": {
     "batchSize": 3,
@@ -12,123 +12,18 @@
   },
   "autoEvalFindingsMerged": {
     "addedCount": 0,
-    "mergedCount": 2
+    "mergedCount": 1
   },
   "selected": [
     {
-      "id": "evo-perf-03",
-      "title": "精简 CSS 样式表产物（188 KB 压至 <=130 KB，去重媒体查询与合并公共样式）",
-      "perspective": "perf",
+      "id": "evo-player-06",
+      "title": "江淮四季农事丰盈包：新增 2 场节气盛事（立春开犁/霜降晒秋）+ 4 项乡土事件 + 第 8 项村志天赋",
+      "perspective": "player",
       "kind": "exploit",
       "status": "open",
       "severity": "high",
-      "expectedGain": 4.2,
+      "expectedGain": 4.9,
       "riskCost": 1.1,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "perf"
-      ],
-      "sources": [
-        "review-panel"
-      ],
-      "nominationKeys": [
-        "review-panel:perf"
-      ],
-      "filesHint": [
-        "src/styles/hud.css",
-        "src/styles/sheets.css",
-        "src/styles/p1.css",
-        "src/styles/p2.css",
-        "src/styles/orders.css"
-      ],
-      "rationale": "当前 dist CSS 达 188.44 KB，在 engineering_perf 损失 0.58 分且拖慢移动端样式解析；清理未用死规则、合并重复阴影/卡片/移动端断点可压至 <=130 KB 拿满 1.5/1.5 分并降低 gzip。",
-      "acceptanceCriteria": [
-        "dist CSS 体积 <= 130 KB 且视觉布局零回退",
-        "1280x720 与 390x844 实拍视觉零瑕疵",
-        "npm test 全绿"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel",
-      "score": 10.2711,
-      "scoreBreakdown": {
-        "ucbWeight": 1.729,
-        "expectedGain": 4.2,
-        "riskCost": 1.1,
-        "valueRatio": 3.8182,
-        "severityMult": 1.3,
-        "stalenessBoost": 1.36,
-        "antiRepeatFactor": 0.88,
-        "consensusCount": 1,
-        "consensusBoost": 1
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-1-perf",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "evo-balance-03",
-      "title": "村容评分与建筑邻接体验校准（稳健/轻度流均分 >=65，玩法平衡冲顶 30/30）",
-      "perspective": "balance",
-      "kind": "exploit",
-      "status": "open",
-      "severity": "medium",
-      "expectedGain": 3.4,
-      "riskCost": 1,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "balance"
-      ],
-      "sources": [
-        "review-panel"
-      ],
-      "nominationKeys": [
-        "review-panel:balance"
-      ],
-      "filesHint": [
-        "src/engine/villageScore.js",
-        "src/ui/p1Views.js",
-        "tests/p1Systems.test.js"
-      ],
-      "rationale": "目前玩法平衡 29.97/30，唯一未满项为村容评分（全策略均 63 vs 65 阈值）；优化古渠/绿篱/民房自然聚落加分与摆放提示，让普通玩家无需刻意铺满路也能合理达成 65+ 村容并冲顶 30/30。",
-      "acceptanceCriteria": [
-        "无头 AI 全策略村容均分 >= 65 且 100% 胜率/0 返销粮保持稳定",
-        "p1Systems.test.js 全绿"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel",
-      "score": 9.3562,
-      "scoreBreakdown": {
-        "ucbWeight": 2.0234,
-        "expectedGain": 3.4,
-        "riskCost": 1,
-        "valueRatio": 3.4,
-        "severityMult": 1,
-        "stalenessBoost": 1.36,
-        "antiRepeatFactor": 1,
-        "consensusCount": 1,
-        "consensusBoost": 1
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-2-balance",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "evo-player-05",
-      "title": "S2 时代 3 大可建造新地标实装（自由集市摊位 / 社办砖瓦窑 / 拖拉机农机站，蓝图 17->20）",
-      "perspective": "player",
-      "kind": "explore",
-      "status": "open",
-      "severity": "medium",
-      "expectedGain": 4.3,
-      "riskCost": 1.7,
       "consensusCount": 1,
       "nominatedBy": [
         "player"
@@ -140,29 +35,135 @@
         "review-panel:player"
       ],
       "filesHint": [
-        "src/data/buildingCatalog.js",
-        "src/world3d/buildings/s2Buildings.js",
-        "src/world3d/BuildingModels.js",
-        "tests/era2Buildings.test.js",
-        "tests/simulation.test.js"
+        "src/data/solarAlmanac.js",
+        "src/engine/solarFestivals.js",
+        "src/data/events.js",
+        "src/data/legacy.js",
+        "src/engine/legacy.js",
+        "tests/p2Systems.test.js"
       ],
-      "rationale": "新增 3 项具历史质感与真实光环/产出收益的新蓝图（自由集市摊位、社办砖瓦窑、拖拉机农机站）及其精致 3D 沙盘模型，使可建造蓝图达 20/20 拿满建筑深度分。",
+      "rationale": "当前节气盛事 6/8、随机事件 6/10、村志传承 7/8，补齐立春开犁礼与霜降晒秋囤粮会、4 项地道江淮乡土事件及第 8 项村志天赋「改革春风先声」，直接抬升内容深度 +0.84 分并丰富四季节奏。",
       "acceptanceCriteria": [
-        "BUILDABLE_IDS 达 20 项并均有独立 3D 模型与光环/施工规则",
-        "simulation.test.js 与 era2Buildings.test.js 全绿"
+        "SOLAR_FESTIVALS 达 8 项、STAGE1_EVENTS 达 10 项、LEGACY_PERKS 达 8 项",
+        "所有新增盛事/事件/天赋均有完整机制与单测验证"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "review-panel",
-      "score": 4.9131,
+      "score": 11.8711,
       "scoreBreakdown": {
-        "ucbWeight": 1.623,
-        "expectedGain": 4.3,
-        "riskCost": 1.7,
-        "valueRatio": 2.5294,
-        "severityMult": 1,
-        "stalenessBoost": 1.36,
+        "ucbWeight": 1.6405,
+        "expectedGain": 4.9,
+        "riskCost": 1.1,
+        "valueRatio": 4.4545,
+        "severityMult": 1.3,
+        "stalenessBoost": 1.42,
+        "antiRepeatFactor": 0.88,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-1-player",
+      "executionMode": "parallel"
+    },
+    {
+      "id": "evo-perf-04",
+      "title": "3D 人物与动画模块按职责拆分（VillagerModels3D + VillagerAnimator 降至 <1800 行/<85 KB）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.8,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:perf"
+      ],
+      "filesHint": [
+        "src/world3d/VillagerModels3D.js",
+        "src/world3d/VillagerAnimator.js",
+        "src/world3d/villager/"
+      ],
+      "rationale": "VillagerModels3D.js (3066行/108KB) 与 VillagerAnimator.js (2284行/79KB) 超出模块健康阈值；按共享材质/几何、服装配件、步态通勤与骨骼曲线拆分，保持导出接口 100% 兼容且不触发共享材质释放。",
+      "acceptanceCriteria": [
+        "两个文件均 <= 1700 行且 <= 80 KB",
+        "villagerModels / villagerAnimator / workParticles 单测全绿",
+        "严格保留 SkinnedMesh/contactShadow/LOD 与共享材质护栏"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel",
+      "score": 8.832,
+      "scoreBreakdown": {
+        "ucbWeight": 1.699,
+        "expectedGain": 4.8,
+        "riskCost": 1.5,
+        "valueRatio": 3.2,
+        "severityMult": 1.3,
+        "stalenessBoost": 1.42,
+        "antiRepeatFactor": 0.88,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-2-perf",
+      "executionMode": "parallel"
+    },
+    {
+      "id": "evo-player-07",
+      "title": "S2 江南绿茶（8/8 作物）+ 联产责任制科技（9/9 科技）+ 自由集市行市贸易引擎",
+      "perspective": "player",
+      "kind": "explore",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.6,
+      "riskCost": 1.4,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:player"
+      ],
+      "filesHint": [
+        "src/data/crops.js",
+        "src/data/tech.js",
+        "src/engine/market.js",
+        "src/ui/marketView.js",
+        "tests/era2Market.test.js"
+      ],
+      "rationale": "补齐第 8 种经济作物「江南绿茶」与第 9 项科技「联产承包责任制」，并实装随节气波动的自由集市农产品贸易模块与防通胀规则，使 content_depth 冲顶 20/20。",
+      "acceptanceCriteria": [
+        "CROPS 达 8 种、STAGE1_TECHS 达 9 项且保持 1965 科技单测全绿",
+        "自由集市引擎与视图单测全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel",
+      "score": 8.7563,
+      "scoreBreakdown": {
+        "ucbWeight": 1.6405,
+        "expectedGain": 4.6,
+        "riskCost": 1.4,
+        "valueRatio": 3.2857,
+        "severityMult": 1.3,
+        "stalenessBoost": 1.42,
         "antiRepeatFactor": 0.88,
         "consensusCount": 1,
         "consensusBoost": 1
@@ -176,21 +177,11 @@
   ],
   "deferredTop5": [
     {
-      "id": "evo-perf-04",
-      "title": "3D 人物与动画模块按职责拆分（VillagerModels3D + VillagerAnimator 降至 <1800 行/<85 KB）",
-      "perspective": "perf",
-      "kind": "exploit",
-      "score": 8.6082,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
-    },
-    {
       "id": "evo-perf-05",
       "title": "3D 建筑与地形模块按职责拆分（BuildingModels + TerrainAndFoliage 降至 <1800 行/<85 KB）",
       "perspective": "perf",
       "kind": "exploit",
-      "score": 8.6082,
+      "score": 8.832,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -200,7 +191,27 @@
       "title": "核心引擎、主控 UI 与仿真引擎模块化拆分（Engine3D + app + simulation 超大模块清零）",
       "perspective": "perf",
       "kind": "exploit",
-      "score": 8.2283,
+      "score": 8.4423,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-visual-07",
+      "title": "江淮村庄四季生态活态：盘旋飞燕白鹭与四季氛围微粒（春瓣/夏萤/秋叶/冬雪，零 GC 对象池）",
+      "perspective": "visual",
+      "kind": "explore",
+      "score": 7.4212,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-balance-04",
+      "title": "S2 三大新地标光环实装（农机站增产/砖瓦窑加速/集市摊位工分）与自由集市交易入口接通",
+      "perspective": "balance",
+      "kind": "exploit",
+      "score": 6.9526,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -210,17 +221,7 @@
       "title": "存在 6 个超大单文件模块（>85 KB 或 >1800 行）",
       "perspective": "perf",
       "kind": "exploit",
-      "score": 4.8284,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
-    },
-    {
-      "id": "perf_css_size",
-      "title": "样式表产物总计 169.13 KB，可精简冗余规则",
-      "perspective": "perf",
-      "kind": "exploit",
-      "score": 0.5596,
+      "score": 4.9539,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -231,17 +232,17 @@
       "id": "balance",
       "name": "数值与系统策划",
       "focus": "AI 跑局曲线、资源闭环、系统利用率",
-      "baseWeight": 1.09,
-      "pulls": 3,
-      "ewmaReward": 1.141,
+      "baseWeight": 1.12,
+      "pulls": 4,
+      "ewmaReward": 1.0415,
       "reworkCount": 0,
-      "acceptedCount": 3,
+      "acceptedCount": 4,
       "revertedCount": 0,
-      "lastPulledRound": 3,
-      "explorationBonus": 0.7154,
+      "lastPulledRound": 6,
+      "explorationBonus": 0.6579,
       "reworkPenalty": 0,
-      "rawUcb": 1.8564,
-      "ucbScore": 2.0234,
+      "rawUcb": 1.6994,
+      "ucbScore": 1.9034,
       "acceptRate": 1,
       "rank": 1
     },
@@ -256,10 +257,10 @@
       "acceptedCount": 6,
       "revertedCount": 0,
       "lastPulledRound": 5,
-      "explorationBonus": 0.5408,
+      "explorationBonus": 0.5561,
       "reworkPenalty": 0,
-      "rawUcb": 1.4999,
-      "ucbScore": 1.7698,
+      "rawUcb": 1.5152,
+      "ucbScore": 1.7879,
       "acceptRate": 1,
       "rank": 2
     },
@@ -267,17 +268,17 @@
       "id": "perf",
       "name": "工程性能与首屏加载",
       "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
-      "baseWeight": 1.06,
-      "pulls": 2,
-      "ewmaReward": 0.8051,
+      "baseWeight": 1.09,
+      "pulls": 3,
+      "ewmaReward": 0.8231,
       "reworkCount": 0,
-      "acceptedCount": 2,
+      "acceptedCount": 3,
       "revertedCount": 0,
-      "lastPulledRound": 5,
-      "explorationBonus": 0.826,
+      "lastPulledRound": 6,
+      "explorationBonus": 0.7356,
       "reworkPenalty": 0,
-      "rawUcb": 1.6311,
-      "ucbScore": 1.729,
+      "rawUcb": 1.5587,
+      "ucbScore": 1.699,
       "acceptRate": 1,
       "rank": 3
     },
@@ -285,23 +286,23 @@
       "id": "player",
       "name": "休闲玩家体验与留存",
       "focus": "前 5 分钟爽感、目标引导、情绪价值、离线与日常循环",
-      "baseWeight": 1.12,
-      "pulls": 4,
-      "ewmaReward": 0.8093,
+      "baseWeight": 1.15,
+      "pulls": 5,
+      "ewmaReward": 0.8259,
       "reworkCount": 0,
-      "acceptedCount": 4,
+      "acceptedCount": 5,
       "revertedCount": 0,
-      "lastPulledRound": 5,
-      "explorationBonus": 0.6398,
+      "lastPulledRound": 6,
+      "explorationBonus": 0.6006,
       "reworkPenalty": 0,
-      "rawUcb": 1.4491,
-      "ucbScore": 1.623,
+      "rawUcb": 1.4265,
+      "ucbScore": 1.6405,
       "acceptRate": 1,
       "rank": 4
     }
   },
   "committed": true,
   "verdict": "ACCEPT",
-  "totalDelta": 0.94,
-  "committedAt": "2026-12-27T05:03:53.066Z"
+  "totalDelta": 1.29,
+  "committedAt": "2026-12-27T05:14:59.092Z"
 }

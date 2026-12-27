@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createInitialState } from '../src/data/initialState.js';
 import { SOLAR_TERMS } from '../src/data/solarTerms.js';
+import { STAGE1_EVENTS } from '../src/data/events.js';
 
 import {
   LEGACY_STORAGE_KEY,
@@ -195,11 +196,11 @@ test('Legacy perk upgrades deduct points, cap at Lv.3, compute bonuses, and pers
 });
 
 // =========================================================================
-// 2. 二十四节气农谚图鉴 & 6 大节气限时盛事
+// 2. 二十四节气农谚图鉴 & 8 大节气限时盛事
 // =========================================================================
 test('Solar almanac lights up all 24 solar term cards and grants seasonal 6-card collection bonuses', () => {
   assert.equal(SOLAR_ALMANAC_CARDS.length, 24);
-  assert.equal(SOLAR_FESTIVALS.length, 6);
+  assert.equal(SOLAR_FESTIVALS.length, 8);
   for (let i = 0; i < 24; i++) {
     assert.equal(SOLAR_ALMANAC_CARDS[i].id, SOLAR_TERMS[i].id);
     assert.equal(SOLAR_ALMANAC_CARDS[i].name, SOLAR_TERMS[i].name);
@@ -664,4 +665,164 @@ test('resolveDefaultP2Tab follows badge priority (stories > almanac > legacy > c
   const appJs = fs.readFileSync(path.join(REPO_ROOT, 'src/ui/app.js'), 'utf8');
   assert.match(appJs, /import\s*\{[\s\S]*resolveDefaultP2Tab[\s\S]*\}\s*from\s*'\.\/p2Views\.js'/);
   assert.match(appJs, /if\s*\(openDrawer === 'p2'\)\s*\{\s*p2Tab = guideTab \|\| resolveDefaultP2Tab\(state, p2Tab\);/);
+});
+
+// =========================================================================
+// 7. 江淮四季农事丰盈包（新增 2 节气盛事 / 4 乡土事件 / 第 8 项村志天赋）
+// =========================================================================
+test('New solar festivals lichun_plow (termId 0) and shuangjiang_storage (termId 17) activate, evaluate goals, and grant rewards', () => {
+  assert.equal(SOLAR_FESTIVALS.length, 8);
+  assert.equal(SOLAR_FESTIVALS.some((f) => f.termId === 12), false, 'termId 12 (立秋) must stay free for dashu_drought auto-settle');
+
+  // 1) 立春 · 迎春开犁礼 (termId = 0, goalKind = spring_kickoff)
+  const sSpring = createInitialState();
+  ensureLegacyState(sSpring, null);
+  ensureAlmanacState(sSpring);
+  // 清空民房/农家肥/在播作物，先验证未达标态
+  sSpring.tiles = sSpring.tiles.filter((t) => t.kind !== 'dorm');
+  sSpring.tiles.forEach((t) => { if (t.kind === 'field') t.cropId = null; });
+  sSpring.manure = 1;
+  sSpring.year = 1966;
+  sSpring.termIndex = 0;
+  sSpring.totalTermsElapsed = 22;
+
+  const advSpring = onAlmanacTermAdvance(sSpring);
+  assert.ok(advSpring.activatedFestival);
+  assert.equal(advSpring.activatedFestival.id, 'lichun_plow');
+  assert.equal(advSpring.activatedFestival.canClaim, false);
+  assert.equal(claimFestivalReward(sSpring).ok, false);
+
+  const springBuffs = getFestivalBonuses(sSpring);
+  assert.ok(springBuffs.buildSpeedBonus > 0);
+  assert.ok(springBuffs.manureBonus > 0);
+
+  // 补齐农家肥至 2 份 -> 达成 spring_kickoff 并领奖
+  sSpring.manure = 2;
+  assert.equal(getActiveFestival(sSpring).canClaim, true);
+  const wpBefore = sSpring.workpoints;
+  const manureBefore = sSpring.manure;
+  const springClaim = claimFestivalReward(sSpring);
+  assert.equal(springClaim.ok, true);
+  assert.ok(sSpring.workpoints > wpBefore);
+  assert.ok(sSpring.manure > manureBefore);
+  assert.equal(claimFestivalReward(sSpring).ok, false);
+
+  // 2) 霜降 · 晒秋囤粮会 (termId = 17, goalKind = autumn_storage)
+  const sAutumn = createInitialState();
+  ensureLegacyState(sAutumn, null);
+  ensureAlmanacState(sAutumn);
+  sAutumn.grain = 280; // 低于 400 且无分粮仓/加工工坊
+  sAutumn.termIndex = 17;
+  sAutumn.totalTermsElapsed = 15;
+
+  const advAutumn = onAlmanacTermAdvance(sAutumn);
+  assert.ok(advAutumn.activatedFestival);
+  assert.equal(advAutumn.activatedFestival.id, 'shuangjiang_storage');
+  assert.equal(advAutumn.activatedFestival.canClaim, false);
+  assert.equal(claimFestivalReward(sAutumn).ok, false);
+
+  const autumnBuffs = getFestivalBonuses(sAutumn);
+  assert.ok(autumnBuffs.yieldBonus > 0);
+  assert.ok(autumnBuffs.workpointsBonus > 0);
+
+  // 建成一座加工工坊（石磨坊）即可达标并领取嘉奖
+  sAutumn.tiles.push({ id: 'M1', kind: 'mill', fog: 'unlocked', level: 1 });
+  assert.equal(getActiveFestival(sAutumn).completed, true);
+  assert.equal(getActiveFestival(sAutumn).canClaim, true);
+  const grainBefore = sAutumn.grain;
+  const autumnClaim = claimFestivalReward(sAutumn);
+  assert.equal(autumnClaim.ok, true);
+  assert.ok(sAutumn.grain > grainBefore);
+  assert.equal(claimFestivalReward(sAutumn).ok, false);
+});
+
+test('STAGE1_EVENTS expands from 6 to 10 with 4 authentic Jianghuai rural events and safe 3-choice apply handlers', () => {
+  const keys = Object.keys(STAGE1_EVENTS);
+  assert.equal(keys.length, 10);
+
+  const newIds = [
+    'supply_coop_support',
+    'neighbor_canal_aid',
+    'bamboo_rain_repair',
+    'autumn_tea_fair'
+  ];
+
+  for (const id of newIds) {
+    const ev = STAGE1_EVENTS[id];
+    assert.ok(ev, `missing event ${id}`);
+    assert.equal(ev.id, id);
+    assert.ok(ev.title && ev.speaker && ev.desc);
+    assert.equal(ev.choices.length, 3, `${id} should provide 3 clear choices`);
+    for (const ch of ev.choices) {
+      assert.ok(ch.id && ch.label && ch.hint);
+      const s = createInitialState();
+      s.grain = 320;
+      s.villagers.forEach((v) => { v.stamina = 70; });
+      const msg = ch.apply(s);
+      assert.equal(typeof msg, 'string');
+      assert.ok(msg.length > 6);
+      assert.ok(Number.isFinite(s.grain) && s.grain >= 0 && s.grain <= s.grainCap);
+      assert.ok(Number.isFinite(s.workpoints) && s.workpoints >= 0);
+      assert.ok(Number.isFinite(s.manure) && s.manure >= 0);
+      assert.ok(Number.isFinite(s.morale) && s.morale >= 0 && s.morale <= 100);
+      assert.ok(Number.isFinite(s.reputation) && s.reputation >= 0 && s.reputation <= 100);
+      for (const v of s.villagers) {
+        assert.ok(Number.isFinite(v.stamina) && v.stamina >= 0 && v.stamina <= 100);
+      }
+    }
+  }
+});
+
+test('8th legacy perk reform_pioneer purchases up to Lv.3, aggregates bonuses, and stays compatible with legacy saves', () => {
+  assert.equal(LEGACY_PERKS.length, 8);
+  const def = LEGACY_PERKS.find((p) => p.id === 'reform_pioneer');
+  assert.ok(def, 'reform_pioneer should exist in LEGACY_PERKS');
+  assert.equal(def.maxLevel, 3);
+  assert.equal(def.costs.length, 3);
+
+  // 旧存档缺失 reform_pioneer 字段时兼容初始化为 0 级
+  const oldSave = createInitialState();
+  oldSave.legacy = {
+    version: 1,
+    generation: 2,
+    points: 200,
+    lifetimePoints: 200,
+    perks: { red_flag_prestige: 1 }
+  };
+  ensureLegacyState(oldSave, null);
+  assert.equal(oldSave.legacy.perks.reform_pioneer, 0);
+  const baseB = getLegacyBonuses(oldSave);
+  assert.equal(baseB.processingOutputBonus, 0);
+  assert.equal(baseB.processingOutputMult, 1);
+  assert.equal(baseB.marketOrderWpBonus, 0);
+  assert.equal(baseB.marketOrderWpMult, 1);
+  assert.equal(baseB.orderRewardBonus, 0.10);
+
+  // 逐级购买至 Lv.3 并校验加成聚合
+  const storage = createMockStorage();
+  assert.equal(purchaseLegacyPerk(oldSave, 'reform_pioneer', storage).ok, true);
+  let b = getLegacyBonuses(oldSave);
+  assert.equal(b.processingOutputBonus, 0.06);
+  assert.equal(b.processingOutputMult, 1.06);
+  assert.equal(b.marketOrderWpBonus, 0.05);
+  assert.equal(b.marketOrderWpMult, 1.05);
+  assert.equal(b.orderRewardBonus, 0.15);
+  assert.equal(b.orderRewardMult, 1.15);
+
+  assert.equal(purchaseLegacyPerk(oldSave, 'reform_pioneer', storage).ok, true);
+  b = getLegacyBonuses(oldSave);
+  assert.equal(b.processingOutputBonus, 0.12);
+  assert.equal(b.marketOrderWpBonus, 0.10);
+
+  assert.equal(purchaseLegacyPerk(oldSave, 'reform_pioneer', storage).ok, true);
+  b = getLegacyBonuses(oldSave);
+  assert.equal(b.processingOutputBonus, 0.18);
+  assert.equal(b.processingOutputMult, 1.18);
+  assert.equal(b.marketOrderWpBonus, 0.15);
+  assert.equal(b.marketOrderWpMult, 1.15);
+  assert.equal(b.orderRewardBonus, 0.25);
+  assert.equal(b.orderRewardMult, 1.25);
+
+  // 满级后不可再买
+  assert.equal(purchaseLegacyPerk(oldSave, 'reform_pioneer', storage).ok, false);
 });

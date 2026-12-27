@@ -5,7 +5,7 @@ export const LEGACY_VERSION = 1;
 export const LEGACY_MIN_YEAR = 1968;
 
 /**
- * 7 项「村志传承」永久天赋（消费村志点升级，每项 1–3 级）
+ * 8 项「村志传承」永久天赋（消费村志点升级，每项 1–3 级）
  * 数值设计温和稳健：前期有明显爽感，满级不破坏口粮与节气经营策略深度。
  */
 export const LEGACY_PERKS = [
@@ -136,6 +136,24 @@ export const LEGACY_PERKS = [
       buildSpeedBonus: [0, 0.08, 0.16, 0.24],
       moraleFloorBonus: [0, 3, 6, 9],
       festivalRewardBonus: [0, 0.15, 0.30, 0.45]
+    }
+  },
+  {
+    id: 'reform_pioneer',
+    name: '改革春风先声',
+    shortTag: '加工与集市',
+    icon: 'abacus',
+    maxLevel: 3,
+    costs: [16, 34, 60],
+    desc: '把联产活村与副业增收的先声写入村志，加工工坊产出更丰，集市与公社任务单工分更厚。',
+    levelSummary: [
+      '加工产出 +6%，集市与订单工分额外 +5%',
+      '加工产出 +12%，集市与订单工分额外 +10%',
+      '加工产出 +18%，集市与订单工分额外 +15%'
+    ],
+    effects: {
+      processingOutputBonus: [0, 0.06, 0.12, 0.18],
+      marketOrderWpBonus: [0, 0.05, 0.10, 0.15]
     }
   }
 ];

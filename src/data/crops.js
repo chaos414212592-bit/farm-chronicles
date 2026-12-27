@@ -115,6 +115,27 @@ export const CROPS = {
     eraBridge: 'S1_TO_S2',
     color: '#b85c38',
     desc: '江淮丘陵旱地救荒保底良作：耐旱省水、5 节气快熟稳产，伏旱缺水时守住口粮底线，S2 亦可加工红薯粉丝入集市。'
+  },
+  tea: {
+    id: 'tea',
+    name: '江南绿茶（丘陵经济作）',
+    shortName: '江南绿茶',
+    unlockedByDefault: true,
+    isWinterHardy: false,
+    sowTerms: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15], // 春/夏/秋适种（明前雨前与白露秋茶最佳）
+    idealSowTerms: [4, 5, 14], // 清明、谷雨、白露
+    growthTerms: 5, // 5 个节气采青成茶
+    baseYield: 290, // 优质茶粮折算（斤/块）
+    fertilityDelta: -5,
+    waterNeed: 0.8,
+    droughtResist: 0.28,
+    terraceBonus: 1.2, // 喜湿坡梯田加成
+    workpointsBonus: 1.45, // 经济价值高，成熟附高额工分奖励
+    cashCrop: true,
+    specialtyGoodId: 'tea',
+    eraBridge: 'S1_TO_S2',
+    color: '#2e7d52',
+    desc: '江淮丘陵名优经济作物：春/夏/秋适种、适旱喜湿坡，明前谷雨与白露品质尤佳；成熟折算优质茶粮并获高额工分，直通自由集市高价行市。'
   }
 };
 

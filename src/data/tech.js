@@ -112,5 +112,23 @@ export const STAGE1_TECHS = [
     eraBridge: 'S1_TO_S2',
     effectText: '掌握农用塑料薄膜保温育秧与地膜保墒工法，提前备耕春播，直接衔接第二阶段「地膜覆盖」与「冬暖式日光蔬菜大棚」。',
     icon: 'soil'
+  },
+  {
+    id: 'contract_responsibility',
+    name: '联产承包责任制',
+    branch: '农政改革',
+    eraHint: '1978–1979 · 时代跃迁',
+    costGrain: 220,
+    costWorkpoints: 420,
+    requiresKind: 'research',
+    requiresLabel: '赤脚农技站',
+    requiresTile: null,
+    requiresTech: 'hybrid_rice',
+    eraTransition: 'S1_TO_S2',
+    yieldBonus: 0.1,
+    processingWorkpointsBonus: 0.15,
+    marketWorkpointsBonus: 0.15,
+    effectText: '全队作物单产 +10%，集体工坊加工与自由集市交易工分 +15%，按下红手印迈入 1979 联产承包新时代！',
+    icon: 'red-handprint'
   }
 ];
