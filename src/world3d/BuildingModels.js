@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getEntityWorldPos, getTerrainHeight } from './TerrainAndFoliage.js';
+import { getEntityWorldPos, getTerrainHeight, createOrganicCanopyGeometry } from './TerrainAndFoliage.js';
 import { getTileWorkers, getIdleVillagers, hasTech } from '../engine/simulation.js';
 import { createSculptedVillager3D } from './VillagerModels3D.js';
 
@@ -1778,13 +1778,103 @@ function buildPreviewSite(mats, tile, fp = {}) {
       addShadowMesh(upper, new THREE.BoxGeometry(0.16, 0.16, spanZ * 2 + 0.2), mats.woodLight, px, 2.0, 0);
     }
   } else {
-    // 灌木与岩石随开荒进度减少
+    // 有机扰动多簇矮灌木随开荒进度减少（复用手绘叶簇材质 foliageDeep/foliageMid + 2 组 InstancedMesh 批处理降 Draw Call）
     const bushCount = Math.max(1, Math.round((1 - pct) * 8));
+    const deepClumps = [];
+    const midClumps = [];
+    const siteSeed = tile.id
+      ? tile.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
+      : 17;
+
+    // 每处灌木位由 3–4 簇高低错落、非对称缩放的有机叶团构成，彻底消除塑料圆球感
+    const clumpOffsets = [
+      // [ox, oy, oz, sx, sy, sz, layer, heightBias]
+      [0.0, 0.34, 0.0, 0.56, 0.44, 0.52, 'deep', 0.44],
+      [-0.36, 0.28, 0.24, 0.42, 0.34, 0.40, 'mid', 0.72],
+      [0.34, 0.30, -0.22, 0.44, 0.36, 0.42, 'deep', 0.56],
+      [0.08, 0.50, 0.14, 0.36, 0.30, 0.34, 'mid', 0.92]
+    ];
+
     for (let i = 0; i < bushCount; i++) {
-      const bx = -hw * 0.68 + (i % 4) * ((siteW * 0.68) / 3);
-      const bz = -hd * 0.45 + Math.floor(i / 4) * (siteD * 0.45);
-      addShadowMesh(upper, new THREE.DodecahedronGeometry(0.65 + (i % 2) * 0.22, 1), mats.foliageDeep, bx, 0.56, bz);
+      const h1 = Math.sin((siteSeed + i * 19.31) * 12.9898) * 43758.5453;
+      const r1 = h1 - Math.floor(h1);
+      const h2 = Math.sin((siteSeed + i * 31.17) * 78.233) * 24634.6345;
+      const r2 = h2 - Math.floor(h2);
+
+      // 打破呆板 4×2 排列，注入自然散布偏移
+      const bx = -hw * 0.66 + (i % 4) * ((siteW * 0.66) / 3) + (r1 - 0.5) * 0.46;
+      const bz = -hd * 0.42 + Math.floor(i / 4) * (siteD * 0.42) + (r2 - 0.5) * 0.42;
+      const bushScale = 0.86 + (i % 2) * 0.18 + r1 * 0.16;
+      const bushRot = (r1 * 2 + i * 1.15) * Math.PI;
+      const cosR = Math.cos(bushRot);
+      const sinR = Math.sin(bushRot);
+      const subCount = i % 2 === 0 ? 4 : 3;
+
+      for (let c = 0; c < subCount; c++) {
+        const [ox, oy, oz, sx, sy, sz, layer, heightBias] = clumpOffsets[c];
+        const rx = (ox * cosR - oz * sinR) * bushScale;
+        const rz = (ox * sinR + oz * cosR) * bushScale;
+        const ch = Math.sin((siteSeed + i * 13 + c * 7.7) * 41.23) * 19283.47;
+        const cr = ch - Math.floor(ch);
+        const entry = {
+          x: bx + rx,
+          y: 0.18 + oy * bushScale,
+          z: bz + rz,
+          sx: sx * bushScale * (0.88 + cr * 0.24),
+          sy: sy * bushScale * (0.86 + r2 * 0.22),
+          sz: sz * bushScale * (0.88 + (1 - cr) * 0.24),
+          rotY: bushRot + c * 1.3,
+          tiltX: (cr - 0.5) * 0.24,
+          tiltZ: (r2 - 0.5) * 0.22,
+          heightBias,
+          warmMix: cr
+        };
+        if (layer === 'deep') deepClumps.push(entry);
+        else midClumps.push(entry);
+      }
     }
+
+    const dummy = new THREE.Object3D();
+    const tmpCol = new THREE.Color();
+    const addShrubBatch = (entries, mat, name, geoSeed) => {
+      if (entries.length === 0) return;
+      const shrubGeo = createOrganicCanopyGeometry(1.0, {
+        detail: 1,
+        seed: geoSeed,
+        amplitude: 0.18,
+        flattenBottom: 0.34,
+        scaleX: 1.06,
+        scaleY: 0.84,
+        scaleZ: 1.02
+      });
+      const inst = new THREE.InstancedMesh(shrubGeo, mat, entries.length);
+      inst.name = name;
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      for (let idx = 0; idx < entries.length; idx++) {
+        const e = entries[idx];
+        dummy.position.set(e.x, e.y, e.z);
+        dummy.rotation.set(e.tiltX, e.rotY, e.tiltZ);
+        dummy.scale.set(e.sx, e.sy, e.sz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+        const lum = 0.86 + e.heightBias * 0.14;
+        tmpCol.setRGB(
+          Math.min(1.05, lum * (0.93 + e.warmMix * 0.14)),
+          Math.min(1.05, lum * 1.0),
+          Math.min(1.02, lum * (1.01 - e.warmMix * 0.14))
+        );
+        inst.setColorAt(idx, tmpCol);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.updateMatrix();
+      inst.matrixAutoUpdate = false;
+      upper.add(inst);
+    };
+
+    addShrubBatch(deepClumps, mats.foliageDeep, 'PreviewShrubsDeepInstanced', 61);
+    addShrubBatch(midClumps, mats.foliageMid || mats.foliageDeep, 'PreviewShrubsMidInstanced', 73);
   }
   // 地面施工进度条（深埋底座，坡地不悬空）
   const barW = Math.min(5.4, siteW - 0.8);

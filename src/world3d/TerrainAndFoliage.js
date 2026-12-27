@@ -90,6 +90,90 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * 构建有机顶点扰动的低多边形树冠/灌木簇几何体（无裂口、轻量顶点数、底部柔和压平、保留 UV 供手绘叶簇贴图采样）。
+ */
+export function createOrganicCanopyGeometry(radius = 1.0, options = {}) {
+  const {
+    detail = 1,
+    seed = 17,
+    amplitude = 0.16,
+    flattenBottom = 0.24,
+    scaleX = 1.04,
+    scaleY = 0.88,
+    scaleZ = 0.98
+  } = options;
+
+  const geo = new THREE.IcosahedronGeometry(radius, detail);
+  const pos = geo.attributes.position;
+  const phaseA = seed * 1.37;
+  const phaseB = seed * 2.13 + 0.7;
+  const phaseC = seed * 0.89 + 1.9;
+
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const len = Math.hypot(vx, vy, vz) || 1;
+    const nx = vx / len;
+    const ny = vy / len;
+    const nz = vz / len;
+
+    // 确定性空间方向扰动：共享同一空间位置的顶点始终位移一致，绝无裂缝
+    const lobe1 = Math.sin(nx * 3.1 + phaseA) * Math.cos(nz * 2.9 + phaseB);
+    const lobe2 = Math.sin(ny * 3.6 + nx * 2.4 + phaseC);
+    const lobe3 = Math.cos((nx - nz) * 4.2 + ny * 2.1 + phaseA * 0.5);
+    const disp = 1 + amplitude * (lobe1 * 0.52 + lobe2 * 0.30 + lobe3 * 0.18);
+
+    // 底部柔和压平，使阔叶树冠与灌木呈现自然云团/伞冠承托感，消除塑料圆球轮廓
+    let yScale = scaleY;
+    if (ny < -0.1) {
+      const bottomT = Math.min(1, (-ny - 0.1) / 0.9);
+      yScale *= 1 - flattenBottom * bottomT;
+    }
+
+    pos.setXYZ(i, vx * disp * scaleX, vy * disp * yScale, vz * disp * scaleZ);
+  }
+
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+
+  // 面法线与径向法线按 58%/42% 混合，兼顾手绘低多边形层次与柔和光影过渡
+  const norm = geo.attributes.normal;
+  if (norm) {
+    for (let i = 0; i < norm.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const vLen = Math.hypot(vx, vy, vz) || 1;
+      const rx = vx / vLen;
+      const ry = vy / vLen;
+      const rz = vz / vLen;
+
+      const fx = norm.getX(i);
+      const fy = norm.getY(i);
+      const fz = norm.getZ(i);
+
+      const mx = fx * 0.58 + rx * 0.42;
+      const my = fy * 0.58 + ry * 0.42;
+      const mz = fz * 0.58 + rz * 0.42;
+      const mLen = Math.hypot(mx, my, mz) || 1;
+      norm.setXYZ(i, mx / mLen, my / mLen, mz / mLen);
+    }
+    norm.needsUpdate = true;
+  }
+
+  return geo;
+}
+
+function freezeStaticInstancedMesh(inst) {
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  inst.updateMatrix();
+  inst.matrixAutoUpdate = false;
+  return inst;
+}
+
 // 粗筛+细查快速渠距查询（结果与 distToCanal2D 一致，供 12,513 地形顶点着色与林木清障提速 ~8×）
 function fastDistToCanal2D(x, z) {
   const n = CANAL_SAMPLES_2D.length;
@@ -230,7 +314,7 @@ export function buildRoadsGroup(mats, roads = []) {
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
     }
-    inst.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(inst);
     group.add(inst);
   };
 
@@ -1365,8 +1449,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
         col.setRGB(c.shade, c.shade * 0.97, c.shade * 0.92);
         cobbleInst.setColorAt(i, col);
       }
-      cobbleInst.instanceMatrix.needsUpdate = true;
-      if (cobbleInst.instanceColor) cobbleInst.instanceColor.needsUpdate = true;
+      freezeStaticInstancedMesh(cobbleInst);
       root.add(cobbleInst);
     }
 
@@ -1426,7 +1509,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
         dummy.updateMatrix();
         dryReedInst.setMatrixAt(i, dummy.matrix);
       }
-      dryReedInst.instanceMatrix.needsUpdate = true;
+      freezeStaticInstancedMesh(dryReedInst);
       root.add(dryReedInst);
     }
   } else {
@@ -1466,7 +1549,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
         dummy.updateMatrix();
         reedInst.setMatrixAt(i, dummy.matrix);
       }
-      reedInst.instanceMatrix.needsUpdate = true;
+      freezeStaticInstancedMesh(reedInst);
       root.add(reedInst);
     }
 
@@ -1484,7 +1567,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
         dummy.updateMatrix();
         catInst.setMatrixAt(i, dummy.matrix);
       }
-      catInst.instanceMatrix.needsUpdate = true;
+      freezeStaticInstancedMesh(catInst);
       root.add(catInst);
     }
 
@@ -1584,7 +1667,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
       dummy.updateMatrix();
       wReedInst.setMatrixAt(i, dummy.matrix);
     }
-    wReedInst.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(wReedInst);
     root.add(wReedInst);
   }
   if (wetlandCattails.length > 0) {
@@ -1601,7 +1684,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
       dummy.updateMatrix();
       wCatInst.setMatrixAt(i, dummy.matrix);
     }
-    wCatInst.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(wCatInst);
     root.add(wCatInst);
   }
 
@@ -1814,6 +1897,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
   }
 
   // ---- 写入全部林木与岩石 InstancedMesh ----
+  const tmpColor = new THREE.Color();
 
   // (1) 北岭石灰岩 + 林缘苔石合并单 InstancedMesh
   if (limestoneRocks.length > 0) {
@@ -1830,11 +1914,11 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
       dummy.updateMatrix();
       rockInst.setMatrixAt(i, dummy.matrix);
     }
-    rockInst.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(rockInst);
     root.add(rockInst);
   }
 
-  // (2) 阔叶林树干 + 三色四季响应多蓬树冠（foliageDeep / foliageMid / foliageWillow）
+  // (2) 阔叶林树干 + 三色四季响应有机多簇树冠（foliageDeep / foliageMid / foliageWillow，零额外 Draw Call）
   if (broadleafTrees.length > 0) {
     const trunkGeo = new THREE.CylinderGeometry(0.18, 0.34, 2.4, 5);
     const trunkInst = new THREE.InstancedMesh(trunkGeo, mats.wood, broadleafTrees.length);
@@ -1846,10 +1930,14 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
     const midPuffs = [];
     const willowPuffs = [];
 
+    // 每棵阔叶树 4–5 簇高低错落、非对称缩放的江淮伞形阔叶树冠模板
     const puffTemplates = [
-      [0, 3.20, 0, 1.40, 1.00, 1.36, 0],
-      [-0.86, 2.86, 0.44, 0.98, 0.78, 0.96, 1],
-      [0.88, 2.98, -0.36, 1.02, 0.82, 0.98, 2]
+      // [ox, oy, oz, rx, ry, rz, bucket, heightBias]
+      [0.08, 3.36, -0.06, 1.32, 0.90, 1.22, 0, 0.74],   // 主冠顶（微偏心伞状主团）
+      [-0.98, 2.74, 0.48, 1.06, 0.74, 0.94, 1, 0.32],   // 左侧低展枝簇
+      [1.02, 2.94, -0.38, 1.08, 0.78, 0.96, 2, 0.50],   // 右侧舒展中枝簇
+      [-0.26, 2.54, -0.88, 0.94, 0.68, 0.88, 0, 0.24],  // 后侧层次下裙簇
+      [0.34, 3.82, 0.42, 0.82, 0.62, 0.76, 2, 1.00]     // 向阳高冠顶簇（饱满阔叶树第 5 簇）
     ];
 
     for (let i = 0; i < broadleafTrees.length; i++) {
@@ -1863,18 +1951,34 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
 
       const cosY = Math.cos(t.seed);
       const sinY = Math.sin(t.seed);
-      for (let p = 0; p < puffTemplates.length; p++) {
-        const [ox, oy, oz, rx, ry, rz, bucket] = puffTemplates[p];
-        const wx = t.x + (ox * cosY - oz * sinY) * t.sc;
-        const wz = t.z + (ox * sinY + oz * cosY) * t.sc;
+      const clusterCount = t.sc >= 0.96 || i % 3 !== 0 ? 5 : 4;
+      for (let p = 0; p < clusterCount; p++) {
+        const [ox, oy, oz, rx, ry, rz, bucket, heightBias] = puffTemplates[p];
+        const h1 = Math.sin(t.seed * 12.9898 + p * 78.233) * 43758.5453;
+        const j1 = h1 - Math.floor(h1);
+        const h2 = Math.sin(t.seed * 39.346 + p * 11.135) * 24634.6345;
+        const j2 = h2 - Math.floor(h2);
+        const h3 = Math.sin(t.seed * 73.156 + p * 52.419) * 19283.4712;
+        const j3 = h3 - Math.floor(h3);
+
+        const localX = ox + (j1 - 0.5) * 0.26;
+        const localZ = oz + (j3 - 0.5) * 0.26;
+        const willowDroop = t.isWillow ? (p > 0 ? -0.22 : -0.06) : 0;
+        const wx = t.x + (localX * cosY - localZ * sinY) * t.sc;
+        const wz = t.z + (localX * sinY + localZ * cosY) * t.sc;
         const entry = {
           x: wx,
-          y: baseY + oy * t.sc,
+          y: baseY + (oy + willowDroop + (j2 - 0.5) * 0.22) * t.sc,
           z: wz,
-          sx: rx * t.sc,
-          sy: ry * t.sc,
-          sz: rz * t.sc,
-          rotY: t.seed + p * 1.1
+          sx: rx * (0.88 + j1 * 0.26) * (t.isWillow ? 1.08 : 1.0) * t.sc,
+          sy: ry * (0.86 + j2 * 0.24) * (t.isWillow ? 0.90 : 1.0) * t.sc,
+          sz: rz * (0.88 + j3 * 0.26) * (t.isWillow ? 1.05 : 1.0) * t.sc,
+          rotY: t.seed + p * 1.25 + j1 * 0.7,
+          tiltX: (j2 - 0.5) * 0.28,
+          tiltZ: (j3 - 0.5) * 0.24,
+          heightBias,
+          hueShift: j1,
+          lumJitter: j2
         };
         if (t.isWillow) {
           willowPuffs.push(entry);
@@ -1886,12 +1990,20 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
         }
       }
     }
-    trunkInst.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(trunkInst);
     foliageGroup.add(trunkInst);
 
-    const buildCanopyLayer = (list, mat, name) => {
+    const buildCanopyLayer = (list, mat, name, geoSeed) => {
       if (list.length === 0) return;
-      const canopyGeo = new THREE.DodecahedronGeometry(1.0, 0);
+      const canopyGeo = createOrganicCanopyGeometry(1.0, {
+        detail: 1,
+        seed: geoSeed,
+        amplitude: 0.17,
+        flattenBottom: 0.24,
+        scaleX: 1.05,
+        scaleY: 0.88,
+        scaleZ: 0.98
+      });
       const inst = new THREE.InstancedMesh(canopyGeo, mat, list.length);
       inst.name = name;
       inst.castShadow = true;
@@ -1899,21 +2011,30 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
         dummy.position.set(p.x, p.y, p.z);
-        dummy.rotation.set(0.12 * (i % 3), p.rotY, 0.08 * (i % 2));
+        dummy.rotation.set(p.tiltX, p.rotY, p.tiltZ);
         dummy.scale.set(p.sx, p.sy, p.sz);
         dummy.updateMatrix();
         inst.setMatrixAt(i, dummy.matrix);
+
+        // 柔和色相/明度微变（向阳暖黄绿 ↔ 阴面青翠绿，乘法叠加四季主题色自然变色）
+        const baseLum = 0.85 + p.heightBias * 0.14 + (p.lumJitter - 0.5) * 0.10;
+        const warmMix = p.hueShift;
+        const r = Math.min(1.06, Math.max(0.76, baseLum * (0.92 + warmMix * 0.16)));
+        const g = Math.min(1.06, Math.max(0.80, baseLum * (0.98 + (0.5 - Math.abs(warmMix - 0.5)) * 0.08)));
+        const b = Math.min(1.04, Math.max(0.74, baseLum * (1.02 - warmMix * 0.16)));
+        tmpColor.setRGB(r, g, b);
+        inst.setColorAt(i, tmpColor);
       }
-      inst.instanceMatrix.needsUpdate = true;
+      freezeStaticInstancedMesh(inst);
       foliageGroup.add(inst);
     };
 
-    buildCanopyLayer(deepPuffs, mats.foliageDeep, 'BroadleafCanopyDeepInstanced');
-    buildCanopyLayer(midPuffs, mats.foliageMid, 'BroadleafCanopyMidInstanced');
-    buildCanopyLayer(willowPuffs, mats.foliageWillow, 'BroadleafCanopyWillowInstanced');
+    buildCanopyLayer(deepPuffs, mats.foliageDeep, 'BroadleafCanopyDeepInstanced', 17);
+    buildCanopyLayer(midPuffs, mats.foliageMid, 'BroadleafCanopyMidInstanced', 29);
+    buildCanopyLayer(willowPuffs, mats.foliageWillow, 'BroadleafCanopyWillowInstanced', 43);
   }
 
-  // (3) 江淮翠竹林（竹竿 mats.bambooCulm + 蓬松竹冠 mats.foliageBamboo）
+  // (3) 江淮翠竹林（竹竿 mats.bambooCulm + 有机轻盈竹冠 mats.foliageBamboo）
   if (bambooCulmsList.length > 0) {
     const culmGeo = new THREE.CylinderGeometry(0.055, 0.085, 1.0, 5);
     const culmInst = new THREE.InstancedMesh(culmGeo, mats.bambooCulm || mats.foliageBamboo, bambooCulmsList.length);
@@ -1921,7 +2042,15 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
     culmInst.castShadow = false;
     culmInst.receiveShadow = false;
 
-    const tuftGeo = new THREE.DodecahedronGeometry(0.54, 0);
+    const tuftGeo = createOrganicCanopyGeometry(0.54, {
+      detail: 0,
+      seed: 53,
+      amplitude: 0.16,
+      flattenBottom: 0.18,
+      scaleX: 1.12,
+      scaleY: 0.78,
+      scaleZ: 1.06
+    });
     const tuftInst = new THREE.InstancedMesh(tuftGeo, mats.foliageBamboo, bambooCulmsList.length * 2);
     tuftInst.name = 'BambooTuftsInstanced';
     tuftInst.castShadow = false;
@@ -1946,11 +2075,17 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
         dummy.rotation.set(0.15, b.rotY + layer * 1.4, 0);
         dummy.scale.set(spread, 0.62, spread);
         dummy.updateMatrix();
-        tuftInst.setMatrixAt(tIdx++, dummy.matrix);
+        tuftInst.setMatrixAt(tIdx, dummy.matrix);
+        const h = Math.sin((i * 17.3 + layer * 5.7) * 12.9898) * 43758.5453;
+        const jitter = h - Math.floor(h);
+        const lum = (layer === 0 ? 0.96 : 0.88) + (jitter - 0.5) * 0.12;
+        tmpColor.setRGB(lum * (0.94 + jitter * 0.10), lum * 1.02, lum * (0.98 - jitter * 0.10));
+        tuftInst.setColorAt(tIdx, tmpColor);
+        tIdx++;
       }
     }
-    culmInst.instanceMatrix.needsUpdate = true;
-    tuftInst.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(culmInst);
+    freezeStaticInstancedMesh(tuftInst);
     foliageGroup.add(culmInst, tuftInst);
   }
 
@@ -1982,22 +2117,35 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
       dummy.updateMatrix();
       pineTrunks.setMatrixAt(i, dummy.matrix);
 
-      for (const [ly, r, h] of pineLayers) {
+      for (let lIdx = 0; lIdx < pineLayers.length; lIdx++) {
+        const [ly, r, h] = pineLayers[lIdx];
         dummy.position.set(p.x, ty + ly * p.sc, p.z);
         dummy.rotation.set(0, ly * 1.7 + p.rotY, 0);
         dummy.scale.set(r * p.sc, h * p.sc, r * p.sc);
         dummy.updateMatrix();
-        pineCones.setMatrixAt(coneIdx++, dummy.matrix);
+        pineCones.setMatrixAt(coneIdx, dummy.matrix);
+        const shade = 0.86 + lIdx * 0.07 + ((i % 5) - 2) * 0.025;
+        tmpColor.setRGB(shade * 0.96, shade * 1.02, shade * 0.97);
+        pineCones.setColorAt(coneIdx, tmpColor);
+        coneIdx++;
       }
     }
-    pineTrunks.instanceMatrix.needsUpdate = true;
-    pineCones.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(pineTrunks);
+    freezeStaticInstancedMesh(pineCones);
     foliageGroup.add(pineTrunks, pineCones);
   }
 
-  // (5) 林缘低矮灌木丛（InstancedMesh）
+  // (5) 林缘有机低矮灌木丛（InstancedMesh）
   if (shrubList.length > 0) {
-    const shrubGeo = new THREE.DodecahedronGeometry(0.66, 0);
+    const shrubGeo = createOrganicCanopyGeometry(0.66, {
+      detail: 1,
+      seed: 41,
+      amplitude: 0.18,
+      flattenBottom: 0.34,
+      scaleX: 1.06,
+      scaleY: 0.84,
+      scaleZ: 1.02
+    });
     const shrubInst = new THREE.InstancedMesh(shrubGeo, mats.shrubDark || mats.foliageDeep, shrubList.length);
     shrubInst.name = 'WoodlandShrubsInstanced';
     shrubInst.castShadow = false;
@@ -2005,12 +2153,17 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
     for (let i = 0; i < shrubList.length; i++) {
       const s = shrubList[i];
       dummy.position.set(s.x, s.y + s.sy * 0.34, s.z);
-      dummy.rotation.set(0, s.rotY, 0);
+      dummy.rotation.set(0.08 * ((i % 3) - 1), s.rotY, 0.06 * ((i % 2) * 2 - 1));
       dummy.scale.set(s.sx, s.sy, s.sz);
       dummy.updateMatrix();
       shrubInst.setMatrixAt(i, dummy.matrix);
+      const h = Math.sin((i * 23.7 + s.rotY) * 12.9898) * 43758.5453;
+      const jitter = h - Math.floor(h);
+      const lum = 0.86 + jitter * 0.18;
+      tmpColor.setRGB(lum * (0.93 + jitter * 0.14), lum * 1.0, lum * (1.01 - jitter * 0.14));
+      shrubInst.setColorAt(i, tmpColor);
     }
-    shrubInst.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(shrubInst);
     foliageGroup.add(shrubInst);
   }
 
@@ -2039,7 +2192,12 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
     [1.05, 2.95, -0.42, 0.50]
   ];
   if (blossomHosts.length > 0) {
-    const blossomGeo = new THREE.DodecahedronGeometry(1.0, 0);
+    const blossomGeo = createOrganicCanopyGeometry(1.0, {
+      detail: 0,
+      seed: 67,
+      amplitude: 0.16,
+      flattenBottom: 0.18
+    });
     const blossomInst = new THREE.InstancedMesh(
       blossomGeo,
       mats.blossom,
@@ -2059,7 +2217,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
         blossomInst.setMatrixAt(bIdx++, dummy.matrix);
       }
     }
-    blossomInst.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(blossomInst);
     blossomGroup.add(blossomInst);
   }
   root.add(blossomGroup);
@@ -2086,7 +2244,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
         pineSnowInst.setMatrixAt(sIdx++, dummy.matrix);
       }
     }
-    pineSnowInst.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(pineSnowInst);
     snowCapGroup.add(pineSnowInst);
   }
 
@@ -2113,7 +2271,7 @@ export function buildWorldTerrainAndFoliage(mats, canalOpen, placedTiles = [], r
       dummy.updateMatrix();
       patchInst.setMatrixAt(idx, dummy.matrix);
     });
-    patchInst.instanceMatrix.needsUpdate = true;
+    freezeStaticInstancedMesh(patchInst);
     snowCapGroup.add(patchInst);
   }
   root.add(snowCapGroup);

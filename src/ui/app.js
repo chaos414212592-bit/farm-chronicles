@@ -56,7 +56,9 @@ import {
   renderWorldTagInnerHtml,
   renderIndoorHotspotInnerHtml,
   renderVillagerHoverTagHtml,
-  renderVillagerCardHtml
+  renderVillagerCardHtml,
+  resolveInitialGuideCollapsed,
+  computeTopSafeBounds
 } from './hudViews.js';
 import {
   renderDockHtml,
@@ -117,9 +119,26 @@ import {
 
 // 升级存档版本号：自由摆放沙盘体系采用动态坐标与 roads 数组
 const SAVE_KEY = 'farm_chronicles_three_v2';
+const GUIDE_PREF_KEY = 'farm_chronicles_guide_collapsed_v1';
 const isMobileViewport = () => window.innerWidth <= 768;
 const isLandscapePhone = () => window.innerHeight <= 540 && window.innerWidth > window.innerHeight;
 const _projVec = new THREE.Vector3();
+
+function readGuideCollapsedPref() {
+  try {
+    return localStorage.getItem(GUIDE_PREF_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeGuideCollapsedPref(collapsed) {
+  try {
+    localStorage.setItem(GUIDE_PREF_KEY, collapsed ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
 
 let state = loadState();
 // 离线出工结算：读档后立即规范化并结算（须在下方各类 UI 快照之前，避免收成飘字/资源脉冲刷屏）
@@ -142,7 +161,10 @@ let panelMode = 'none';
 let cropPickerOpen = false;
 let selectedVillagerId = null;
 let hoveredVillager = null;
-let guideCollapsed = isMobileViewport();
+let guideCollapsed = resolveInitialGuideCollapsed(state, {
+  mobile: isMobileViewport(),
+  storedPref: readGuideCollapsedPref()
+});
 let touchMode = 'pan'; // 'pan' | 'orbit'
 let world3d = null;
 let worldDirty = true;
@@ -508,14 +530,19 @@ function scheduleMeasureBounds() {
     const mobile = isMobileViewport();
     const landscapeShort = isLandscapePhone();
     const topArea = document.querySelector('.hud-top-area');
-    if (topArea) {
-      const r = topArea.getBoundingClientRect();
-      const bottomPx = Math.ceil(r.bottom);
-      document.documentElement.style.setProperty('--top-chrome-h', `${bottomPx}px`);
-      cachedTopSafeY = Math.max(landscapeShort ? 52 : mobile ? 112 : 68, bottomPx + 8);
-    } else {
-      cachedTopSafeY = landscapeShort ? 56 : mobile ? 156 : 76;
+    const subStack = document.querySelector('.hud-sub-stack');
+    const tiredChip = document.querySelector('.tired-chip');
+    const topBounds = computeTopSafeBounds({
+      topAreaBottom: topArea ? topArea.getBoundingClientRect().bottom : 0,
+      subStackBottom: subStack ? subStack.getBoundingClientRect().bottom : 0,
+      tiredChipBottom: tiredChip ? tiredChip.getBoundingClientRect().bottom : 0,
+      mobile,
+      landscapeShort
+    });
+    if (topArea || subStack || tiredChip) {
+      document.documentElement.style.setProperty('--top-chrome-h', `${topBounds.chromeBottom}px`);
     }
+    cachedTopSafeY = topBounds.topSafeY;
 
     if (landscapeShort) {
       cachedBottomSafeY = window.innerHeight - 24;
@@ -1145,7 +1172,14 @@ function renderHud() {
   }
 
   // 2. 顶部主控条与五列资源条
-  const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${grainFloor}|${fc.runwayTerms}|${gd}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.burnPerTerm}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.pop}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}|${getOrdersHudKey(state)}|${getP1HudKey(state)}|${getP2HudKey(state)}`;
+  const highlightBtnId = (
+    inMode === 'interior' ||
+    placementActive ||
+    !guide ||
+    !guide.highlightBtnId ||
+    (guide.actionDrawer && openDrawer === guide.actionDrawer)
+  ) ? null : guide.highlightBtnId;
+  const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${grainFloor}|${fc.runwayTerms}|${gd}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.burnPerTerm}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.pop}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}|${getOrdersHudKey(state)}|${getP1HudKey(state)}|${getP2HudKey(state)}|${highlightBtnId || ''}`;
   if (topKey !== mountKeys.top) {
     mountKeys.top = topKey;
     mounts.top.innerHTML = renderTopHudHtml({
@@ -1161,14 +1195,15 @@ function renderHud() {
       muted,
       grainDanger: gd,
       weatherClass: wc,
-      resBump
+      resBump,
+      highlightBtnId
     });
     boundsChanged = true;
   }
 
   // 3. 次级悬浮条（建造/搬迁时自动收敛隐藏，让出全部顶部视野）
   const hideSubInBuild = placementActive;
-  const subKey = `${mobile}|${hideSubInBuild}|${guideCollapsed}|${inMode}|${inTileId}|${state.buildingLevels?.[inTileId] || 1}|${guide.step}|${guide.focusTileId || ''}|${tired.length}`;
+  const subKey = `${mobile}|${hideSubInBuild}|${guideCollapsed}|${inMode}|${inTileId}|${state.buildingLevels?.[inTileId] || 1}|${guide.step}|${guide.contextKind || ''}|${guide.actionDrawer || ''}|${guide.actionTab || ''}|${guide.title || ''}|${guide.focusTileId || ''}|${tired.length}`;
   if (subKey !== mountKeys.sub) {
     mountKeys.sub = subKey;
     mounts.sub.innerHTML = hideSubInBuild ? '' : renderSubHudHtml({
@@ -1591,6 +1626,10 @@ document.addEventListener('click', (e) => {
         cropPickerOpen = false;
         selectedVillagerId = null;
         hoveredVillager = null;
+        guideCollapsed = resolveInitialGuideCollapsed(state, {
+          mobile: isMobileViewport(),
+          storedPref: readGuideCollapsedPref()
+        });
         resetResourceSnapshot();
         sfx.upgrade();
         triggerSealStamp({
@@ -1633,6 +1672,7 @@ document.addEventListener('click', (e) => {
     case 'toggle-guide':
       sfx.tap();
       guideCollapsed = !guideCollapsed;
+      writeGuideCollapsedPref(guideCollapsed);
       renderHud();
       return;
     case 'toggle-touch-mode':
@@ -1855,18 +1895,31 @@ document.addEventListener('click', (e) => {
       world3d?.setSelectedTile?.(null);
       break;
     }
-    case 'drawer':
+    case 'drawer': {
       haptic(8);
       sfx.tap();
       exitBuildFlow();
-      openDrawer = openDrawer === el.dataset.drawer ? null : el.dataset.drawer;
+      const targetDrawer = el.dataset.drawer;
+      const guideTab = el.dataset.guideTab;
+      openDrawer = openDrawer === targetDrawer ? null : targetDrawer;
       if (openDrawer) {
+        if (openDrawer === 'p1' && guideTab) p1Tab = guideTab;
+        if (openDrawer === 'p2' && guideTab) p2Tab = guideTab;
+        if (openDrawer === 'p1') {
+          const activeGuide = getGuideStep(state);
+          if (activeGuide && activeGuide.actionDrawer === 'p1') {
+            if (!state.guideSeen || typeof state.guideSeen !== 'object') state.guideSeen = {};
+            if (activeGuide.contextKind === 'p1_auto') state.guideSeen.p1Auto = true;
+            else state.guideSeen.p1Workshop = true;
+          }
+        }
         clearVillagerSelection();
         panelMode = 'none';
         cropPickerOpen = false;
         world3d?.setSelectedTile?.(null);
       }
       break;
+    }
     case 'close-drawer':
       sfx.tap();
       openDrawer = null;
@@ -2125,6 +2178,10 @@ document.addEventListener('click', (e) => {
       cropPickerOpen = false;
       selectedVillagerId = null;
       hoveredVillager = null;
+      guideCollapsed = resolveInitialGuideCollapsed(state, {
+        mobile: isMobileViewport(),
+        storedPref: readGuideCollapsedPref()
+      });
       resetResourceSnapshot();
       showToast(state.lastToast || '已重新开局（1965年 · 惊蛰）');
       if (world3d) {

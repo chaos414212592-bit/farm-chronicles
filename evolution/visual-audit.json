@@ -1,32 +1,26 @@
 {
-  "timestamp": "2026-12-27T02:32:39Z",
-  "round": 3,
-  "viewport": "1280x720 + 390x844",
+  "timestamp": "2026-12-27T02:49:07Z",
+  "round": 4,
+  "viewport": "390x844 + 1280x720",
   "consoleErrors": 0,
-  "score": 95,
+  "score": 97,
   "maxScore": 100,
-  "summary": "Round 3 milestone multi-viewport browser audit: Desktop 1280x720 and WeChat portrait 390x844 both render cleanly with 0 overflow, 0 console errors, 36x36px mobile icon buttons with crisp badges, and visible skinned villagers carrying umbrellas in rain.",
+  "summary": "Final Round 4 live browser verification: organic multi-cluster hand-painted foliage and preview shrubs verified, mobile 390x844 top safe bounds resolved (no label under fatigue pill), S2 1979-1992 Era 2 roadmap renders cleanly in Legacy tab with 0 console errors.",
   "checks": {
     "canvasRendered": true,
     "skinnedVillagersVisible": true,
     "rainUmbrellasVisible": true,
+    "handPaintedFoliageVisible": true,
+    "era2RoadmapVisible": true,
     "drawersFunctional": true,
     "zeroConsoleErrors": true,
     "topHudClean1280": true,
     "mobileWeChat390Clean": true,
+    "mobileSafeBoundsClean": true,
     "drawerLabelFade": true
   },
-  "issues": [
-    {
-      "id": "visual_audit_mobile_label_under_fatigue",
-      "title": "390×844 竖屏初始机位下左上「劳累·一键休整」与大队部 3D 标签轻微重叠",
-      "reason": "移动端顶部安全区投影边界计算未计入次级劳累提醒胶囊高度，导致初始视角大队部标签偶发位于劳累胶囊下方。",
-      "severity": "low",
-      "estimatedGain": 0.5,
-      "suggestedFiles": ["src/ui/app.js", "src/styles/hud.css"]
-    }
-  ],
+  "issues": [],
   "screenshots": [
-    "browser_evidence/ac8bf28e78c1cc5dcd1268c69b9bb6db/final_step_36.png"
+    "browser_evidence/ac8bf28e78c1cc5dcd1268c69b9bb6db/final_step_48.png"
   ]
 }

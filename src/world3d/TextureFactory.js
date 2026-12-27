@@ -2,7 +2,12 @@ import * as THREE from 'three';
 
 // 离屏 Canvas 程序化 PBR 贴图工厂（生成 Albedo + Bump 凹凸贴图，赋予真实微缩沙盘砖瓦/木纹/夯土/犁沟质感）
 
+export function canUseCanvas() {
+  return typeof document !== 'undefined' && typeof document.createElement === 'function';
+}
+
 function makeCanvas(w, h) {
+  if (!canUseCanvas()) return null;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -18,6 +23,7 @@ function seededRand(seed) {
 }
 
 function toTex(canvas, repeatX = 1, repeatY = 1, isColor = true) {
+  if (!canvas) return null;
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -732,6 +738,155 @@ function createLimestonePair(seed) {
   return { map: toTex(colC, 2, 2, true), bumpMap: toTex(bmpC, 2, 2, false) };
 }
 
+/**
+ * 程序化 256×256 中性明亮宣纸水彩笔触叶簇贴图 + 凹凸贴图（边缘无缝平铺）。
+ * 保持明亮中性底色，以便与 Engine3D.js 中 SEASON_THEMES 四季色相自然相乘变色。
+ */
+export function createFoliageLeafPair(seed = 109, repX = 2, repY = 2) {
+  if (!canUseCanvas()) return { map: null, bumpMap: null };
+  const w = 256, h = 256;
+  const colC = makeCanvas(w, h);
+  const bmpC = makeCanvas(w, h);
+  if (!colC || !bmpC) return { map: null, bumpMap: null };
+  const ctx = colC.getContext('2d');
+  const bctx = bmpC.getContext('2d');
+  if (!ctx || !bctx) return { map: null, bumpMap: null };
+  const rng = seededRand(seed);
+
+  // 1. 明亮中性宣纸水彩底色（确保四季 color 乘算通透明亮、不发黑不偏色）
+  ctx.fillStyle = '#d8dad1';
+  ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#6c6c6c';
+  bctx.fillRect(0, 0, w, h);
+
+  // 辅助：跨边界无缝绘制旋转水彩叶笔触（使用标准 scale + arc，兼容全部 Canvas2D 实现）
+  const drawLeafDab = (targetCtx, x, y, rx, ry, angle, fillStyle) => {
+    const pad = Math.max(rx, ry) + 2;
+    targetCtx.fillStyle = fillStyle;
+    for (const ox of [-w, 0, w]) {
+      const px = x + ox;
+      if (px + pad < 0 || px - pad > w) continue;
+      for (const oy of [-h, 0, h]) {
+        const py = y + oy;
+        if (py + pad < 0 || py - pad > h) continue;
+        targetCtx.save();
+        targetCtx.translate(px, py);
+        targetCtx.rotate(angle);
+        targetCtx.scale(rx, ry);
+        targetCtx.beginPath();
+        targetCtx.arc(0, 0, 1, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.restore();
+      }
+    }
+  };
+
+  // 2. 大笔触柔和宣纸水彩晕染（营造树冠内部明暗起伏）
+  for (let i = 0; i < 30; i++) {
+    const x = rng() * w;
+    const y = rng() * h;
+    const rad = 22 + rng() * 34;
+    const isLight = rng() > 0.44;
+    const washCol = isLight ? 'rgba(251,250,242,0.30)' : 'rgba(150,154,144,0.25)';
+    const bumpCol = isLight ? 'rgba(192,192,192,0.28)' : 'rgba(74,74,74,0.28)';
+    for (const ox of [-w, 0, w]) {
+      if (x + ox + rad < 0 || x + ox - rad > w) continue;
+      for (const oy of [-h, 0, h]) {
+        if (y + oy + rad < 0 || y + oy - rad > h) continue;
+        const g = ctx.createRadialGradient(x + ox, y + oy, 2, x + ox, y + oy, rad);
+        g.addColorStop(0, washCol);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+
+        const bg = bctx.createRadialGradient(x + ox, y + oy, 2, x + ox, y + oy, rad);
+        bg.addColorStop(0, bumpCol);
+        bg.addColorStop(1, 'rgba(128,128,128,0)');
+        bctx.fillStyle = bg;
+        bctx.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+      }
+    }
+  }
+
+  // 3. 深层暗部叶隙与底层重叠叶簇笔触
+  const deepPalette = ['rgba(156,160,150,0.46)', 'rgba(168,171,161,0.44)', 'rgba(180,182,172,0.40)'];
+  for (let i = 0; i < 150; i++) {
+    const x = rng() * w;
+    const y = rng() * h;
+    const rx = 7 + rng() * 9;
+    const ry = 3.5 + rng() * 4.5;
+    const ang = rng() * Math.PI;
+    drawLeafDab(ctx, x, y, rx, ry, ang, deepPalette[Math.floor(rng() * deepPalette.length)]);
+    const bv = Math.floor(72 + rng() * 34);
+    drawLeafDab(bctx, x, y, rx * 0.95, ry * 0.95, ang, `rgb(${bv},${bv},${bv})`);
+  }
+
+  // 4. 中层手绘簇状叠叶（每簇 3–4 片向心发散水彩叶笔触）
+  const midPalette = ['rgba(220,222,214,0.74)', 'rgba(231,232,224,0.76)', 'rgba(240,240,232,0.72)'];
+  for (let c = 0; c < 68; c++) {
+    const cx = rng() * w;
+    const cy = rng() * h;
+    const leafCount = 3 + Math.floor(rng() * 2);
+    const baseAng = rng() * Math.PI * 2;
+    for (let k = 0; k < leafCount; k++) {
+      const ang = baseAng + (k / leafCount) * Math.PI * 2 + (rng() - 0.5) * 0.45;
+      const dist = 3 + rng() * 8;
+      const lx = (cx + Math.cos(ang) * dist + w) % w;
+      const ly = (cy + Math.sin(ang) * dist + h) % h;
+      const rx = 6.2 + rng() * 6.5;
+      const ry = 3.0 + rng() * 3.4;
+      drawLeafDab(ctx, lx, ly, rx, ry, ang, midPalette[Math.floor(rng() * midPalette.length)]);
+      const bv = Math.floor(150 + rng() * 46);
+      drawLeafDab(bctx, lx, ly, rx * 0.92, ry * 0.92, ang, `rgb(${bv},${bv},${bv})`);
+    }
+  }
+
+  // 5. 表层向阳亮部叶尖与微墨叶缝勾勒（强化远近层次与手绘沙盘笔意）
+  const hiPalette = ['rgba(248,248,241,0.82)', 'rgba(254,253,247,0.76)'];
+  for (let i = 0; i < 185; i++) {
+    const x = rng() * w;
+    const y = rng() * h;
+    const rx = 4.2 + rng() * 5.2;
+    const ry = 2.2 + rng() * 2.6;
+    const ang = rng() * Math.PI;
+    drawLeafDab(ctx, x, y, rx, ry, ang, hiPalette[Math.floor(rng() * hiPalette.length)]);
+    const bv = Math.floor(208 + rng() * 42);
+    drawLeafDab(bctx, x, y, rx * 0.88, ry * 0.88, ang, `rgb(${bv},${bv},${bv})`);
+  }
+
+  // 细微叶隙淡墨短笔触
+  ctx.strokeStyle = 'rgba(126,130,120,0.28)';
+  ctx.lineWidth = 1.2;
+  bctx.strokeStyle = '#3c3c3c';
+  bctx.lineWidth = 1.4;
+  for (let i = 0; i < 85; i++) {
+    const x = rng() * w;
+    const y = rng() * h;
+    const len = 5 + rng() * 9;
+    const ang = rng() * Math.PI * 2;
+    const x2 = x + Math.cos(ang) * len;
+    const y2 = y + Math.sin(ang) * len;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    bctx.beginPath();
+    bctx.moveTo(x, y);
+    bctx.lineTo(x2, y2);
+    bctx.stroke();
+  }
+
+  // 6. 宣纸细微纤维颗粒
+  for (let i = 0; i < 340; i++) {
+    const x = rng() * w;
+    const y = rng() * h;
+    ctx.fillStyle = rng() > 0.45 ? 'rgba(255,253,245,0.18)' : 'rgba(130,134,124,0.14)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  return { map: toTex(colC, repX, repY, true), bumpMap: toTex(bmpC, repX, repY, false) };
+}
+
 function applyCropWind(mat, windUniform) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = windUniform;
@@ -752,38 +907,49 @@ function applyCropWind(mat, windUniform) {
 }
 
 export function createMaterialLibrary() {
-  const redBrick = createBrickPair(['#a84c3a', '#9c4333', '#b55642', '#8e3d2f'], '#cbbba2', 11, 2, 2);
-  const greyBrick = createBrickPair(['#7c8287', '#6d7378', '#8b9196', '#62686d'], '#b7b4ac', 19, 2, 2);
-  const redTile = createTileRoofPair(['#b64433', '#a63c2c', '#c14f3c'], '#6f2318', 23, 3, 2);
-  const greyTile = createTileRoofPair(['#565c62', '#4c5258', '#636a70'], '#32363b', 29, 3, 2);
-  const adobe = createPlasterPair('#d8c49e', 'rgba(122,98,64,0.12)', 31, 2, 2);
-  const whiteWall = createPlasterPair('#efe8d9', 'rgba(130,115,92,0.1)', 37, 2, 2);
-  const wood = createWoodPair('#7d5432', 'rgba(48,30,14,0.22)', 41, 2, 2);
-  const woodLight = createWoodPair('#a67848', 'rgba(72,48,24,0.18)', 43, 2, 2);
-  const thatch = createThatchPair(47);
-  const soil = createPlowedSoilPair(53);
-  const stoneWall = createStoneWallPair(59, 3, 1);
-  const grass = createGrassPair(61);
-  const dirtRoad = createDirtRoadPair(67);
-  const stoneRoad = createStoneRoadPair(73);
-  const steel = createCorrugatedSteelPair();
-  const waterBump = createWaterBump(71);
-  const solarMap = createSolarTexture();
-  const cloudSprite = createCloudSprite();
-  const particleSprite = createParticleSprite();
-  const gridOverlayTex = createGridOverlayTexture();
-  const walnutWood = createWalnutWoodPair(79);
-  const geologySkirt = createGeologySkirtPair(83);
-  const dryRiverbed = createDryRiverbedPair(89);
-  const canalStone = createCanalStonePair(97);
-  const limestone = createLimestonePair(101);
+  const hasCanvas = canUseCanvas();
+  const emptyPair = { map: null, bumpMap: null };
+
+  const redBrick = hasCanvas ? createBrickPair(['#a84c3a', '#9c4333', '#b55642', '#8e3d2f'], '#cbbba2', 11, 2, 2) : emptyPair;
+  const greyBrick = hasCanvas ? createBrickPair(['#7c8287', '#6d7378', '#8b9196', '#62686d'], '#b7b4ac', 19, 2, 2) : emptyPair;
+  const redTile = hasCanvas ? createTileRoofPair(['#b64433', '#a63c2c', '#c14f3c'], '#6f2318', 23, 3, 2) : emptyPair;
+  const greyTile = hasCanvas ? createTileRoofPair(['#565c62', '#4c5258', '#636a70'], '#32363b', 29, 3, 2) : emptyPair;
+  const adobe = hasCanvas ? createPlasterPair('#d8c49e', 'rgba(122,98,64,0.12)', 31, 2, 2) : emptyPair;
+  const whiteWall = hasCanvas ? createPlasterPair('#efe8d9', 'rgba(130,115,92,0.1)', 37, 2, 2) : emptyPair;
+  const wood = hasCanvas ? createWoodPair('#7d5432', 'rgba(48,30,14,0.22)', 41, 2, 2) : emptyPair;
+  const woodLight = hasCanvas ? createWoodPair('#a67848', 'rgba(72,48,24,0.18)', 43, 2, 2) : emptyPair;
+  const thatch = hasCanvas ? createThatchPair(47) : emptyPair;
+  const soil = hasCanvas ? createPlowedSoilPair(53) : emptyPair;
+  const stoneWall = hasCanvas ? createStoneWallPair(59, 3, 1) : emptyPair;
+  const grass = hasCanvas ? createGrassPair(61) : emptyPair;
+  const dirtRoad = hasCanvas ? createDirtRoadPair(67) : emptyPair;
+  const stoneRoad = hasCanvas ? createStoneRoadPair(73) : emptyPair;
+  const steel = hasCanvas ? createCorrugatedSteelPair() : emptyPair;
+  const waterBump = hasCanvas ? createWaterBump(71) : null;
+  const solarMap = hasCanvas ? createSolarTexture() : null;
+  const cloudSprite = hasCanvas ? createCloudSprite() : null;
+  const particleSprite = hasCanvas ? createParticleSprite() : null;
+  const gridOverlayTex = hasCanvas ? createGridOverlayTexture() : null;
+  const walnutWood = hasCanvas ? createWalnutWoodPair(79) : emptyPair;
+  const geologySkirt = hasCanvas ? createGeologySkirtPair(83) : emptyPair;
+  const dryRiverbed = hasCanvas ? createDryRiverbedPair(89) : emptyPair;
+  const canalStone = hasCanvas ? createCanalStonePair(97) : emptyPair;
+  const limestone = hasCanvas ? createLimestonePair(101) : emptyPair;
+  const foliageLeaf = createFoliageLeafPair(109, 2, 2);
 
   const windUniform = { value: 0 };
   const plowedSoil = new THREE.MeshStandardMaterial({ map: soil.map, bumpMap: soil.bumpMap, bumpScale: 0.22, roughness: 0.94 });
 
   return {
     windUniform,
-    textures: { waterBump, cloudSprite, particleSprite, gridOverlayTex },
+    textures: {
+      waterBump,
+      cloudSprite,
+      particleSprite,
+      gridOverlayTex,
+      foliageLeafMap: foliageLeaf.map,
+      foliageLeafBump: foliageLeaf.bumpMap
+    },
     grass: new THREE.MeshStandardMaterial({ map: grass.map, bumpMap: grass.bumpMap, bumpScale: 0.14, roughness: 0.92, metalness: 0.0, vertexColors: true }),
     walnutWood: new THREE.MeshStandardMaterial({ map: walnutWood.map, bumpMap: walnutWood.bumpMap, bumpScale: 0.06, roughness: 0.55, metalness: 0.06 }),
     strataTop: new THREE.MeshStandardMaterial({ color: 0x5a422b, bumpMap: geologySkirt.bumpMap, bumpScale: 0.14, roughness: 0.95 }),
@@ -795,7 +961,7 @@ export function createMaterialLibrary() {
     limestone: new THREE.MeshStandardMaterial({ map: limestone.map, bumpMap: limestone.bumpMap, bumpScale: 0.18, roughness: 0.90, metalness: 0.03 }),
     riverCobble: new THREE.MeshStandardMaterial({ color: 0x918b80, bumpMap: limestone.bumpMap, bumpScale: 0.08, roughness: 0.84, metalness: 0.03 }),
     bambooCulm: new THREE.MeshStandardMaterial({ color: 0x5c8a47, roughness: 0.62, metalness: 0.04 }),
-    shrubDark: new THREE.MeshStandardMaterial({ color: 0x466d39, roughness: 0.88 }),
+    shrubDark: new THREE.MeshStandardMaterial({ color: 0x466d39, map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.11, roughness: 0.90, metalness: 0.0 }),
     distantHill: new THREE.MeshStandardMaterial({ color: 0x9eb3bc, roughness: 1.0, metalness: 0.0, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
     wetlandPuddle: new THREE.MeshStandardMaterial({ color: 0x5d8d8a, bumpMap: waterBump, bumpScale: 0.05, roughness: 0.15, metalness: 0.14, transparent: true, opacity: 0.72, depthWrite: false }),
     dryReed: new THREE.MeshStandardMaterial({ color: 0x9e8a5b, roughness: 0.92 }),
@@ -832,11 +998,11 @@ export function createMaterialLibrary() {
     pigPink: new THREE.MeshStandardMaterial({ color: 0xe3a497, roughness: 0.82 }),
     strawHay: new THREE.MeshStandardMaterial({ color: 0xd4b25f, roughness: 0.94 }),
     burlap: new THREE.MeshStandardMaterial({ color: 0xb99864, roughness: 0.95 }),
-    foliageDeep: new THREE.MeshStandardMaterial({ color: 0x3f6936, roughness: 0.88 }),
-    foliageMid: new THREE.MeshStandardMaterial({ color: 0x568243, roughness: 0.88 }),
-    foliageWillow: new THREE.MeshStandardMaterial({ color: 0x739c52, roughness: 0.86 }),
-    foliageBamboo: new THREE.MeshStandardMaterial({ color: 0x4d8242, roughness: 0.75 }),
-    foliagePine: new THREE.MeshStandardMaterial({ color: 0x325a36, roughness: 0.88 }),
+    foliageDeep: new THREE.MeshStandardMaterial({ color: 0x3f6936, map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.12, roughness: 0.90, metalness: 0.0 }),
+    foliageMid: new THREE.MeshStandardMaterial({ color: 0x568243, map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.11, roughness: 0.89, metalness: 0.0 }),
+    foliageWillow: new THREE.MeshStandardMaterial({ color: 0x739c52, map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.10, roughness: 0.87, metalness: 0.0 }),
+    foliageBamboo: new THREE.MeshStandardMaterial({ color: 0x4d8242, map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.09, roughness: 0.80, metalness: 0.0 }),
+    foliagePine: new THREE.MeshStandardMaterial({ color: 0x325a36, map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.13, roughness: 0.90, metalness: 0.0 }),
     reedMat: new THREE.MeshStandardMaterial({ color: 0x5c7f43, roughness: 0.88 }),
     duckWhite: new THREE.MeshStandardMaterial({ color: 0xf4efe3, roughness: 0.82 }),
     duckBeak: new THREE.MeshStandardMaterial({ color: 0xe38b2c, roughness: 0.65 }),

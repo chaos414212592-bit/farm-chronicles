@@ -1075,6 +1075,76 @@
   display: none;
 }
 
+.guide-chip.is-context {
+  border-left-color: var(--seal-red, #b53126);
+}
+
+.guide-chip.is-context.ctx-p1 {
+  border-left-color: var(--jade-green, #2f6a37);
+}
+
+.guide-chip.is-context.ctx-p2 {
+  border-left-color: var(--canal-blue, #1f617a);
+}
+
+.guide-drawer-btn {
+  background: linear-gradient(180deg, #fff7ea 0%, #f6e7cb 100%);
+  border-color: rgba(181, 49, 38, 0.42);
+  color: var(--seal-red-deep, #8e2118);
+}
+
+.guide-drawer-btn:hover:not(:disabled) {
+  background: #fff3de;
+  border-color: var(--seal-red, #b53126);
+  color: var(--seal-red-deep, #8e2118);
+}
+
+.guide-chip.ctx-p1 .guide-drawer-btn {
+  border-color: rgba(47, 106, 55, 0.42);
+  color: var(--jade-green-deep, #225129);
+}
+
+.guide-chip.ctx-p2 .guide-drawer-btn {
+  border-color: rgba(31, 97, 122, 0.42);
+  color: var(--canal-blue, #1f617a);
+}
+
+/* 顶栏快捷按钮温和描边呼吸高亮（GPU transform/opacity，零布局抖动，非阻断） */
+.guide-pulse {
+  position: relative;
+  border-color: var(--harvest-gold, #c88c22) !important;
+  box-shadow: 0 0 0 1px rgba(200, 140, 34, 0.3), var(--bevel-btn, inset 0 1px 0 rgba(255, 253, 247, 0.72));
+}
+
+.guide-pulse::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: calc(var(--r-sm, 8px) + 2px);
+  border: 1.5px solid rgba(200, 140, 34, 0.72);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: hud-guide-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes hud-guide-pulse {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 0.86;
+    transform: scale(1.045);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-pulse::after {
+    animation: none;
+    opacity: 0.65;
+  }
+}
+
 /* 室内场景返回横幅（精炼宣纸玻璃 + 房间等级徽标） */
 .interior-banner {
   width: 100%;
@@ -2557,6 +2627,11 @@
     border-radius: 999px;
     font-size: 11px;
     gap: 2px;
+  }
+
+  .guide-chip.expanded .guide-msg {
+    font-size: 11.5px;
+    line-height: 1.38;
   }
 
   .interior-banner {

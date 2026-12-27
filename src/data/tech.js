@@ -82,5 +82,35 @@ export const STAGE1_TECHS = [
     requiresTech: 'iron_tools',
     effectText: '全队开荒与工程推进速度 +45%，田间耕种效率 +25%，迎接新时代！',
     icon: 'tractor'
+  },
+  {
+    id: 'rapeseed_oil_breed',
+    name: '江淮双低油菜选育',
+    branch: '良种革命',
+    eraHint: '1976–1979 · 经济作物萌芽',
+    costGrain: 340,
+    costWorkpoints: 580,
+    requiresKind: 'research',
+    requiresLabel: '赤脚农技站',
+    requiresTile: null,
+    requiresTech: 'dwarf_wheat',
+    eraBridge: 'S1_TO_S2',
+    effectText: '解锁越冬经济作物「江淮油菜」（单产 310 斤，越冬耐寒、耗地轻），为土法榨油坊与 1979 自由市集打下油料底子。',
+    icon: 'season-spring'
+  },
+  {
+    id: 'plastic_greenhouse',
+    name: '塑料薄膜育秧大棚',
+    branch: '农田水利',
+    eraHint: '1978–1982 · 白色革命前奏',
+    costGrain: 420,
+    costWorkpoints: 780,
+    requiresKind: 'research',
+    requiresLabel: '赤脚农技站',
+    requiresTile: null,
+    requiresTech: 'diesel_well',
+    eraBridge: 'S1_TO_S2',
+    effectText: '掌握农用塑料薄膜保温育秧与地膜保墒工法，提前备耕春播，直接衔接第二阶段「地膜覆盖」与「冬暖式日光蔬菜大棚」。',
+    icon: 'soil'
   }
 ];

@@ -26,6 +26,7 @@ import {
   deliverOrder,
   getOrderProgress
 } from './orders.js';
+import { WORKSHOP_KINDS } from '../data/processing.js';
 import {
   tickProcessingDay,
   getBasketHarvestBonus,
@@ -33,7 +34,8 @@ import {
 } from './processing.js';
 import {
   runAutomationOnTermAdvance,
-  getKeeperSpoilGuardBonus
+  getKeeperSpoilGuardBonus,
+  getAutomationSummary
 } from './automation.js';
 import {
   onVillageScoreTermAdvance,
@@ -48,7 +50,8 @@ import {
 } from './legacy.js';
 import {
   onAlmanacTermAdvance,
-  getFestivalBonuses
+  getFestivalBonuses,
+  getAlmanacSummary
 } from './solarFestivals.js';
 import {
   maybeTriggerVillagerStory,
@@ -447,7 +450,7 @@ export function getMilestones(state) {
   ];
 }
 
-export function getGuideStep(state) {
+function getMainlineGuideStep(state) {
   const unlockedFields = getUnlockedFields(state);
   const previewField = state.tiles.find((t) => t.kind === 'field' && t.fog === 'preview');
   const fallowField = unlockedFields.find((t) => !t.cropId);
@@ -525,6 +528,126 @@ export function getGuideStep(state) {
     text: '红星三小队已昂首迈向 1979 联产承包新时代！你可继续自由营造青禾村或开启新档。',
     focusTileId: 'A1'
   };
+}
+
+const GUIDE_WORKSHOP_ORDER = ['bamboo_shop', 'mill', 'oil_press'];
+
+export function getGuideStep(state) {
+  const mainStep = getMainlineGuideStep(state);
+  if (!state || state.victoryAchieved) return mainStep;
+
+  const tiles = Array.isArray(state.tiles) ? state.tiles : [];
+  const unlockedFields = getUnlockedFields(state);
+  const previewField = tiles.find((t) => t.kind === 'field' && t.fog === 'preview');
+  const fallowField = unlockedFields.find((t) => !t.cropId);
+  const inOpeningBeat =
+    unlockedFields.length < 3 &&
+    Boolean(fallowField) &&
+    (state.totalTermsElapsed || 0) < 1 &&
+    (state.workpoints || 0) <= 0;
+  const buildingFirstField = unlockedFields.length < 3 && Boolean(previewField);
+
+  // 1. 首张公社任务单达标（累计完成 === 0，且已渡过开局首步，不打断在建第 3 块熟田）
+  const orderBoard = state.orderBoard;
+  if (!inOpeningBeat && !buildingFirstField && orderBoard && Array.isArray(orderBoard.orders)) {
+    const completedOrders = typeof orderBoard.completedCount === 'number' ? orderBoard.completedCount : 0;
+    if (completedOrders === 0) {
+      const deliverableOrders = orderBoard.orders.filter((o) => getOrderProgress(state, o).deliverable).length;
+      if (deliverableOrders > 0) {
+        return {
+          step: mainStep.step,
+          contextKind: 'orders',
+          title: '公社任务 · 首张任务单已达标',
+          text: `已有 ${deliverableOrders} 张公社任务单满足交付条件，点「查看」打开任务板交付，立领工分与公社声望！`,
+          focusTileId: mainStep.focusTileId,
+          actionDrawer: 'orders',
+          actionLabel: '查看',
+          highlightBtnId: 'btn-orders'
+        };
+      }
+    }
+  }
+
+  // 2. 风物志：待读社员小故事或可领节气农谚/盛事奖励
+  const pendingStories = state.stories && Array.isArray(state.stories.pending)
+    ? state.stories.pending.length
+    : 0;
+  const claimableAlmanac = state.almanac && typeof state.almanac === 'object'
+    ? getAlmanacSummary(state).totalClaimableCount
+    : 0;
+  if (pendingStories > 0 || claimableAlmanac > 0) {
+    const title = pendingStories > 0 && claimableAlmanac > 0
+      ? '风物志 · 故事与节气奖待领'
+      : pendingStories > 0
+        ? '风物志 · 社员小故事待读'
+        : '风物志 · 节气农谚奖励可领';
+    const text = pendingStories > 0 && claimableAlmanac > 0
+      ? `有 ${pendingStories} 篇社员小故事待读、${claimableAlmanac} 项节气农谚奖励可领，点「前往」打开风物志查收！`
+      : pendingStories > 0
+        ? `有 ${pendingStories} 篇社员日常小故事待抉择，点「前往」打开风物志倾听乡亲心声并领奖励！`
+        : `有 ${claimableAlmanac} 项节气农谚/盛事奖励已达标，点「前往」打开风物志一键领取！`;
+    return {
+      step: mainStep.step,
+      contextKind: 'p2',
+      title,
+      text,
+      focusTileId: mainStep.focusTileId,
+      actionDrawer: 'p2',
+      actionTab: pendingStories > 0 && claimableAlmanac === 0 ? 'stories' : 'almanac',
+      actionLabel: '前往',
+      highlightBtnId: 'btn-p2'
+    };
+  }
+
+  // 3. 工坊村务：尚无任何工坊且具备解锁与建造成本（如竹编社可建），或村委自动化岗位可解锁
+  const guideSeen = (state.guideSeen && typeof state.guideSeen === 'object') ? state.guideSeen : null;
+  if (!buildingFirstField) {
+    if (state.automation && state.automation.roles && !(guideSeen && guideSeen.p1Auto)) {
+      const autoSummary = getAutomationSummary(state);
+      const unlockableRole = autoSummary.roles.find((r) => r.canUnlock);
+      if (unlockableRole) {
+        return {
+          step: mainStep.step,
+          contextKind: 'p1_auto',
+          title: `工坊村务 · 可设立「${unlockableRole.name}」`,
+          text: `已满足「${unlockableRole.name}」设立条件，点「前往」打开工坊村务委任骨干开启节气自动化！`,
+          focusTileId: mainStep.focusTileId,
+          actionDrawer: 'p1',
+          actionTab: 'automation',
+          actionLabel: '前往',
+          highlightBtnId: 'btn-p1'
+        };
+      }
+    }
+
+    const hasWorkshop = tiles.some((t) => t && WORKSHOP_KINDS.includes(t.kind));
+    if (!hasWorkshop && !(guideSeen && guideSeen.p1Workshop)) {
+      const buildCostMult = getFastLegacyBonuses(state).buildCostMult || 1;
+      const buildableWorkshopId = GUIDE_WORKSHOP_ORDER.find((typeId) => {
+        const cat = BUILDING_CATALOG[typeId];
+        if (!cat || !isBlueprintUnlocked(state, typeId).unlocked) return false;
+        const cg = Math.round((cat.costGrain || 0) * buildCostMult);
+        const cw = Math.round((cat.costWorkpoints || 0) * buildCostMult);
+        return (state.grain || 0) >= cg && (state.workpoints || 0) >= cw;
+      });
+      if (buildableWorkshopId) {
+        const cat = BUILDING_CATALOG[buildableWorkshopId];
+        return {
+          step: mainStep.step,
+          contextKind: 'p1_workshop',
+          title: `工坊村务 · 可建「${cat.name}」`,
+          text: `资源已够建造「${cat.name}」开展副业深加工，点「前往」先看工坊配方与村务收益闭环！`,
+          focusTileId: mainStep.focusTileId,
+          actionDrawer: 'p1',
+          actionTab: 'processing',
+          actionLabel: '前往',
+          highlightBtnId: 'btn-p1'
+        };
+      }
+    }
+  }
+
+  return mainStep;
 }
 
 // ===== 自由营造：放置建筑 / 免费搬迁 / 拆除 / 道路铺设与铲除 =====

@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-27T02:33:24.726Z",
-  "gitCommit": "aaefc66",
-  "totalScore": 93.13,
+  "timestamp": "2026-12-27T02:49:49.596Z",
+  "gitCommit": "f361138",
+  "totalScore": 94.07,
   "hardFail": false,
   "hardFailReasons": [],
   "dimensions": {
@@ -41,36 +41,36 @@
       }
     },
     "engineering_perf": {
-      "score": 21.35,
+      "score": 21.2,
       "max": 25,
       "hardFail": false,
       "hardFailReasons": [],
       "breakdown": {
         "unitTests": 10,
-        "bundleSize": 7.35,
+        "bundleSize": 7.2,
         "moduleHealth": 4
       },
       "metrics": {
         "testsStatus": "passed",
-        "testFileCount": 12,
-        "testsTotal": 119,
-        "testsPassed": 119,
+        "testFileCount": 15,
+        "testsTotal": 140,
+        "testsPassed": 140,
         "testsFailed": 0,
         "buildStatus": "existing",
         "distExists": true,
         "jsChunkCount": 8,
-        "maxJsChunkKb": 350.94,
-        "totalJsKb": 1343.5,
-        "totalCssKb": 182.33,
-        "totalGzipKb": 417.85,
+        "maxJsChunkKb": 350.97,
+        "totalJsKb": 1375.47,
+        "totalCssKb": 188.44,
+        "totalGzipKb": 431.1,
         "oversizedChunks": [],
-        "srcJsCount": 43,
-        "totalSrcLines": 34102,
+        "srcJsCount": 44,
+        "totalSrcLines": 35659,
         "largeModules": [
           {
             "file": "src/world3d/BuildingModels.js",
-            "lines": 2263,
-            "kb": 98.06
+            "lines": 2353,
+            "kb": 101.58
           },
           {
             "file": "src/world3d/Engine3D.js",
@@ -79,8 +79,8 @@
           },
           {
             "file": "src/world3d/TerrainAndFoliage.js",
-            "lines": 2123,
-            "kb": 76.74
+            "lines": 2281,
+            "kb": 82.59
           },
           {
             "file": "src/world3d/VillagerAnimator.js",
@@ -94,19 +94,19 @@
           },
           {
             "file": "src/ui/app.js",
-            "lines": 2301,
-            "kb": 74.19
+            "lines": 2358,
+            "kb": 76.26
           },
           {
             "file": "src/engine/simulation.js",
-            "lines": 2017,
-            "kb": 76.68
+            "lines": 2140,
+            "kb": 82.09
           }
         ]
       }
     },
     "visual_ux": {
-      "score": 24.65,
+      "score": 24.79,
       "max": 25,
       "liveAuditAvailable": true,
       "breakdown": {
@@ -116,7 +116,7 @@
         "villagerAnimator": 3,
         "mobileOverscroll": 2,
         "modalLabelLayering": 4,
-        "liveVisualAudit": 6.65
+        "liveVisualAudit": 6.79
       },
       "metrics": {
         "hasShadowAutoUpdateFalse": true,
@@ -137,38 +137,38 @@
         "hasDrawerLabelSuppression": true,
         "liveAuditAvailable": true,
         "liveAudit": {
-          "timestamp": "2026-12-27T02:32:39Z",
-          "score100": 95,
-          "issueCount": 1
+          "timestamp": "2026-12-27T02:49:07Z",
+          "score100": 97,
+          "issueCount": 0
         }
       }
     },
     "content_depth": {
-      "score": 17.16,
+      "score": 18.11,
       "max": 20,
       "breakdown": {
         "buildings": 2.13,
-        "crops": 1.25,
+        "crops": 1.75,
         "orders": 2,
         "specialties": 2,
         "villagerRoster": 2,
         "stories": 2.29,
         "almanacAndFestivals": 2.25,
-        "techs": 1.33,
+        "techs": 1.78,
         "legacyPerks": 1.31,
         "events": 0.6
       },
       "metrics": {
         "buildingsTotal": 19,
         "buildableBlueprints": 17,
-        "crops": 5,
+        "crops": 7,
         "orderTemplates": 20,
         "specialties": 10,
         "villagerRoster": 120,
         "storyTemplates": 22,
         "almanacCards": 24,
         "festivals": 6,
-        "techs": 6,
+        "techs": 8,
         "legacyPerks": 7,
         "events": 6,
         "processedOrderTemplates": 5
@@ -180,7 +180,7 @@
       101,
       202
     ],
-    "totalElapsedMs": 1727.55,
+    "totalElapsedMs": 1717.65,
     "byStrategy": {
       "steady": {
         "runs": 2,
@@ -201,7 +201,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 5000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 329.06
+        "avgElapsedMs": 348.93
       },
       "expander": {
         "runs": 2,
@@ -222,7 +222,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 14000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 321
+        "avgElapsedMs": 310.88
       },
       "casual": {
         "runs": 2,
@@ -243,7 +243,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 2000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 209.63
+        "avgElapsedMs": 193.99
       }
     },
     "runs": [
@@ -267,7 +267,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 369.64
+        "elapsedMs": 472.63
       },
       {
         "strategy": "steady",
@@ -289,7 +289,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 288.49
+        "elapsedMs": 225.22
       },
       {
         "strategy": "expander",
@@ -311,7 +311,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 14000,
         "starveTicks": 0,
-        "elapsedMs": 339.22
+        "elapsedMs": 335.89
       },
       {
         "strategy": "expander",
@@ -333,7 +333,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 14000,
         "starveTicks": 0,
-        "elapsedMs": 302.77
+        "elapsedMs": 285.87
       },
       {
         "strategy": "casual",
@@ -355,7 +355,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 186.86
+        "elapsedMs": 235.12
       },
       {
         "strategy": "casual",
@@ -377,7 +377,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 232.41
+        "elapsedMs": 152.85
       }
     ]
   },
@@ -386,7 +386,7 @@
       "id": "perf_large_source_modules",
       "perspective": "perf",
       "title": "存在 7 个超大单文件模块（>85 KB 或 >1800 行）",
-      "reason": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (112.32KB/3133行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerAnimator.js (75.15KB/2150行)、src/world3d/VillagerModels3D.js (108.31KB/3066行)、src/ui/app.js (74.19KB/2301行)、src/engine/simulation.js (76.68KB/2017行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
+      "reason": "大文件列表：src/world3d/BuildingModels.js (101.58KB/2353行)、src/world3d/Engine3D.js (112.32KB/3133行)、src/world3d/TerrainAndFoliage.js (82.59KB/2281行)、src/world3d/VillagerAnimator.js (75.15KB/2150行)、src/world3d/VillagerModels3D.js (108.31KB/3066行)、src/ui/app.js (76.26KB/2358行)、src/engine/simulation.js (82.09KB/2140行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
       "severity": "low",
       "estimatedGain": 2,
       "suggestedFiles": [
@@ -396,39 +396,14 @@
       ]
     },
     {
-      "id": "player_content_expansion_s2",
-      "perspective": "player",
-      "title": "作物（5 种）与科技树（6 项）具备向 S2 时代延展空间",
-      "reason": "当前内容已覆盖 1965–1978 完整闭环，可预研 1979–1992 联产承包新经济作物、新科技与新突发事件。",
-      "severity": "low",
-      "estimatedGain": 1.42,
-      "suggestedFiles": [
-        "src/data/crops.js",
-        "src/data/tech.js",
-        "src/data/events.js"
-      ]
-    },
-    {
       "id": "perf_css_size",
       "perspective": "perf",
-      "title": "样式表产物总计 182.33 KB，可精简冗余规则",
-      "reason": "dist/assets/*.css 合计 182.33 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。",
+      "title": "样式表产物总计 188.44 KB，可精简冗余规则",
+      "reason": "dist/assets/*.css 合计 188.44 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。",
       "severity": "low",
-      "estimatedGain": 0.52,
+      "estimatedGain": 0.58,
       "suggestedFiles": [
         "src/styles/sheets.css",
-        "src/styles/hud.css"
-      ]
-    },
-    {
-      "id": "visual_audit_mobile_label_under_fatigue",
-      "perspective": "visual",
-      "title": "390×844 竖屏初始机位下左上「劳累·一键休整」与大队部 3D 标签轻微重叠",
-      "reason": "移动端顶部安全区投影边界计算未计入次级劳累提醒胶囊高度，导致初始视角大队部标签偶发位于劳累胶囊下方。",
-      "severity": "low",
-      "estimatedGain": 0.5,
-      "suggestedFiles": [
-        "src/ui/app.js",
         "src/styles/hud.css"
       ]
     }

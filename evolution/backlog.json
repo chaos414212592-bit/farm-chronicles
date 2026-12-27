@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T02:33:33.182Z",
+  "updatedAt": "2026-12-27T02:49:58.318Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -125,7 +125,7 @@
       "title": "修复 FI11 附近纯色圆球树冠质感，升级为分层多簇手绘树叶与季节变色纹理",
       "perspective": "visual",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.5,
       "riskCost": 1.3,
@@ -151,9 +151,11 @@
         "不显著增加 Draw Call（保持实例化或几何合并）"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 4,
+      "source": "seed",
+      "completedRound": 4,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-visual-03",
@@ -388,7 +390,7 @@
       "title": "新手前 5 分钟阶梯引导强化（自然引出任务板、工坊村务与风物志）",
       "perspective": "player",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 4.5,
       "riskCost": 1.4,
@@ -418,9 +420,11 @@
         "不新增阻断性全屏模态弹窗，保留老玩家零打扰体验"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 4,
+      "source": "seed",
+      "completedRound": 4,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-player-02",
@@ -467,7 +471,7 @@
       "title": "S2（1979–1992 联产承包与自由市集）玩法原型与跨时代数据结构预研",
       "perspective": "player",
       "kind": "explore",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 4.2,
       "riskCost": 2.4,
@@ -492,9 +496,11 @@
         "零破坏现有 S1 科技树与通关判定单测"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 4,
+      "source": "seed",
+      "completedRound": 4,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-player-04",
@@ -543,7 +549,7 @@
       "title": "主 JS 单包体积超 500 KB 阈值（最大 1289.02 KB，总 gzip 398.91 KB）",
       "perspective": "perf",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 3.69,
       "riskCost": 1.5,
@@ -568,14 +574,15 @@
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "evaluator"
+      "source": "evaluator",
+      "resolvedBy": "reconciled_after_round3"
     },
     {
       "id": "balance_victory_too_early",
       "title": "S1 通关节奏偏快（平均 1965.67 年即达成全部里程碑）",
       "perspective": "balance",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 2.33,
       "riskCost": 1.5,
@@ -599,14 +606,15 @@
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "evaluator"
+      "source": "evaluator",
+      "resolvedBy": "reconciled_after_round3"
     },
     {
       "id": "visual_live_audit_missing",
       "title": "尚未执行真实浏览器实拍视觉审计（缺少 evolution/visual-audit.json）",
       "perspective": "visual",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3,
       "riskCost": 1.5,
@@ -633,14 +641,15 @@
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "evaluator"
+      "source": "evaluator",
+      "resolvedBy": "reconciled_after_round3"
     },
     {
       "id": "visual_drawer_label_occlusion",
       "title": "抽屉或弹窗打开时未收敛底层 3D 悬浮标签",
       "perspective": "visual",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 2,
       "riskCost": 1.5,
@@ -663,14 +672,15 @@
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "evaluator"
+      "source": "evaluator",
+      "resolvedBy": "reconciled_after_round3"
     },
     {
       "id": "balance_processed_goods_orders",
       "title": "公社订单模板尚未纳入加工成品（面粉/菜籽油/竹箩筐）",
       "perspective": "balance",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 1.5,
       "riskCost": 1.5,
@@ -693,7 +703,8 @@
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "evaluator"
+      "source": "evaluator",
+      "resolvedBy": "reconciled_after_round3"
     },
     {
       "id": "balance_order_inflation",
@@ -762,7 +773,7 @@
         "src/world3d/VillagerModels3D.js",
         "src/world3d/VillagerAnimator.js"
       ],
-      "rationale": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (91.58KB/2595行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (66.8KB/2091行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。；[perf] 6 个超大模块扣减 moduleHealth 分且易引发并发冲突。；[perf] 超大模块达 7 个，拆 4 个纯 3D 模块可回收 modularityPts 并冻结静态 InstancedMesh 矩阵。；[perf] 大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (97.44KB/2756行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerAnimator.js (70.97KB/2052行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (68.4KB/2139行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
+      "rationale": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (91.58KB/2595行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (66.8KB/2091行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。；[perf] 6 个超大模块扣减 moduleHealth 分且易引发并发冲突。；[perf] 超大模块达 7 个，拆 4 个纯 3D 模块可回收 modularityPts 并冻结静态 InstancedMesh 矩阵。；[perf] 大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (97.44KB/2756行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerAnimator.js (70.97KB/2052行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (68.4KB/2139行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。；[perf] 大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (112.32KB/3133行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerAnimator.js (75.15KB/2150行)、src/world3d/VillagerModels3D.js (108.31KB/3066行)、src/ui/app.js (74.19KB/2301行)、src/engine/simulation.js (76.68KB/2017行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
       "acceptanceCriteria": [],
       "createdRound": 0,
       "attempts": 0,
@@ -807,7 +818,7 @@
       "kind": "exploit",
       "status": "open",
       "severity": "low",
-      "expectedGain": 0.4,
+      "expectedGain": 0.52,
       "riskCost": 1.5,
       "consensusCount": 1,
       "nominatedBy": [
@@ -823,7 +834,7 @@
         "src/styles/sheets.css",
         "src/styles/hud.css"
       ],
-      "rationale": "dist/assets/*.css 合计 169.13 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。；[perf] dist/assets/*.css 合计 170.05 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。",
+      "rationale": "dist/assets/*.css 合计 169.13 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。；[perf] dist/assets/*.css 合计 170.05 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。；[perf] dist/assets/*.css 合计 182.33 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。",
       "acceptanceCriteria": [],
       "createdRound": 0,
       "attempts": 0,
@@ -835,7 +846,7 @@
       "title": "激进扩建期存在断粮返销粮风险（全策略均 1.5 次 / 扩建流 4.5 次）",
       "perspective": "balance",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "low",
       "expectedGain": 0.8,
       "riskCost": 1.5,
@@ -858,14 +869,15 @@
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "evaluator"
+      "source": "evaluator",
+      "resolvedBy": "reconciled_after_round3"
     },
     {
       "id": "visual_audit_drawer_backdrop_scrim",
       "title": "抽屉展开态可补一层极浅半透明背景遮罩以增强前景层次感",
       "perspective": "visual",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "low",
       "expectedGain": 0.7,
       "riskCost": 1.5,
@@ -888,14 +900,15 @@
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "evaluator"
+      "source": "evaluator",
+      "resolvedBy": "reconciled_after_round3"
     },
     {
       "id": "visual_audit_wp_badge_spacing",
       "title": "右上资源栏「工分」旁红色「派」角标间距略紧",
       "perspective": "visual",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "low",
       "expectedGain": 0.4,
       "riskCost": 1.5,
@@ -913,6 +926,37 @@
         "src/styles/hud.css"
       ],
       "rationale": "1280×720 视口下资源栏高亮相邻角标「派」与「工分」紧贴，适当增加 2–3px 间距会更舒展。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator",
+      "resolvedBy": "reconciled_after_round3"
+    },
+    {
+      "id": "visual_audit_mobile_label_under_fatigue",
+      "title": "390×844 竖屏初始机位下左上「劳累·一键休整」与大队部 3D 标签轻微重叠",
+      "perspective": "visual",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "low",
+      "expectedGain": 0.5,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:visual"
+      ],
+      "filesHint": [
+        "src/ui/app.js",
+        "src/styles/hud.css"
+      ],
+      "rationale": "移动端顶部安全区投影边界计算未计入次级劳累提醒胶囊高度，导致初始视角大队部标签偶发位于劳累胶囊下方。",
       "acceptanceCriteria": [],
       "createdRound": 0,
       "attempts": 0,

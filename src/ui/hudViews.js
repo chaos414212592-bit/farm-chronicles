@@ -87,6 +87,63 @@ function fallbackDormStats(level = 1) {
   return { cap: 4, restBonus: 0.10, title: '土坯民房' };
 }
 
+const GUIDE_DRAWER_LABELS = {
+  orders: '公社任务板',
+  p1: '工坊村务',
+  p2: '风物志'
+};
+
+function applyGuideHighlight(btnHtml, btnId, highlightBtnId) {
+  if (!btnHtml || !highlightBtnId || btnId !== highlightBtnId) return btnHtml;
+  return btnHtml.replace(/\bclass="([^"]*)"/, (_, cls) => (
+    /\bguide-pulse\b/.test(cls) ? `class="${cls}"` : `class="${cls.trim()} guide-pulse"`
+  ));
+}
+
+/**
+ * 移动端首局新玩家（generation === 1 && totalTermsElapsed < 2 且未手动折叠过）默认展开引导正文一次；
+ * 用户手动折叠后记住偏好；多周目老玩家默认折叠零打扰；桌面端默认展开。
+ */
+export function resolveInitialGuideCollapsed(state, { mobile = false, storedPref = null } = {}) {
+  if (storedPref === '1' || storedPref === true) return true;
+  if (storedPref === '0' || storedPref === false) return false;
+  if (!mobile) return false;
+  const generation = (state && state.legacy && Number(state.legacy.generation)) || 1;
+  const termsElapsed = (state && Number(state.totalTermsElapsed)) || 0;
+  const isFirstRunNovice = generation === 1 && termsElapsed < 2;
+  return !isFirstRunNovice;
+}
+
+/**
+ * 计算顶部安全区投影边界：一并纳入 .hud-top-area、.hud-sub-stack 与劳累提醒胶囊，
+ * 并为 3D 名牌向上偏移（translateY(-100% - 6px)）预留净空，避免移动端大队部标签与劳累胶囊重叠。
+ */
+export function computeTopSafeBounds({
+  topAreaBottom = 0,
+  subStackBottom = 0,
+  tiredChipBottom = 0,
+  mobile = false,
+  landscapeShort = false
+} = {}) {
+  const chromeBottom = Math.ceil(Math.max(
+    Number(topAreaBottom) || 0,
+    Number(subStackBottom) || 0,
+    Number(tiredChipBottom) || 0
+  ));
+  if (chromeBottom <= 0) {
+    return {
+      chromeBottom: landscapeShort ? 52 : mobile ? 156 : 76,
+      topSafeY: landscapeShort ? 56 : mobile ? 194 : 88
+    };
+  }
+  const tagClearance = landscapeShort ? 12 : mobile ? 38 : 14;
+  const floorSafeY = landscapeShort ? 52 : mobile ? 148 : 68;
+  return {
+    chromeBottom,
+    topSafeY: Math.max(floorSafeY, chromeBottom + tagClearance)
+  };
+}
+
 /**
  * 1. 顶部主控条（印章品牌 + 节气进度与天气 + 凹槽变速轨道 + 静音 + 5 列资源条）
  */
@@ -103,7 +160,8 @@ export function renderTopHudHtml({
   muted,
   grainDanger,
   weatherClass,
-  resBump = {}
+  resBump = {},
+  highlightBtnId = null
 }) {
   const fc = forecast || { runwayTerms: Infinity, burnPerTerm: 0 };
   const runwayText = formatRunway(fc.runwayTerms);
@@ -163,9 +221,9 @@ export function renderTopHudHtml({
           <button id="btn-speed-4" class="speed-btn tabular ${state.speed === 4 ? 'active' : ''}" data-action="speed" data-val="4" title="4倍速 (4)">4×</button>
         </div>
         <div class="hud-quick-btns" role="group" aria-label="公社快捷功能">
-          ${renderOrdersHudButtonHtml({ state, mobile })}
-          ${renderP1HudButtonHtml({ state, mobile })}
-          ${renderP2HudButtonHtml({ state, mobile })}
+          ${applyGuideHighlight(renderOrdersHudButtonHtml({ state, mobile }), 'btn-orders', highlightBtnId)}
+          ${applyGuideHighlight(renderP1HudButtonHtml({ state, mobile }), 'btn-p1', highlightBtnId)}
+          ${applyGuideHighlight(renderP2HudButtonHtml({ state, mobile }), 'btn-p2', highlightBtnId)}
           <button id="btn-mute" class="mute-btn ${muted ? 'muted' : ''}" data-action="toggle-mute" title="${muted ? '开启音效' : '静音'}" aria-label="${muted ? '开启音效' : '静音'}">${icon(muted ? 'sound-off' : 'sound-on', { size: 16 })}</button>
         </div>
       </div>
@@ -213,17 +271,25 @@ export function renderSubHudHtml({ state, inMode, inTile, guide, guideCollapsed,
         </div>
       </div>`;
   } else if (guide) {
+    const actionDrawer = guide.actionDrawer ? String(guide.actionDrawer) : '';
+    const drawerName = GUIDE_DRAWER_LABELS[actionDrawer] || '对应面板';
+    const drawerBtnLabel = guide.actionLabel || (actionDrawer === 'orders' ? '查看' : '前往');
+    const drawerTabAttr = guide.actionTab ? ` data-guide-tab="${escapeHtml(guide.actionTab)}"` : '';
+    const actionBtnHtml = actionDrawer
+      ? `<button class="btn-sm guide-locate-btn guide-drawer-btn" data-action="drawer" data-drawer="${escapeHtml(actionDrawer)}"${drawerTabAttr} title="前往${escapeHtml(drawerName)}"><span>${escapeHtml(drawerBtnLabel)}</span>${icon('arrow-right', { size: 12 })}</button>`
+      : `<button class="btn-sm guide-locate-btn" data-action="focus-tile" data-tile="${escapeHtml(guide.focusTileId)}" title="定位至任务地块">${icon('locate', { size: 12 })}<span>定位</span></button>`;
+    const ctxCls = actionDrawer ? ` is-context ctx-${escapeHtml(actionDrawer)}` : '';
     primaryBanner = `
-      <div class="guide-chip ${guideCollapsed ? 'collapsed' : 'expanded'}">
+      <div class="guide-chip ${guideCollapsed ? 'collapsed' : 'expanded'}${ctxCls}">
         <div class="guide-head">
-          <button type="button" class="guide-toggle" data-action="toggle-guide" aria-expanded="${!guideCollapsed}" title="${guide.title}">
+          <button type="button" class="guide-toggle" data-action="toggle-guide" aria-expanded="${!guideCollapsed}" title="${escapeHtml(guide.title)}">
             <span class="guide-seal-dot" aria-hidden="true"></span>
-            <span class="guide-tag">${guide.title}</span>
+            <span class="guide-tag">${escapeHtml(guide.title)}</span>
             <span class="guide-chev" aria-hidden="true">${icon(guideCollapsed ? 'chevron-down' : 'chevron-up', { size: 12 })}</span>
           </button>
-          <button class="btn-sm guide-locate-btn" data-action="focus-tile" data-tile="${guide.focusTileId}" title="定位至任务地块">${icon('locate', { size: 12 })}<span>定位</span></button>
+          ${actionBtnHtml}
         </div>
-        <div class="guide-msg">${guide.text}</div>
+        <div class="guide-msg">${escapeHtml(guide.text)}</div>
       </div>`;
   }
 

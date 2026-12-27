@@ -13,6 +13,7 @@ import {
 } from '../engine/legacy.js';
 import { getAlmanacSummary } from '../engine/solarFestivals.js';
 import { getStoriesSummary, STORY_THEMES } from '../engine/villagerStories.js';
+import { getEra2PreviewSummary } from '../data/era2Preview.js';
 
 export const P2_TABS = [
   { id: 'almanac', label: '节气农谚', icon: 'season-spring' },
@@ -116,7 +117,9 @@ export function getP2PanelKey(state, tab = 'almanac', mobile = false) {
     st.migrationBoostTerms || 0,
     leg.generation || 1,
     leg.points || 0,
-    LEGACY_PERKS.map((p) => (leg.perks && leg.perks[p.id]) || 0).join('.')
+    LEGACY_PERKS.map((p) => (leg.perks && leg.perks[p.id]) || 0).join('.'),
+    Array.isArray(state.techs) ? state.techs.join(',') : '',
+    Array.isArray(state.tiles) ? state.tiles.filter((t) => t && t.kind === 'field' && t.fog === 'unlocked').length : 0
   ].join('|');
 }
 
@@ -411,7 +414,118 @@ function renderLegacyTab(state) {
           `).join('')}
         </div>
       ` : ''}
+
+      ${renderEra2RoadmapSection(state)}
     </div>`;
+}
+
+/** 第二时代前瞻 · 1979–1992 联产承包与自由市集路线卡片（零阻断弹窗，内嵌于时代传承页底部） */
+export function renderEra2RoadmapSection(state) {
+  const s2 = getEra2PreviewSummary(state);
+  const { meta, pillars, crops, bridgeTechs, carryover, market, spotlightMarket } = s2;
+  const assets = carryover.carryoverAssets;
+
+  return `
+    <div class="p2-section-bar p2-era2-bar">
+      <div class="p2-section-title">第二时代前瞻 · ${esc(meta.years)} ${esc(meta.title)}</div>
+      <div class="p2-section-stat tabular">就绪度 <strong>${carryover.readinessPct}%</strong> · ${esc(carryover.tier)}</div>
+    </div>
+    <section class="p2-era2-card" aria-label="第二时代前瞻路线图">
+      <header class="p2-era2-head">
+        <div class="p2-era2-seal" aria-hidden="true">
+          <strong>${esc(meta.code)}</strong>
+          <span>${esc(meta.years)}</span>
+        </div>
+        <div class="p2-era2-head-body">
+          <div class="p2-era2-title-row">
+            <h4>${esc(meta.title)}</h4>
+            <span class="p2-era2-tier tabular">${esc(carryover.tier)} ${carryover.metCount}/${carryover.totalChecks}</span>
+          </div>
+          <p class="p2-era2-tagline">「${esc(meta.tagline)}」 · 二世接棒：${esc(meta.protagonist.name)}（${esc(meta.protagonist.relation)}）</p>
+          <div class="p2-progress p2-era2-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${carryover.readinessPct}">
+            <div class="p2-progress-fill" style="width:${carryover.readinessPct}%"></div>
+          </div>
+        </div>
+      </header>
+
+      <div class="p2-era2-pillars">
+        ${pillars.map((p) => `
+          <article class="p2-era2-pillar">
+            <div class="p2-era2-pillar-head">
+              ${icon(p.icon, { size: 13 })}
+              <strong>${esc(p.title)}</strong>
+              <span class="p2-era2-tag">${esc(p.shortTag)}</span>
+            </div>
+            <p>${esc(p.summary)}</p>
+          </article>
+        `).join('')}
+      </div>
+
+      <div class="p2-era2-subhead">
+        <span>新经济作物与过渡农技</span>
+        <span class="tabular">过渡农技已研 ${bridgeTechs.filter((t) => t.unlocked).length}/${bridgeTechs.length}</span>
+      </div>
+      <div class="p2-era2-crops">
+        ${crops.map((c) => {
+          const statusCls = c.unlockedNow ? 'live' : c.status === 'playable_bridge' ? 'bridge' : 'planned';
+          const statusTxt = c.unlockedNow ? '本周目可种' : c.status === 'playable_bridge' ? '农技站可研' : 'S2 解锁';
+          return `
+            <div class="p2-era2-crop ${statusCls}">
+              <div class="p2-era2-crop-top">
+                <strong>${esc(c.name)}</strong>
+                <span class="p2-era2-pill ${statusCls}">${statusTxt}</span>
+              </div>
+              <div class="p2-era2-crop-meta tabular">基准价 ¥${c.basePriceYuanPerJin.toFixed(2)}/斤 · 旺季 ${c.peakMultiplier.toFixed(2)}x</div>
+              <p>${esc(c.highlight)}</p>
+            </div>`;
+        }).join('')}
+      </div>
+
+      <div class="p2-era2-market">
+        <div class="p2-era2-market-head">
+          <span>镇上自由市集行情预演（${esc(market.termName)} · ${market.isMarketDay ? '逢集大市' : '平日小市'}）</span>
+          <span class="p2-era2-mood">${esc(market.marketMood)}</span>
+        </div>
+        <div class="p2-era2-quotes">
+          ${spotlightMarket.map((g) => `
+            <div class="p2-era2-quote trend-${esc(g.trend)} tabular">
+              <span class="q-name">${esc(g.name)}</span>
+              <strong class="q-price">¥${g.marketPrice.toFixed(2)}/${esc(g.unit)}</strong>
+              <span class="q-spread">计划价 ¥${g.planPrice.toFixed(2)} · 溢价 +${g.spreadPct}%</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="p2-era2-subhead">
+        <span>跨时代传承继承率与起步资产预估</span>
+        <span class="tabular">熟田 ${assets.contractPlotCount} 块 · 农技先机 ${assets.techJumpstartCount} 项</span>
+      </div>
+      <div class="p2-era2-assets tabular">
+        <span>启动现金 <strong>¥${assets.startingCashYuan}</strong></span>
+        <span>家庭底粮 <strong>${assets.retainedGrain} 斤</strong></span>
+        <span>平价农资票 <strong>${assets.fertilizerCoupons} 张</strong></span>
+        <span>信用社授信 <strong>¥${assets.creditLimitYuan}</strong></span>
+      </div>
+      <div class="p2-era2-rates">
+        ${carryover.rates.map((r) => `
+          <div class="p2-era2-rate-row">
+            <span class="p2-era2-rate-pct tabular">${r.ratePct}%</span>
+            <strong>${esc(r.label)}</strong>
+            <span>${esc(r.ruleText)}</span>
+          </div>
+        `).join('')}
+      </div>
+      <div class="p2-era2-checks">
+        ${carryover.checks.map((ck) => `
+          <div class="p2-era2-check ${ck.met ? 'met' : ''}">
+            ${icon(ck.met ? 'check-seal' : 'circle-open', { size: 12 })}
+            <span class="ck-label">${esc(ck.label)}</span>
+            <span class="ck-detail tabular">${esc(ck.detail)}</span>
+          </div>
+        `).join('')}
+      </div>
+    </section>`;
 }
 
 /**

@@ -50,3 +50,6 @@
 
 - **Round 3 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+3.86`，涉及任务：`evo-balance-02`(balance)、`balance_order_inflation`(balance)、`evo-visual-06`(visual)）
   - Round 3 经验：无头 AI 数值调优须同步检查既有单测预算（如 simulation.test.js 1965 研发预算与 p1Systems.test.js 500 粮出货测例），并为热路径方法避免每 tick 全量重算以守住 6 局模拟 <2.5s 预算；自动加工与自动交单必须共享动态口粮留底线，否则极易把扩建期余粮抽穿。
+
+- **Round 4 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.94`，涉及任务：`evo-player-01`(player)、`evo-visual-02`(visual)、`evo-player-03`(player)）
+  - Round 4 经验：规划器每轮需先核销已从 latest-eval.json 消失的非种子自动体检项，避免重复占用 UCB 槽位；为 InstancedMesh 静态林木与施工灌木接入中性明亮水彩贴图 + setColorAt + matrixAutoUpdate=false 可在零增（甚至缩减）Draw Call 下显著提升画面质感。

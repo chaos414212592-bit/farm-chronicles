@@ -79,6 +79,42 @@ export const CROPS = {
     waterNeed: 0.75,
     color: '#6b9454',
     desc: '固氮养地法宝！虽产粮不高，但收获后大幅恢复土壤地力 +18，防止土地瘦瘠。'
+  },
+  rapeseed: {
+    id: 'rapeseed',
+    name: '江淮油菜（油料经济作）',
+    shortName: '江淮油菜',
+    unlockedByDefault: false,
+    requiresTech: 'rapeseed_oil_breed',
+    isWinterHardy: true,
+    sowTerms: [14, 15, 16, 17, 2, 3], // 白露-霜降秋播越冬，惊蛰-春分可补播春油菜
+    idealSowTerms: [14, 15, 16], // 白露-寒露适期秋播
+    growthTerms: 7, // 比冬小麦早熟 1 节气，立夏前后抢收腾茬种稻
+    baseYield: 310,
+    fertilityDelta: -5,
+    waterNeed: 0.85,
+    cashCrop: true,
+    oilYieldBonus: 0.25,
+    eraBridge: 'S1_TO_S2',
+    color: '#d9b526',
+    desc: '1976–1979 过渡期越冬油料经济作物：花期金黄、生育期短且耗地轻，丰收可供榨油坊提效，衔接 S2 自由市集。'
+  },
+  sweet_potato: {
+    id: 'sweet_potato',
+    name: '抗旱红薯（保底耐瘠作）',
+    shortName: '抗旱红薯',
+    unlockedByDefault: true,
+    isWinterHardy: false,
+    sowTerms: [4, 5, 6, 7, 8, 9, 10], // 清明至小暑适期栽插
+    idealSowTerms: [5, 6, 8], // 谷雨、立夏、芒种
+    growthTerms: 5, // 5 个节气快熟保底
+    baseYield: 360,
+    fertilityDelta: -6,
+    waterNeed: 0.65,
+    droughtResist: 0.35,
+    eraBridge: 'S1_TO_S2',
+    color: '#b85c38',
+    desc: '江淮丘陵旱地救荒保底良作：耐旱省水、5 节气快熟稳产，伏旱缺水时守住口粮底线，S2 亦可加工红薯粉丝入集市。'
   }
 };
 

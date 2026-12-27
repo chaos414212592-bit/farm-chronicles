@@ -1,8 +1,8 @@
 {
-  "roundNumber": 3,
-  "plannedAt": "2026-12-27T02:11:29.003Z",
+  "roundNumber": 4,
+  "plannedAt": "2026-12-27T02:34:13.421Z",
   "mode": "balanced",
-  "requiresHumanReview": true,
+  "requiresHumanReview": false,
   "humanCheckpointEvery": 3,
   "budget": {
     "batchSize": 3,
@@ -12,21 +12,21 @@
   },
   "autoEvalFindingsMerged": {
     "addedCount": 0,
-    "mergedCount": 8
+    "mergedCount": 4
   },
   "selected": [
     {
-      "id": "evo-balance-02",
-      "title": "AI 多策略跑局数值平衡校准（加工产出、自动化门槛与节气收益曲线）",
-      "perspective": "balance",
+      "id": "evo-player-01",
+      "title": "新手前 5 分钟阶梯引导强化（自然引出任务板、工坊村务与风物志）",
+      "perspective": "player",
       "kind": "exploit",
       "status": "open",
       "severity": "high",
-      "expectedGain": 5.2,
-      "riskCost": 1.7,
+      "expectedGain": 4.5,
+      "riskCost": 1.4,
       "consensusCount": 3,
       "nominatedBy": [
-        "balance"
+        "player"
       ],
       "sources": [
         "seed",
@@ -34,201 +34,198 @@
         "round2-4panel"
       ],
       "nominationKeys": [
-        "seed:balance",
-        "round1-4panel:balance",
-        "round2-4panel:balance"
+        "seed:player",
+        "round1-4panel:player",
+        "round2-4panel:player"
       ],
       "filesHint": [
-        "src/data/processing.js",
-        "src/engine/automation.js",
-        "src/engine/simulation.js",
-        "src/data/crops.js",
-        "src/data/tech.js",
-        "src/engine/processing.js",
-        "tests/p1Systems.test.js"
-      ],
-      "rationale": "依据稳健流/扩建流/挂机流三类无头 AI 基线跑局数据，微调加工转化率、自动化委任解锁节奏与丰歉年节气倍率，避免前期卡死或后期工分通货膨胀。；[balance] 三策略平均通关年份 1965.67 过早，且 expander seed 101 因自动加工抽干口粮触发 3 次返销粮；需补充良种门槛与口粮安全留底线。；[balance] processing/automation 缺口粮留底线致 expander 4.5 次返销粮；科技成本与工分节奏偏快致 avgVictoryYear=1965.67。",
-      "acceptanceCriteria": [
-        "三策略在 1968–1977 理想通关区间表现均衡且返销粮率受控",
-        "加工、自动化、订单与节气系统实际激活率较基线提升"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed",
-      "score": 11.712,
-      "scoreBreakdown": {
-        "ucbWeight": 1.7829,
-        "expectedGain": 5.2,
-        "riskCost": 1.7,
-        "valueRatio": 3.0588,
-        "severityMult": 1.3,
-        "stalenessBoost": 1.18,
-        "antiRepeatFactor": 1,
-        "consensusCount": 3,
-        "consensusBoost": 1.4
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-1-balance",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "balance_order_inflation",
-      "title": "公社订单前期刷新与完工频次偏高（单局均 56.5 单）",
-      "perspective": "balance",
-      "kind": "exploit",
-      "status": "open",
-      "severity": "high",
-      "expectedGain": 3.6,
-      "riskCost": 1.5,
-      "consensusCount": 3,
-      "nominatedBy": [
-        "balance"
-      ],
-      "sources": [
-        "evaluator",
-        "round1-4panel",
-        "round2-4panel"
-      ],
-      "nominationKeys": [
-        "evaluator:balance",
-        "round1-4panel:balance",
-        "round2-4panel:balance"
-      ],
-      "filesHint": [
-        "src/data/orders.js",
-        "src/engine/orders.js",
-        "tests/orders.test.js"
-      ],
-      "rationale": "短时间内连续交付数十单使工分与声望快速封顶（100），削弱了中后期加工品高奖订单的稀缺价值。；[balance] deliverOrder 每次交付后立刻 refillOrders 导致同节气无限连刷数十单并瞬间封顶声望 100；改为节气推进统一补单或设每节气补单上限。；[balance] deliverOrder 瞬时 refillOrders 导致单局均 54.67 单且首年声望封顶 100；改为节气推进统一补单并回调常规单声望系数。",
-      "acceptanceCriteria": [],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "evaluator",
-      "score": 9.1895,
-      "scoreBreakdown": {
-        "ucbWeight": 1.7829,
-        "expectedGain": 3.6,
-        "riskCost": 1.5,
-        "valueRatio": 2.4,
-        "severityMult": 1.3,
-        "stalenessBoost": 1.18,
-        "antiRepeatFactor": 1,
-        "consensusCount": 3,
-        "consensusBoost": 1.4
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-2-balance",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "evo-visual-06",
-      "title": "3D 场景点击社员直接弹出人物卡片与悬停名牌",
-      "perspective": "visual",
-      "kind": "explore",
-      "status": "open",
-      "severity": "medium",
-      "expectedGain": 4,
-      "riskCost": 2,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "visual"
-      ],
-      "sources": [
-        "seed"
-      ],
-      "nominationKeys": [
-        "seed:visual"
-      ],
-      "filesHint": [
-        "src/world3d/Engine3D.js",
+        "src/ui/hudViews.js",
         "src/ui/app.js",
-        "src/ui/hudViews.js"
+        "src/styles/hud.css",
+        "src/engine/simulation.js"
       ],
-      "rationale": "120 位具名社员已有独特立绘、特长与小故事，在 3D 村子里直接点击或悬停社员即可弹出轻量名牌与人物卡片，可打通场景与人物情感羁绊。",
+      "rationale": "目前系统入口较丰富，新玩家开局易忽略公社任务板、P1 工坊村务与 P2 风物志；通过渐进式角落老支书目标提示按阶段解锁高亮，提升前 5 分钟目标感与爽感。；[player] getGuideStep 仅覆盖传统 6 步未引出任务板/工坊/风物志，且移动端默认折叠引导条。；[player] getGuideStep 未引出任务板/工坊/风物志，引导条不支持直达抽屉，移动端首局默认折叠。",
       "acceptanceCriteria": [
-        "Raycast 命中社员后展示含姓名、特长星级、体力与当前岗位的卡片",
-        "与建筑点击/相机拖拽互不冲突"
+        "开局至首收期间按阶段自然引导点击任务板、查看工坊与领取首张农谚卡",
+        "不新增阻断性全屏模态弹窗，保留老玩家零打扰体验"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "seed",
-      "score": 3.943,
+      "score": 13.272,
       "scoreBreakdown": {
-        "ucbWeight": 1.8986,
-        "expectedGain": 4,
-        "riskCost": 2,
-        "valueRatio": 2,
-        "severityMult": 1,
-        "stalenessBoost": 1.18,
-        "antiRepeatFactor": 0.88,
-        "consensusCount": 1,
-        "consensusBoost": 1
+        "ucbWeight": 1.8296,
+        "expectedGain": 4.5,
+        "riskCost": 1.4,
+        "valueRatio": 3.2143,
+        "severityMult": 1.3,
+        "stalenessBoost": 1.24,
+        "antiRepeatFactor": 1,
+        "consensusCount": 3,
+        "consensusBoost": 1.4
       },
       "sequential": false,
       "conflictWith": [],
       "conflictFiles": [],
-      "workerSlot": "slot-3-visual",
+      "workerSlot": "slot-1-player",
       "executionMode": "parallel"
-    }
-  ],
-  "deferredTop5": [
-    {
-      "id": "evo-player-01",
-      "title": "新手前 5 分钟阶梯引导强化（自然引出任务板、工坊村务与风物志）",
-      "perspective": "player",
-      "kind": "exploit",
-      "score": 10.7139,
-      "deferReason": "file_conflict",
-      "conflictWith": [
-        "evo-balance-02"
-      ],
-      "conflictFiles": [
-        "src/engine/simulation.js"
-      ]
-    },
-    {
-      "id": "evo-player-02",
-      "title": "农谚收集与社员小故事触发节奏优化（平衡前后期触达与红点反馈）",
-      "perspective": "player",
-      "kind": "exploit",
-      "score": 8.1194,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
     },
     {
       "id": "evo-visual-02",
       "title": "修复 FI11 附近纯色圆球树冠质感，升级为分层多簇手绘树叶与季节变色纹理",
       "perspective": "visual",
       "kind": "exploit",
-      "score": 6.3695,
-      "deferReason": "lower_priority",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.5,
+      "riskCost": 1.3,
+      "consensusCount": 2,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "seed",
+        "round2-4panel"
+      ],
+      "nominationKeys": [
+        "seed:visual",
+        "round2-4panel:visual"
+      ],
+      "filesHint": [
+        "src/world3d/TerrainAndFoliage.js",
+        "src/world3d/TextureFactory.js"
+      ],
+      "rationale": "实拍中 FI11 地块周边少量阔叶树仍呈偏平滑的纯色球体树冠，缺少笔触层次与受光变化；升级为多簇错落树冠与宣纸水彩噪点贴图可显著提升大世界手绘感。；[visual] 5 个林木材质均为纯色无贴图且阔叶林仅 3 个未扰动十二面体，升级水彩叶簇贴图 + bumpMap + 5 簇错落几何 + setColorAt 微色差且不增 Draw Call。",
+      "acceptanceCriteria": [
+        "FI11 周边林木树冠具备多簇剪影与季节色差，无明显塑胶纯色球体感",
+        "不显著增加 Draw Call（保持实例化或几何合并）"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed",
+      "score": 7.0783,
+      "scoreBreakdown": {
+        "ucbWeight": 2.0078,
+        "expectedGain": 3.5,
+        "riskCost": 1.3,
+        "valueRatio": 2.6923,
+        "severityMult": 1,
+        "stalenessBoost": 1.24,
+        "antiRepeatFactor": 0.88,
+        "consensusCount": 2,
+        "consensusBoost": 1.2
+      },
+      "sequential": false,
       "conflictWith": [],
-      "conflictFiles": []
+      "conflictFiles": [],
+      "workerSlot": "slot-2-visual",
+      "executionMode": "parallel"
     },
     {
-      "id": "perf_oversized_js_chunk",
-      "title": "主 JS 单包体积超 500 KB 阈值（最大 1289.02 KB，总 gzip 398.91 KB）",
+      "id": "evo-player-03",
+      "title": "S2（1979–1992 联产承包与自由市集）玩法原型与跨时代数据结构预研",
+      "perspective": "player",
+      "kind": "explore",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 4.2,
+      "riskCost": 2.4,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:player"
+      ],
+      "filesHint": [
+        "docs/02-跨时代科技树与历史里程碑.md",
+        "docs/03-经济循环与数值框架.md",
+        "src/data/tech.js"
+      ],
+      "rationale": "随着第一阶段（1965–1978 集体公社）闭环趋于完善，需提前预研 S2 联产承包责任制、现金货币与自由赶集的数据结构及平滑时代迁移接口，为中长期内容演进铺路。",
+      "acceptanceCriteria": [
+        "产出 S2 时代切换状态机与兼容 S1 旧档的数据字段设计方案",
+        "零破坏现有 S1 科技树与通关判定单测"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed",
+      "score": 3.9702,
+      "scoreBreakdown": {
+        "ucbWeight": 1.8296,
+        "expectedGain": 4.2,
+        "riskCost": 2.4,
+        "valueRatio": 1.75,
+        "severityMult": 1,
+        "stalenessBoost": 1.24,
+        "antiRepeatFactor": 1,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-3-player",
+      "executionMode": "parallel"
+    }
+  ],
+  "deferredTop5": [
+    {
+      "id": "evo-player-02",
+      "title": "农谚收集与社员小故事触发节奏优化（平衡前后期触达与红点反馈）",
+      "perspective": "player",
+      "kind": "exploit",
+      "score": 10.058,
+      "deferReason": "file_conflict",
+      "conflictWith": [
+        "evo-player-01"
+      ],
+      "conflictFiles": [
+        "src/ui/app.js"
+      ]
+    },
+    {
+      "id": "evo-perf-02",
+      "title": "10× 地图极限拉远性能实拍复验与 Draw Call / LOD 预算审计",
       "perspective": "perf",
       "kind": "exploit",
-      "score": 5.8569,
+      "score": 5.8339,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
     },
     {
-      "id": "visual_live_audit_missing",
-      "title": "尚未执行真实浏览器实拍视觉审计（缺少 evolution/visual-audit.json）",
-      "perspective": "visual",
+      "id": "perf_large_source_modules",
+      "title": "存在 6 个超大单文件模块（>85 KB 或 >1800 行）",
+      "perspective": "perf",
       "kind": "exploit",
-      "score": 4.7316,
+      "score": 5.2937,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-visual-05",
+      "title": "农事劳作微反馈增强——挥锄扬土与浇水飞沫 3D 粒子效果",
+      "perspective": "visual",
+      "kind": "explore",
+      "score": 2.6584,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "player_content_expansion_s2",
+      "title": "作物（5 种）与科技树（6 项）具备向 S2 时代延展空间",
+      "perspective": "player",
+      "kind": "exploit",
+      "score": 1.6753,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -239,17 +236,17 @@
       "id": "visual",
       "name": "3D 美术、动画与 UI 手感",
       "focus": "实拍视觉瑕疵、场景生活感、弹窗遮挡、触控流畅度",
-      "baseWeight": 1.09,
-      "pulls": 3,
-      "ewmaReward": 1.129,
+      "baseWeight": 1.12,
+      "pulls": 4,
+      "ewmaReward": 1.204,
       "reworkCount": 0,
-      "acceptedCount": 3,
+      "acceptedCount": 4,
       "revertedCount": 0,
-      "lastPulledRound": 2,
-      "explorationBonus": 0.6129,
+      "lastPulledRound": 3,
+      "explorationBonus": 0.5886,
       "reworkPenalty": 0,
-      "rawUcb": 1.7419,
-      "ucbScore": 1.8986,
+      "rawUcb": 1.7926,
+      "ucbScore": 2.0078,
       "acceptRate": 1,
       "rank": 1
     },
@@ -257,17 +254,17 @@
       "id": "balance",
       "name": "数值与系统策划",
       "focus": "AI 跑局曲线、资源闭环、系统利用率",
-      "baseWeight": 1.03,
-      "pulls": 1,
-      "ewmaReward": 0.8643,
+      "baseWeight": 1.09,
+      "pulls": 3,
+      "ewmaReward": 1.141,
       "reworkCount": 0,
-      "acceptedCount": 1,
+      "acceptedCount": 3,
       "revertedCount": 0,
-      "lastPulledRound": 1,
-      "explorationBonus": 0.8667,
+      "lastPulledRound": 3,
+      "explorationBonus": 0.6581,
       "reworkPenalty": 0,
-      "rawUcb": 1.731,
-      "ucbScore": 1.7829,
+      "rawUcb": 1.7991,
+      "ucbScore": 1.961,
       "acceptRate": 1,
       "rank": 2
     },
@@ -282,10 +279,10 @@
       "acceptedCount": 1,
       "revertedCount": 0,
       "lastPulledRound": 2,
-      "explorationBonus": 0.8667,
+      "explorationBonus": 0.9307,
       "reworkPenalty": 0,
-      "rawUcb": 1.7123,
-      "ucbScore": 1.7637,
+      "rawUcb": 1.7763,
+      "ucbScore": 1.8296,
       "acceptRate": 1,
       "rank": 3
     },
@@ -300,16 +297,16 @@
       "acceptedCount": 1,
       "revertedCount": 0,
       "lastPulledRound": 2,
-      "explorationBonus": 0.8667,
+      "explorationBonus": 0.9307,
       "reworkPenalty": 0,
-      "rawUcb": 1.7123,
-      "ucbScore": 1.7637,
+      "rawUcb": 1.7763,
+      "ucbScore": 1.8296,
       "acceptRate": 1,
       "rank": 4
     }
   },
   "committed": true,
   "verdict": "ACCEPT",
-  "totalDelta": 3.86,
-  "committedAt": "2026-12-27T02:33:33.180Z"
+  "totalDelta": 0.94,
+  "committedAt": "2026-12-27T02:49:58.312Z"
 }
