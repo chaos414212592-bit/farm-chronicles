@@ -14,6 +14,15 @@ import {
   MAX_STARS,
   findRosterEntryForVillager
 } from '../engine/specialties.js';
+import { pickVillagerVoice, getVillagerVoiceOffset } from '../data/villagerVoices.js';
+
+const VOICE_MOOD_COLORS = {
+  cheerful: '#2f6a37',
+  focused: '#1f617a',
+  alert: '#b53126',
+  weary: '#8a5708',
+  steady: '#7d5936'
+};
 
 const VILLAGER_TIER_LABELS = {
   strong: '青壮劳力',
@@ -842,7 +851,8 @@ export function renderVillagerCardHtml({
   selectedTile = null,
   selectedTileWorkersCount = null,
   mobile = false,
-  enterAnim = false
+  enterAnim = false,
+  voiceOffset = null
 } = {}) {
   if (!villager) return '';
 
@@ -957,6 +967,18 @@ export function renderVillagerCardHtml({
     className: 'vc-portrait-svg'
   });
 
+  const resolvedVoiceOffset = typeof voiceOffset === 'number' && Number.isFinite(voiceOffset)
+    ? Math.max(0, Math.trunc(voiceOffset))
+    : getVillagerVoiceOffset(villager);
+  const voice = pickVillagerVoice(villager, state, resolvedVoiceOffset);
+  const voiceAccent = VOICE_MOOD_COLORS[voice.mood] || VOICE_MOOD_COLORS.steady;
+  const voiceHtml = `
+      <button type="button" id="vc-voice-btn" class="vc-voice-bar mood-${escapeHtml(voice.mood)}" data-villager-voice-next="${escapeHtml(villager.id)}" data-voice-offset="${resolvedVoiceOffset}" title="点击换一句节气心声" aria-label="节气心声：${escapeHtml(voice.quote)}，点击切换下一句" style="display:flex;align-items:flex-start;gap:6px;width:100%;padding:5px 8px;border:1px solid #8a724f38;border-left:3px solid ${voiceAccent};border-radius:8px;background:#f5ecda;color:#2b2116;text-align:left;cursor:pointer;font:inherit;line-height:1.38;">
+        <span class="vc-voice-tag" style="flex-shrink:0;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:${voiceAccent}1a;color:${voiceAccent};margin-top:1px;">${escapeHtml(voice.tag)}</span>
+        <span class="vc-voice-quote" style="flex:1;min-width:0;font-size:12px;">“${escapeHtml(voice.quote)}”</span>
+        <span class="vc-voice-next" aria-hidden="true" style="flex-shrink:0;font-size:10.5px;color:#7a6448;opacity:.82;margin-top:1px;">换一句↻</span>
+      </button>`;
+
   const cardCls = [
     'villager-card',
     enterAnim ? 'enter-anim' : '',
@@ -991,7 +1013,7 @@ export function renderVillagerCardHtml({
           <span class="vc-duty-pill ${dutyCls}">${escapeHtml(dutyLabel)}</span>
           <span class="vc-wp-pill tabular" title="累计工分">${icon('workpoints', { size: 11 })}<span>${wpFloor}分</span></span>
         </div>
-      </div>
+      </div>${voiceHtml}
       <div class="vc-actions">
         ${actionBtns.join('')}
       </div>

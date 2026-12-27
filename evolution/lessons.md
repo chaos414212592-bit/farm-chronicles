@@ -53,3 +53,6 @@
 
 - **Round 4 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.94`，涉及任务：`evo-player-01`(player)、`evo-visual-02`(visual)、`evo-player-03`(player)）
   - Round 4 经验：规划器每轮需先核销已从 latest-eval.json 消失的非种子自动体检项，避免重复占用 UCB 槽位；为 InstancedMesh 静态林木与施工灌木接入中性明亮水彩贴图 + setColorAt + matrixAutoUpdate=false 可在零增（甚至缩减）Draw Call 下显著提升画面质感。
+
+- **Round 11 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.06`，涉及任务：`evo-perf-09`(perf)、`evo-player-11`(player)、`evo-player-10`(player)）
+  - Vite 构建层 AST 级裁剪 Three.js 未使用子系统与 GLSL 死分支可安全释放 ~20KB gzip；新增 UI 样式应复用既有芯片/行类，在 130KB CSS 门禁边缘实现 +14B 零膨胀交付。

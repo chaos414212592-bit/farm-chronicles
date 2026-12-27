@@ -21,8 +21,10 @@ import {
   tickDay,
   resolveEventChoice,
   addChronicle,
-  getStamp
+  getStamp,
+  getPopulationCap
 } from './simulation.js';
+import { getDeliverableOrderCount } from './orders.js';
 import { STAGE1_EVENTS } from '../data/events.js';
 import { CROPS } from '../data/crops.js';
 
@@ -207,6 +209,211 @@ function parseHarvestAmount(text) {
   return m ? Number(m[1]) : 0;
 }
 
+function snapshotIdSet(arr) {
+  const set = new Set();
+  if (Array.isArray(arr)) {
+    for (const item of arr) {
+      if (item !== null && item !== undefined) set.add(item);
+    }
+  }
+  return set;
+}
+
+function countNewSetItems(beforeSet, afterArr) {
+  if (!Array.isArray(afterArr) || afterArr.length === 0) return 0;
+  const seen = new Set();
+  let count = 0;
+  for (const item of afterArr) {
+    if (item === null || item === undefined || beforeSet.has(item) || seen.has(item)) continue;
+    seen.add(item);
+    count += 1;
+  }
+  return count;
+}
+
+function snapshotVillagerStars(villagers) {
+  const map = new Map();
+  if (!Array.isArray(villagers)) return map;
+  for (const v of villagers) {
+    if (!v || !v.id) continue;
+    const stars = Math.max(1, Math.floor(num(v.specialty && v.specialty.stars, 1)));
+    map.set(v.id, stars);
+  }
+  return map;
+}
+
+function countSpecialtyStarsGained(beforeMap, villagersAfter) {
+  if (!Array.isArray(villagersAfter)) return 0;
+  let gained = 0;
+  for (const v of villagersAfter) {
+    if (!v || !v.id) continue;
+    const afterStars = Math.max(1, Math.floor(num(v.specialty && v.specialty.stars, 1)));
+    const baseStars = beforeMap.has(v.id) ? beforeMap.get(v.id) : 1;
+    if (afterStars > baseStars) gained += afterStars - baseStars;
+  }
+  return gained;
+}
+
+/**
+ * 生成归队即办提醒清单（按轻重缓急排序，最多 4 条，只读无副作用）。
+ * @returns {Array<{ id: string, level: 'urgent'|'warn'|'action'|'tip', icon: string, text: string }>}
+ */
+export function buildReturnChecklist(state, maxItems = 4) {
+  if (!state || typeof state !== 'object') return [];
+  const limit = Math.max(0, Math.min(4, Math.floor(num(maxItems, 4))));
+  if (limit === 0) return [];
+
+  const tiles = Array.isArray(state.tiles) ? state.tiles : [];
+  const fields = tiles.filter((t) => t && t.kind === 'field' && t.fog === 'unlocked');
+  const villagers = Array.isArray(state.villagers) ? state.villagers : [];
+  const items = [];
+
+  const grain = num(state.grain);
+  const warningLine = num(state.grainWarningLine, 300);
+  if (grain < warningLine) {
+    items.push({
+      id: 'grain_low',
+      priority: 100,
+      level: 'urgent',
+      icon: 'relief-sack',
+      text: `存粮仅余 ${Math.round(grain)} 斤（低于警戒线），优先保障口粮`
+    });
+  }
+
+  const matureCount = fields.filter((t) => t.cropId && num(t.cropProgress) >= 100).length;
+  const nearMatureCount = fields.filter((t) => t.cropId && num(t.cropProgress) >= 90 && num(t.cropProgress) < 100).length;
+  if (matureCount > 0) {
+    items.push({
+      id: 'mature_fields',
+      priority: 94,
+      level: 'urgent',
+      icon: 'wheat',
+      text: `有 ${matureCount} 块熟田待收割`
+    });
+  } else if (nearMatureCount > 0) {
+    items.push({
+      id: 'near_mature_fields',
+      priority: 90,
+      level: 'action',
+      icon: 'wheat',
+      text: `有 ${nearMatureCount} 块熟田即将成熟待收割`
+    });
+  }
+
+  const dryCount = fields.filter((t) => num(t.moisture, 100) < 30).length;
+  if (dryCount > 0) {
+    items.push({
+      id: 'dry_fields',
+      priority: 88,
+      level: 'urgent',
+      icon: 'water-drop',
+      text: `有 ${dryCount} 块旱田需灌溉`
+    });
+  }
+
+  const stalledProjects = tiles.filter((t) => t && t.fog === 'preview' && t.grainStalled).length;
+  if (stalledProjects > 0) {
+    items.push({
+      id: 'stalled_projects',
+      priority: 84,
+      level: 'warn',
+      icon: 'tired-alert',
+      text: `有 ${stalledProjects} 项工程因缺粮暂时停工`
+    });
+  }
+
+  const deliverableOrders = getDeliverableOrderCount(state);
+  const claimableFestival = Boolean(
+    state.almanac &&
+    state.almanac.activeFestival &&
+    state.almanac.activeFestival.completed &&
+    !state.almanac.activeFestival.claimed
+  );
+  if (deliverableOrders > 0 && claimableFestival) {
+    items.push({
+      id: 'orders_ready',
+      priority: 78,
+      level: 'action',
+      icon: 'check-seal',
+      text: `有 ${deliverableOrders} 项公社订单与节气盛事可领奖`
+    });
+  } else if (deliverableOrders > 0) {
+    items.push({
+      id: 'orders_ready',
+      priority: 78,
+      level: 'action',
+      icon: 'check-seal',
+      text: `有 ${deliverableOrders} 项公社订单可领奖`
+    });
+  } else if (claimableFestival) {
+    items.push({
+      id: 'festival_ready',
+      priority: 76,
+      level: 'action',
+      icon: 'check-seal',
+      text: '当前节气盛事已达标，可前往领奖'
+    });
+  }
+
+  const fallowFields = fields.filter((t) => !t.cropId);
+  if (fallowFields.length > 0) {
+    const lowFert = fallowFields.filter((t) => num(t.fertility, 100) < 35).length;
+    items.push({
+      id: 'fallow_fields',
+      priority: 70,
+      level: 'action',
+      icon: 'plow',
+      text: lowFert > 0
+        ? `有 ${fallowFields.length} 块熟田空置待播（${lowFert} 块需施肥养地）`
+        : `有 ${fallowFields.length} 块熟田空置待播种`
+    });
+  }
+
+  const popCap = getPopulationCap(state);
+  const vacancies = popCap - villagers.length;
+  if (vacancies > 0) {
+    items.push({
+      id: 'housing_slots',
+      priority: 62,
+      level: 'tip',
+      icon: 'dorm',
+      text: `民房仍有 ${vacancies} 个空位可招募社员`
+    });
+  }
+
+  const pendingStories = Array.isArray(state.stories && state.stories.pending)
+    ? state.stories.pending.length
+    : 0;
+  if (pendingStories > 0) {
+    items.push({
+      id: 'pending_stories',
+      priority: 56,
+      level: 'tip',
+      icon: 'tab-chronicle',
+      text: `有 ${pendingStories} 则人物故事待翻阅回应`
+    });
+  }
+
+  const idleCount = villagers.filter((v) => v && !v.assignedTileId && !(num(v.sickTerms) > 0)).length;
+  const hasWorkTarget = tiles.some(
+    (t) => t && t.fog !== 'shrouded' && num(t.maxWorkers) > 0 && (t.fog === 'preview' || t.kind === 'field' || t.kind === 'livestock')
+  );
+  if (idleCount >= 2 && hasWorkTarget) {
+    items.push({
+      id: 'idle_villagers',
+      priority: 48,
+      level: 'tip',
+      icon: 'workers',
+      text: `有 ${idleCount} 名社员空闲待命可派工`
+    });
+  }
+
+  return items
+    .sort((a, b) => b.priority - a.priority)
+    .slice(0, limit)
+    .map(({ id, level, icon, text }) => ({ id, level, icon, text }));
+}
+
 /**
  * 安静模式推进 days 个游戏日。
  * @param {object} state 已 ensureOfflineState 的存档
@@ -226,7 +433,24 @@ export function simulateOffline(state, days, opts = {}) {
   const startTerms = num(state.totalTermsElapsed);
   const startGrain = num(state.grain);
   const startWp = num(state.workpoints);
+  const startManure = num(state.manure);
   const startSpeed = state.speed;
+  const startAlmanacIds = snapshotIdSet(state.almanac && state.almanac.collectedIds);
+  const startStoryIds = snapshotIdSet(state.stories && state.stories.unlockedIds);
+  const startVillagerStars = snapshotVillagerStars(state.villagers);
+  const unlockedTileIds = new Set(
+    (state.tiles || []).filter((t) => t && t.fog === 'unlocked').map((t) => t.id)
+  );
+  const completedProjects = [];
+  const collectCompletedProjects = () => {
+    (state.tiles || []).forEach((t) => {
+      if (!t || t.fog !== 'unlocked' || unlockedTileIds.has(t.id)) return;
+      unlockedTileIds.add(t.id);
+      const name = String(t.name || t.unlockTargetName || t.projectName || '新工程').trim();
+      if (name) completedProjects.push(name);
+    });
+  };
+
   const grainFloor = Math.max(1, Math.min(startGrain, num(state.grainWarningLine, 300)));
   const events = [];
   const fieldMap = new Map();
@@ -247,6 +471,7 @@ export function simulateOffline(state, days, opts = {}) {
     if (state.activeModal && !quietResolveModal(state, events)) {
       stoppedByVictory = true;
     }
+    collectCompletedProjects();
 
     for (let i = 0; i < targetDays && !stoppedByVictory; i++) {
       if (i > 0 && nowMs() - t0 > budget) {
@@ -264,6 +489,7 @@ export function simulateOffline(state, days, opts = {}) {
 
       tickDay(state, rng);
       simulated += 1;
+      collectCompletedProjects();
 
       // 田间收成 → 60% 入账
       let harvestThisTick = 0;
@@ -322,6 +548,7 @@ export function simulateOffline(state, days, opts = {}) {
       if (state.activeModal && !quietResolveModal(state, events)) {
         stoppedByVictory = true;
       }
+      collectCompletedProjects();
 
       // 口粮保底
       if (num(state.grain) < grainFloor) {
@@ -340,6 +567,17 @@ export function simulateOffline(state, days, opts = {}) {
   pb.workpoints = Math.round((pb.workpoints + cutWp) * 100) / 100;
 
   const termsAdvanced = num(state.totalTermsElapsed) - startTerms;
+  const grainNet = Math.round(num(state.grain) - startGrain);
+  const workpointsNet = Math.round(num(state.workpoints) - startWp);
+  const manureDelta = Math.round(num(state.manure) - startManure);
+  const netDelta = { grainNet, workpointsNet, manureDelta };
+  const progressMilestones = {
+    almanacUnlocked: countNewSetItems(startAlmanacIds, state.almanac && state.almanac.collectedIds),
+    storiesUnlocked: countNewSetItems(startStoryIds, state.stories && state.stories.unlockedIds),
+    specialtyStarsGained: countSpecialtyStarsGained(startVillagerStars, state.villagers)
+  };
+  const returnChecklist = buildReturnChecklist(state);
+
   const report = {
     awayMs: num(opts.awayMs, simulated * OFFLINE_MS_PER_DAY),
     capped: Boolean(opts.capped),
@@ -357,8 +595,12 @@ export function simulateOffline(state, days, opts = {}) {
     grainEaten: Math.round(grainEaten),
     grainFloor: Math.round(grainFloor),
     floorTopUp: Math.round(floorTopUp),
-    grainNet: Math.round(num(state.grain) - startGrain),
-    workpointsNet: Math.round(num(state.workpoints) - startWp),
+    grainNet,
+    workpointsNet,
+    netDelta,
+    completedProjects,
+    progressMilestones,
+    returnChecklist,
     events,
     stoppedByVictory,
     truncated,
