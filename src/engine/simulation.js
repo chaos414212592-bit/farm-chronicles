@@ -225,6 +225,16 @@ export function computeCropYieldBreakdown(state, tile, crop) {
   const fGranary = hasGranaryAura ? 1.06 : 1.0;
   if (hasGranaryAura) tags.push('粮仓+6%');
 
+  // S2 空间邻接加成：18m 内拖拉机农机站单产 +12%
+  const hasTractorAura = Boolean(tile.synergies && tile.synergies.tractor);
+  const fTractorAura = hasTractorAura ? 1.12 : 1.0;
+  if (hasTractorAura) tags.push('农机站+12%');
+
+  // S2 农政科技加成：联产承包责任制全队作物单产 +10%
+  const hasContractTech = hasTech(state, 'contract_responsibility');
+  const fContractTech = hasContractTech ? 1.10 : 1.0;
+  if (hasContractTech) tags.push('联产承包+10%');
+
   // 社员特长：对口在岗社员按星级增产
   const specYield = getTileSpecialtyBonus(state, tile, { cropId: tile.cropId ? crop.id : null }).yield; // 休耕地不计
   const fSpecialty = 1 + specYield;
@@ -247,8 +257,8 @@ export function computeCropYieldBreakdown(state, tile, crop) {
   if (festYieldBonus > 0) tags.push(`节气盛事+${Math.round(festYieldBonus * 100)}%`);
 
   const total = Math.round(
-    crop.baseYield * fFertility * fMoisture * fTiming * fPaddy * fMorale * fTechHouse * fGranary * fSpecialty
-      * fCanalPaddy * fBasket * legacyYieldMult * fFestYield
+    crop.baseYield * fFertility * fMoisture * fTiming * fPaddy * fMorale * fTechHouse * fGranary
+      * fTractorAura * fContractTech * fSpecialty * fCanalPaddy * fBasket * legacyYieldMult * fFestYield
   );
   return { total, tags };
 }
@@ -402,7 +412,8 @@ export function tickDay(state, rng = Math.random) {
       }
       const contestBoost = contestTargetId === tile.id ? 1.35 : 1.0;
       const specBuild = 1 + getTileSpecialtyBonus(state, tile, { workers }).build; // 社员特长：施工提速
-      const delta = workerPower * 1.65 * globalMult * contestBoost * tractorBonus * specBuild;
+      const kilnAuraBoost = (tile.synergies && tile.synergies.kiln) ? 1.18 : 1.0;
+      const delta = workerPower * 1.65 * globalMult * contestBoost * tractorBonus * specBuild * kilnAuraBoost;
       const grainNeeded = (delta / tile.projectRequired) * tile.projectGrainCost;
       if (grainNeeded > 0 && state.grain < grainNeeded * 0.5) {
         if (!stalledPreviewIds) stalledPreviewIds = new Set();
@@ -451,7 +462,14 @@ export function tickDay(state, rng = Math.random) {
 
     if (tile.kind !== 'self_plot') {
       const basePts = isProject ? 1.2 : 0.75;
-      const pts = (basePts / DAYS_PER_TERM) * (isContestTarget ? 1.2 : 1.0);
+      const isMarketBoostedTile = !isProject && (
+        tile.kind === 'field' ||
+        tile.kind === 'mill' ||
+        tile.kind === 'oil_press' ||
+        tile.kind === 'bamboo_shop'
+      );
+      const marketAuraBoost = (isMarketBoostedTile && tile.synergies && tile.synergies.market) ? 1.10 : 1.0;
+      const pts = (basePts / DAYS_PER_TERM) * (isContestTarget ? 1.2 : 1.0) * marketAuraBoost;
       v.workpoints += pts;
       state.workpoints += pts;
       state.seasonWorkpoints += pts;
@@ -496,10 +514,11 @@ export function tickDay(state, rng = Math.random) {
       workerPower += w.efficiency * (w.stamina < 25 ? 0.6 : 1.0);
     }
 
-    // 3a. 在建工程施工推进
+    // 3a. 在建工程施工推进（含 16m 内社办砖瓦窑 +18% 邻接光环）
     if (tile.fog === 'preview' && workerPower > 0) {
       const specBuild = 1 + getTileSpecialtyBonus(state, tile, { workers }).build; // 社员特长：施工提速
-      const delta = workerPower * 1.65 * globalMult * contestBoost * tractorBonus * specBuild;
+      const kilnAuraBoost = (tile.synergies && tile.synergies.kiln) ? 1.18 : 1.0;
+      const delta = workerPower * 1.65 * globalMult * contestBoost * tractorBonus * specBuild * kilnAuraBoost;
       const grainNeeded = (delta / tile.projectRequired) * (tile.projectGrainCost || 0);
       if (grainNeeded <= 0 || state.grain >= grainNeeded * 0.5) {
         tile.grainStalled = false;
@@ -585,7 +604,7 @@ export function tickDay(state, rng = Math.random) {
         tile.moisture = Math.min(60, tile.moisture + 0.55 * workerPower);
       }
 
-      // 作物生长（含 14m 内农技站长势 +10% 邻接光环与节气盛事增益）
+      // 作物生长（含 14m 内农技站长势 +10%、18m 内农机站长势 +12% 邻接光环与节气盛事增益）
       if (crop) {
         const winterPause = winterTermNow && !crop.isWinterHardy;
         if (!winterPause) {
@@ -593,9 +612,10 @@ export function tickDay(state, rng = Math.random) {
           const careBoost = 0.58 + Math.min(0.72, workerPower * 0.30);
           const waterPenalty = tile.moisture < 28 ? 0.6 : 1.0;
           const researchAuraBoost = (tile.synergies && tile.synergies.research) ? 1.10 : 1.0;
+          const tractorAuraBoost = (tile.synergies && tile.synergies.tractor) ? 1.12 : 1.0;
           tile.cropProgress = Math.min(
             100,
-            tile.cropProgress + basePerDay * careBoost * globalMult * contestBoost * waterPenalty * researchAuraBoost * festGrowthBoost
+            tile.cropProgress + basePerDay * careBoost * globalMult * contestBoost * waterPenalty * researchAuraBoost * tractorAuraBoost * festGrowthBoost
           );
 
           if (tile.cropProgress >= 100) {

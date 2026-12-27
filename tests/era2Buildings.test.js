@@ -25,6 +25,7 @@ import {
   buildBrickKilnMesh,
   buildTractorStationMesh
 } from '../src/world3d/buildings/s2Buildings.js';
+import { weatherAndFxMethods } from '../src/world3d/engine/weatherAndFx.js';
 
 const fixedRng = () => 0.5;
 
@@ -330,3 +331,147 @@ test('S2 era 3D building meshes and ghost groups build cleanly with zero transmi
     }
   }
 });
+
+test('brick_kiln and market_stall safely register glowMeshes with pulseGlow metadata and zero PointLight/transmission', () => {
+  const mats = createMaterialLibrary();
+  const fp = { worldX: -14, worldZ: 8, rotY: 0.2, baseY: 0 };
+
+  // Null animRefs must not throw
+  assert.doesNotThrow(() => buildBrickKilnMesh(mats, null, fp));
+  assert.doesNotThrow(() => buildMarketStallMesh(mats, null, fp));
+
+  // Uninitialized glowMeshes array is lazily created on animRefs
+  const kilnAnim = { chimneys: [] };
+  const kilnMesh = buildBrickKilnMesh(mats, kilnAnim, fp);
+  assertNoTransmissionOrPointLight(kilnMesh, 'brick_kiln:glow');
+  assert.ok(Array.isArray(kilnAnim.glowMeshes), 'brick_kiln should initialize animRefs.glowMeshes');
+  assert.ok(kilnAnim.glowMeshes.length >= 2, `brick_kiln should register ember & inner glow (${kilnAnim.glowMeshes.length})`);
+  const hasKilnEmberSpec = kilnAnim.glowMeshes.some(
+    (m) => m.userData?.pulseGlow?.base === 0.85 && m.userData?.pulseGlow?.amp === 0.35 && m.userData?.pulseGlow?.speed === 3.2
+  );
+  assert.ok(hasKilnEmberSpec, 'brick_kiln should register primary ember pulseGlow { base: 0.85, amp: 0.35, speed: 3.2 }');
+
+  const marketAnim = {};
+  const marketMesh = buildMarketStallMesh(mats, marketAnim, fp);
+  assertNoTransmissionOrPointLight(marketMesh, 'market_stall:glow');
+  assert.ok(Array.isArray(marketAnim.glowMeshes), 'market_stall should initialize animRefs.glowMeshes');
+  assert.equal(marketAnim.glowMeshes.length, 2, 'market_stall should register two eaves-corner red lanterns');
+
+  for (const m of [...kilnAnim.glowMeshes, ...marketAnim.glowMeshes]) {
+    assert.equal(m.isMesh, true);
+    assert.ok(m.material && m.material.type === 'MeshStandardMaterial');
+    assert.ok(m.material.emissive, 'glow mesh material must define emissive');
+    assert.ok(!('transmission' in m.material) || !m.material.transmission, 'glow mesh must have zero transmission');
+    const cfg = m.userData.pulseGlow;
+    assert.ok(cfg && Number.isFinite(cfg.base) && Number.isFinite(cfg.amp) && Number.isFinite(cfg.speed) && Number.isFinite(cfg.phase));
+  }
+});
+
+test('warm glow breathing and opened canal water shimmer animate smoothly with zero NaN and zero object allocation', () => {
+  const mats = createMaterialLibrary();
+  const fp = { worldX: -12, worldZ: 4, rotY: 0, baseY: 0 };
+  const animRefs = { chimneys: [] };
+  buildBrickKilnMesh(mats, animRefs, fp);
+  buildMarketStallMesh(mats, animRefs, { worldX: -22, worldZ: 6, rotY: 0, baseY: 0 });
+
+  // Build isolated host binding weatherAndFxMethods directly
+  const host = Object.create(weatherAndFxMethods);
+  host.animRefs = animRefs;
+  host.mats = mats;
+  host.lastCanalState = true;
+  host.weatherPoints = { visible: false };
+  host.weatherMode = 'none';
+  host._currentSeason = '春';
+  host._isRainyWeather = false;
+  host._isDroughtWeather = false;
+  host.sunLight = { intensity: 2.02 };
+
+  const emberMesh = animRefs.glowMeshes.find((m) => m.userData.pulseGlow.speed === 3.2);
+  const lanternMesh = animRefs.glowMeshes.find((m) => m.userData.isEavesLantern);
+  assert.ok(emberMesh && lanternMesh);
+
+  const emberMatRef = emberMesh.material;
+  const emberCfgRef = emberMesh.userData.pulseGlow;
+  const lanternMatRef = lanternMesh.material;
+  const waterMatRef = mats.water;
+
+  const emberSamples = [];
+  const lanternSamples = [];
+  const waterRoughSamples = [];
+  const waterOpacitySamples = [];
+
+  for (let step = 0; step < 12; step++) {
+    const t = step * 0.25;
+    host._updateWeatherPoints(t, 0.016);
+    assert.equal(emberMesh.material, emberMatRef, 'glow update must mutate material in-place without recreating it');
+    assert.equal(emberMesh.userData.pulseGlow, emberCfgRef, 'glow update must not replace pulseGlow config');
+    assert.equal(lanternMesh.material, lanternMatRef);
+    assert.equal(host.mats.water, waterMatRef, 'water shimmer must mutate mats.water in-place');
+
+    assert.ok(Number.isFinite(emberMatRef.emissiveIntensity) && emberMatRef.emissiveIntensity >= 0.05);
+    assert.ok(Number.isFinite(lanternMatRef.emissiveIntensity) && lanternMatRef.emissiveIntensity >= 0.05);
+    assert.ok(Number.isFinite(waterMatRef.roughness) && waterMatRef.roughness > 0 && waterMatRef.roughness < 1);
+    assert.ok(Number.isFinite(waterMatRef.metalness) && waterMatRef.metalness >= 0 && waterMatRef.metalness <= 1);
+    assert.ok(Number.isFinite(waterMatRef.opacity) && waterMatRef.opacity > 0.5 && waterMatRef.opacity <= 1);
+    assert.ok(!('transmission' in waterMatRef) || !waterMatRef.transmission);
+
+    emberSamples.push(emberMatRef.emissiveIntensity);
+    lanternSamples.push(lanternMatRef.emissiveIntensity);
+    waterRoughSamples.push(waterMatRef.roughness);
+    waterOpacitySamples.push(waterMatRef.opacity);
+  }
+
+  // Smooth variation: range is non-zero and step-to-step deltas are bounded
+  const emberRange = Math.max(...emberSamples) - Math.min(...emberSamples);
+  const lanternRange = Math.max(...lanternSamples) - Math.min(...lanternSamples);
+  const waterRange = Math.max(...waterRoughSamples) - Math.min(...waterRoughSamples);
+  assert.ok(emberRange > 0.3, `ember glow should pulse visibly (range=${emberRange})`);
+  assert.ok(lanternRange > 0.15, `lantern glow should breathe smoothly (range=${lanternRange})`);
+  assert.ok(waterRange > 0.01, `canal water roughness should shimmer smoothly (range=${waterRange})`);
+  for (let i = 1; i < emberSamples.length; i++) {
+    assert.ok(Math.abs(emberSamples[i] - emberSamples[i - 1]) < 0.45, 'ember pulse transition must remain smooth');
+  }
+
+  // Non-finite timeSec must never produce NaN
+  host._updateWeatherPoints(Number.NaN, 0.016);
+  assert.ok(Number.isFinite(emberMatRef.emissiveIntensity));
+  assert.ok(Number.isFinite(waterMatRef.roughness));
+
+  // Winter / rainy / low-sunlight ambient boost brightens warm glow & shifts canal water to rain ripples
+  const sampleT = 0.5;
+  host._currentSeason = '春';
+  host._isRainyWeather = false;
+  host.weatherMode = 'none';
+  host.sunLight.intensity = 2.02;
+  host._updateAmbientMicroFx(sampleT);
+  const springSunnyEmber = emberMatRef.emissiveIntensity;
+  const sunnyRoughness = waterMatRef.roughness;
+  const sunnyBumpScale = waterMatRef.bumpScale;
+
+  host._currentSeason = '冬';
+  host._isRainyWeather = true;
+  host.weatherMode = 'rain';
+  host.sunLight.intensity = 1.35;
+  host._updateAmbientMicroFx(sampleT);
+  const winterRainEmber = emberMatRef.emissiveIntensity;
+  const rainyRoughness = waterMatRef.roughness;
+  const rainyBumpScale = waterMatRef.bumpScale;
+
+  assert.ok(
+    winterRainEmber > springSunnyEmber * 1.2,
+    `winter/rainy warm glow (${winterRainEmber}) should be brighter than spring sunny (${springSunnyEmber})`
+  );
+  assert.ok(
+    rainyRoughness > sunnyRoughness && rainyBumpScale > sunnyBumpScale,
+    `rainy canal water should soften specular & heighten ripples (rough ${sunnyRoughness}->${rainyRoughness}, bump ${sunnyBumpScale}->${rainyBumpScale})`
+  );
+
+  // When canal is closed (lastCanalState = false), mats.water is left untouched
+  host.lastCanalState = false;
+  waterMatRef.roughness = 0.14;
+  waterMatRef.opacity = 0.84;
+  host._updateCanalWaterShimmer(1.23);
+  assert.equal(waterMatRef.roughness, 0.14);
+  assert.equal(waterMatRef.opacity, 0.84);
+});
+

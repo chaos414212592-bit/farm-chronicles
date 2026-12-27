@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T05:51:24.703Z",
+  "updatedAt": "2026-12-27T06:31:55.924Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -1321,7 +1321,7 @@
       "title": "S2 三大新地标光环实装（农机站增产/砖瓦窑加速/集市摊位工分）与自由集市交易入口接通",
       "perspective": "balance",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.8,
       "riskCost": 1.3,
@@ -1347,9 +1347,11 @@
         "自由集市可在 UI 中真实买卖结算"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 10,
+      "source": "review-panel",
+      "completedRound": 10,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-perf-07",
@@ -1467,7 +1469,7 @@
       "title": "3D 建筑子模块共享几何/材质复用瘦身（压降 world3d chunk 体积与运行时内存）",
       "perspective": "perf",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.8,
       "riskCost": 1.2,
@@ -1493,16 +1495,18 @@
         "renderPerf 与全量单测全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 10,
+      "source": "review-panel",
+      "completedRound": 10,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-visual-09",
       "title": "3D 村落近景光影微动精修（古渠粼粼微光与砖瓦窑炭火/集市灯笼柔和呼吸，零新增 Draw Call）",
       "perspective": "visual",
       "kind": "explore",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.4,
       "riskCost": 1.2,
@@ -1527,9 +1531,11 @@
         "era2Buildings.test.js 验证砖瓦窑与集市材质动画挂钩"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel"
+      "attempts": 1,
+      "lastTouchedRound": 10,
+      "source": "review-panel",
+      "completedRound": 10,
+      "lastOutcome": "ACCEPT"
     }
   ]
 }

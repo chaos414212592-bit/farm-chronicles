@@ -16,6 +16,7 @@ import {
 import { onVillageScoreTermAdvance } from '../villageScore.js';
 import { onAlmanacTermAdvance } from '../solarFestivals.js';
 import { maybeTriggerVillagerStory } from '../villagerStories.js';
+import { onMarketTermAdvance } from '../market.js';
 import {
   addChronicle,
   pushFeedback,
@@ -163,6 +164,9 @@ export function advanceTerm(state, rng) {
   // P2 二十四节气农谚点亮与限时盛事 + 社员小故事（均不弹窗，离线安静模式兼容）
   onAlmanacTermAdvance(state);
   maybeTriggerVillagerStory(state, rng);
+
+  // S2 自由集市：节气行情刷新与防通胀额度重置（不弹窗，离线安静模式兼容）
+  onMarketTermAdvance(state);
 
   if (state.contest.active) {
     state.contest.remainingTerms -= 1;

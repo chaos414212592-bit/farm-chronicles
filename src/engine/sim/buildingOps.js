@@ -180,7 +180,15 @@ export function placeBuilding(state, typeId, gx, gz, rotStep = 0) {
     tile.cropId = null;
     tile.cropProgress = 0;
     tile.sownIdeal = false;
-    tile.synergies = { granary: false, livestock: false, research: false, threshing: false };
+    tile.synergies = {
+      granary: false,
+      livestock: false,
+      research: false,
+      threshing: false,
+      market: false,
+      kiln: false,
+      tractor: false
+    };
   } else if (item.kind === 'livestock') {
     tile.oxHealth = 90;
     tile.pigCount = 2;
@@ -512,12 +520,21 @@ export function completeTileProject(state, tile) {
   } else if (tile.kind === 'outpost') {
     tile.diaryNote = '农机驿棚已贯通公社！现在可在「农技」中研发机井与手扶拖拉机。';
     addChronicle(state, '农机驿棚落成！', '打通公社农机联络点，解锁机井排灌与手扶拖拉机研发资格。');
+  } else if (tile.kind === 'brick_kiln') {
+    tile.diaryNote = '社办砖瓦窑点火投产！红砖青瓦源源出窑，16m 内建筑施工提速 +18%。';
+    addChronicle(state, '社办砖瓦窑点火落成！', '红砖拱顶马蹄窑正式烧窑，16m 内村落基建施工进度提速 +18%！');
+  } else if (tile.kind === 'tractor_station') {
+    tile.diaryNote = '拖拉机农机站竣工启用！东方红拖拉机驶入田头，18m 内农田长势与产粮 +12%。';
+    addChronicle(state, '拖拉机农机站落成！', '农机棚建成投用，18m 内农田机耕联作长势与产粮 +12%！');
   } else if (tile.soilType === 'terrace') {
     tile.diaryNote = '层叠梯田蜿蜒盘踞北岭，保水固土能力极强，旱涝保收！';
     addChronicle(state, '大兵团胜利：山地层叠梯田建成！', '社员们把北岭陡坡改造成了稳产梯田，水土保持与抗旱能力永久跃升！');
   } else if (tile.soilType === 'paddy') {
     tile.diaryNote = `新落成的「${tile.name}」水土丰润，种植水稻天然增产 +15%！`;
     addChronicle(state, `水田落成：${tile.name}`, '新开垦一块优质水田，极适合种植高产水稻与杂交水稻！');
+  } else if (tile.kind !== 'field') {
+    tile.diaryNote = tile.diaryNote || `新落成的「${tile.name}」已正式投入使用！`;
+    addChronicle(state, `工程落成：${tile.name}`, `「${tile.name}」圆满竣工并投入运行！`);
   } else {
     tile.diaryNote = `新开垦的「${tile.name}」黑土松软、肥力充沛，快选好作物抢抓农时播种！`;
     addChronicle(state, `开荒捷报：${tile.name}落成`, '全队新增一块高肥力熟田！');

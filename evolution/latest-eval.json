@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-27T05:51:14.878Z",
-  "gitCommit": "73d8c79",
-  "totalScore": 98.66,
+  "timestamp": "2026-12-27T06:31:46.055Z",
+  "gitCommit": "0d78cd6",
+  "totalScore": 98.77,
   "hardFail": false,
   "hardFailReasons": [],
   "dimensions": {
@@ -41,36 +41,36 @@
       }
     },
     "engineering_perf": {
-      "score": 23.87,
+      "score": 23.84,
       "max": 25,
       "hardFail": false,
       "hardFailReasons": [],
       "breakdown": {
         "unitTests": 10,
-        "bundleSize": 7.87,
+        "bundleSize": 7.84,
         "moduleHealth": 6
       },
       "metrics": {
         "testsStatus": "passed",
         "testFileCount": 20,
-        "testsTotal": 185,
-        "testsPassed": 185,
+        "testsTotal": 192,
+        "testsPassed": 192,
         "testsFailed": 0,
         "buildStatus": "existing",
         "distExists": true,
         "jsChunkCount": 6,
-        "maxJsChunkKb": 392.52,
-        "totalJsKb": 1260.72,
-        "totalCssKb": 127.86,
-        "totalGzipKb": 418,
+        "maxJsChunkKb": 419.2,
+        "totalJsKb": 1252.53,
+        "totalCssKb": 127.96,
+        "totalGzipKb": 422.9,
         "oversizedChunks": [],
         "srcJsCount": 75,
-        "totalSrcLines": 39951,
+        "totalSrcLines": 39232,
         "largeModules": []
       }
     },
     "visual_ux": {
-      "score": 24.79,
+      "score": 24.93,
       "max": 25,
       "liveAuditAvailable": true,
       "breakdown": {
@@ -80,7 +80,7 @@
         "villagerAnimator": 3,
         "mobileOverscroll": 2,
         "modalLabelLayering": 4,
-        "liveVisualAudit": 6.79
+        "liveVisualAudit": 6.93
       },
       "metrics": {
         "hasShadowAutoUpdateFalse": true,
@@ -101,8 +101,8 @@
         "hasDrawerLabelSuppression": true,
         "liveAuditAvailable": true,
         "liveAudit": {
-          "timestamp": "2026-12-27T05:03:09Z",
-          "score100": 97,
+          "timestamp": "2026-12-27T06:29:50Z",
+          "score100": 99,
           "issueCount": 0
         }
       }
@@ -144,7 +144,7 @@
       101,
       202
     ],
-    "totalElapsedMs": 1758.9,
+    "totalElapsedMs": 2006.87,
     "byStrategy": {
       "steady": {
         "runs": 2,
@@ -165,7 +165,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 5000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 405.58
+        "avgElapsedMs": 417.48
       },
       "expander": {
         "runs": 2,
@@ -186,7 +186,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 10932.5,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 284.71
+        "avgElapsedMs": 310.07
       },
       "casual": {
         "runs": 2,
@@ -207,7 +207,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 2000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 187.31
+        "avgElapsedMs": 274.14
       }
     },
     "runs": [
@@ -231,7 +231,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 485.95
+        "elapsedMs": 532.61
       },
       {
         "strategy": "steady",
@@ -253,7 +253,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 325.21
+        "elapsedMs": 302.34
       },
       {
         "strategy": "expander",
@@ -275,7 +275,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 7865,
         "starveTicks": 0,
-        "elapsedMs": 303.39
+        "elapsedMs": 302.01
       },
       {
         "strategy": "expander",
@@ -297,7 +297,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 14000,
         "starveTicks": 0,
-        "elapsedMs": 266.03
+        "elapsedMs": 318.14
       },
       {
         "strategy": "casual",
@@ -319,7 +319,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 256.93
+        "elapsedMs": 341.95
       },
       {
         "strategy": "casual",
@@ -341,7 +341,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 117.68
+        "elapsedMs": 206.34
       }
     ]
   },

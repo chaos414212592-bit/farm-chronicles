@@ -15,11 +15,13 @@ import {
   toggleAutomationOption
 } from '../engine/automation.js';
 import { getVillageScoreSummary } from '../engine/villageScore.js';
+import { getMarketPanelKey, renderMarketPanelHtml } from './marketView.js';
 
 export const P1_TABS = [
   { id: 'processing', label: '集体工坊', icon: 'threshing' },
   { id: 'automation', label: '村委自动化', icon: 'workers' },
-  { id: 'village', label: '村容评比', icon: 'red-flag' }
+  { id: 'village', label: '村容评比', icon: 'red-flag' },
+  { id: 'market', label: '自由集市', icon: 'abacus' }
 ];
 
 const STATUS_LABELS = {
@@ -63,7 +65,7 @@ export function renderP1HudButtonHtml({ state, mobile = false } = {}) {
   const unlockableRoles = autoSummary.roles.filter((r) => r.canUnlock).length;
   const g = state.goods || {};
   const hasGoods = (g.flour || 0) > 0 || (g.oil || 0) > 0 || (g.baskets || 0) > 0;
-  const title = `集体工坊 · 村委自动化 · 村容评比（${vSummary.tierLabel} ${vSummary.score}分）`;
+  const title = `集体工坊 · 村委自动化 · 村容评比 · 自由集市（${vSummary.tierLabel} ${vSummary.score}分）`;
   return `<button id="btn-p1" class="p1-hud-btn ${unlockableRoles > 0 ? 'has-ready' : ''}" data-action="drawer" data-drawer="p1" title="${esc(title)}" aria-label="${esc(title)}">
     ${icon('threshing', { size: 15 })}${mobile ? '' : '<span class="p1-hud-label">工坊村务</span>'}
     ${unlockableRoles > 0
@@ -112,7 +114,8 @@ export function getP1PanelKey(state, tab = 'processing', mobile = false) {
     autoKey,
     vSummary.score,
     vSummary.reviewCount,
-    vSummary.stats ? `${vSummary.stats.canalOpen ? 1 : 0}:${vSummary.stats.facilityKindCount || 0}:${vSummary.stats.fieldCount || 0}:${vSummary.stats.stoneRoads || 0}` : ''
+    vSummary.stats ? `${vSummary.stats.canalOpen ? 1 : 0}:${vSummary.stats.facilityKindCount || 0}:${vSummary.stats.fieldCount || 0}:${vSummary.stats.stoneRoads || 0}` : '',
+    getMarketPanelKey(state, { mobile })
   ].join('|');
 }
 
@@ -347,7 +350,7 @@ function renderVillageScoreTab(state) {
     </div>`;
 }
 
-/** P1 综合抽屉（3 标签页：集体工坊 / 村委自动化 / 村容评比） */
+/** P1 综合抽屉（4 标签页：集体工坊 / 村委自动化 / 村容评比 / 自由集市） */
 export function renderP1DrawerHtml(stateOrOpts, maybeOpts = {}) {
   const isWrapped = stateOrOpts && typeof stateOrOpts === 'object' && 'state' in stateOrOpts && !('tiles' in stateOrOpts);
   const state = isWrapped ? stateOrOpts.state : stateOrOpts;
@@ -362,7 +365,9 @@ export function renderP1DrawerHtml(stateOrOpts, maybeOpts = {}) {
     ? renderAutomationTab(state)
     : activeTab === 'village'
       ? renderVillageScoreTab(state)
-      : renderProcessingTab(state);
+      : activeTab === 'market'
+        ? renderMarketPanelHtml(state, { mobile })
+        : renderProcessingTab(state);
 
   return `
     <section class="hud-drawer drawer-p1 ${mobile ? 'is-mobile' : ''} ${enterAnim ? 'enter-anim' : ''}" aria-label="集体工坊与村务建设">
@@ -371,7 +376,7 @@ export function renderP1DrawerHtml(stateOrOpts, maybeOpts = {}) {
         <div class="drawer-head">
           <div class="drawer-title-wrap">
             <span class="drawer-title-ico">${icon('threshing', { size: 17 })}</span>
-            <span class="drawer-title">工坊 · 村委 · 村容</span>
+            <span class="drawer-title">工坊 · 村委 · 村容 · 集市</span>
           </div>
           <button class="insp-close" data-action="close-drawer" title="关闭抽屉" aria-label="关闭抽屉">${icon('close', { size: 15 })}</button>
         </div>

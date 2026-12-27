@@ -60,6 +60,8 @@ const UNUSED_THREE_SHADER_CHUNKS = new Set([
   'specularmap_pars_fragment',
   'transmission_fragment',
   'transmission_pars_fragment',
+  'background_vert',
+  'background_frag',
   'backgroundCube_vert',
   'backgroundCube_frag',
   'cube_vert',
@@ -76,11 +78,16 @@ const UNUSED_THREE_SHADER_CHUNKS = new Set([
   'meshphong_frag',
   'meshtoon_vert',
   'meshtoon_frag',
+  'shadow_vert',
+  'shadow_frag',
   'vsm_vert',
   'vsm_frag'
 ]);
 
 const DISABLED_GLSL_MACROS = new Set([
+  'PHYSICAL',
+  'IOR',
+  'USE_SPECULAR',
   'USE_CLEARCOAT',
   'USE_CLEARCOATMAP',
   'USE_CLEARCOAT_ROUGHNESSMAP',
@@ -139,6 +146,12 @@ const UNUSED_CORE_PROTO_CLASSES = new Set([
   'VectorKeyframeTrack',
   'PropertyBinding'
 ]);
+
+const THREE_CORE_STUBS = {
+  BatchedMesh: 'class BatchedMesh extends Mesh { constructor() { super(); this.isBatchedMesh = true; } }',
+  PropertyBinding: 'class PropertyBinding { constructor() {} }',
+  AnimationObjectGroup: 'class AnimationObjectGroup { constructor() { this.isAnimationObjectGroup = true; } }'
+};
 
 const THREE_MODULE_STUBS = {
   WebXRManager: `class WebXRManager extends EventDispatcher {
@@ -204,6 +217,35 @@ const THREE_MODULE_STUBS = {
       addToRenderList() {},
       dispose() {}
     };
+  }`,
+  WebGLUtils: `function WebGLUtils(gl) {
+    function convert(p) {
+      if (p === UnsignedByteType) return gl.UNSIGNED_BYTE;
+      if (p === UnsignedShort4444Type) return gl.UNSIGNED_SHORT_4_4_4_4;
+      if (p === UnsignedShort5551Type) return gl.UNSIGNED_SHORT_5_5_5_1;
+      if (p === UnsignedInt5999Type) return gl.UNSIGNED_INT_5_9_9_9_REV;
+      if (p === UnsignedInt101111Type) return gl.UNSIGNED_INT_10F_11F_11F_REV;
+      if (p === ByteType) return gl.BYTE;
+      if (p === ShortType) return gl.SHORT;
+      if (p === UnsignedShortType) return gl.UNSIGNED_SHORT;
+      if (p === IntType) return gl.INT;
+      if (p === UnsignedIntType) return gl.UNSIGNED_INT;
+      if (p === FloatType) return gl.FLOAT;
+      if (p === HalfFloatType) return gl.HALF_FLOAT;
+      if (p === AlphaFormat) return gl.ALPHA;
+      if (p === RGBFormat) return gl.RGB;
+      if (p === RGBAFormat) return gl.RGBA;
+      if (p === DepthFormat) return gl.DEPTH_COMPONENT;
+      if (p === DepthStencilFormat) return gl.DEPTH_STENCIL;
+      if (p === RedFormat) return gl.RED;
+      if (p === RedIntegerFormat) return gl.RED_INTEGER;
+      if (p === RGFormat) return gl.RG;
+      if (p === RGIntegerFormat) return gl.RG_INTEGER;
+      if (p === RGBAIntegerFormat) return gl.RGBA_INTEGER;
+      if (p === UnsignedInt248Type) return gl.UNSIGNED_INT_24_8;
+      return gl[p] !== undefined ? gl[p] : null;
+    }
+    return { convert };
   }`
 };
 
@@ -337,7 +379,9 @@ function createBundleSlimPlugin() {
         const ast = this.parse(code);
         const edits = [];
         for (const node of ast.body) {
-          if (node.type === 'ClassDeclaration' && node.body && node.body.body) {
+          if (node.type === 'ClassDeclaration' && node.id && THREE_CORE_STUBS[node.id.name]) {
+            edits.push({ start: node.start, end: node.end, text: THREE_CORE_STUBS[node.id.name] });
+          } else if (node.type === 'ClassDeclaration' && node.body && node.body.body) {
             for (const member of node.body.body) {
               if (member.type === 'MethodDefinition' && member.key && member.key.name === 'toJSON') {
                 edits.push({ start: member.start, end: member.end, text: 'toJSON() { return {}; }' });
@@ -347,10 +391,12 @@ function createBundleSlimPlugin() {
             node.type === 'ExpressionStatement' &&
             node.expression.type === 'AssignmentExpression' &&
             node.expression.left.type === 'MemberExpression' &&
-            node.expression.left.object.type === 'MemberExpression' &&
-            node.expression.left.object.property.name === 'prototype' &&
-            node.expression.left.object.object.type === 'Identifier' &&
-            UNUSED_CORE_PROTO_CLASSES.has(node.expression.left.object.object.name)
+            ((node.expression.left.object.type === 'MemberExpression' &&
+              node.expression.left.object.property.name === 'prototype' &&
+              node.expression.left.object.object.type === 'Identifier' &&
+              UNUSED_CORE_PROTO_CLASSES.has(node.expression.left.object.object.name)) ||
+              (node.expression.left.object.type === 'Identifier' &&
+                THREE_CORE_STUBS[node.expression.left.object.name]))
           ) {
             edits.push({ start: node.start, end: node.end, text: '' });
           }
@@ -361,6 +407,31 @@ function createBundleSlimPlugin() {
       if (/[\\/]node_modules[\\/]three[\\/]build[\\/]three\.module\.js$/.test(id)) {
         const ast = this.parse(code);
         const edits = [];
+        const unusedShaderVars = new Set(UNUSED_THREE_SHADER_CHUNKS);
+        for (const node of ast.body) {
+          if (node.type === 'VariableDeclaration') {
+            for (const decl of node.declarations) {
+              if (
+                decl.id &&
+                decl.id.name === 'ShaderChunk' &&
+                decl.init &&
+                decl.init.type === 'ObjectExpression'
+              ) {
+                for (const prop of decl.init.properties) {
+                  if (
+                    prop.type === 'Property' &&
+                    prop.key &&
+                    UNUSED_THREE_SHADER_CHUNKS.has(prop.key.name || prop.key.value) &&
+                    prop.value &&
+                    prop.value.type === 'Identifier'
+                  ) {
+                    unusedShaderVars.add(prop.value.name);
+                  }
+                }
+              }
+            }
+          }
+        }
         for (const node of ast.body) {
           if (
             (node.type === 'ClassDeclaration' || node.type === 'FunctionDeclaration') &&
@@ -377,7 +448,7 @@ function createBundleSlimPlugin() {
               decl.init.type === 'Literal' &&
               typeof decl.init.value === 'string'
             ) {
-              if (UNUSED_THREE_SHADER_CHUNKS.has(decl.id.name)) {
+              if (unusedShaderVars.has(decl.id.name)) {
                 edits.push({ start: decl.init.start, end: decl.init.end, text: '""' });
               } else if (decl.init.value.includes('\n') && glslSig.test(decl.init.value)) {
                 edits.push({
@@ -400,18 +471,20 @@ function createBundleSlimPlugin() {
         walkAst(ast, (node) => {
           if (node.type !== 'TemplateLiteral') return;
           const joined = node.quasis.map((q) => q.value.raw).join('');
-          if (!joined.includes('<') || !joined.includes('\n') || /<(pre|textarea)\b/i.test(joined)) {
+          if (!joined.includes('<') || /<(pre|textarea)\b/i.test(joined)) {
             return;
           }
           for (let i = 0; i < node.quasis.length; i++) {
             const q = node.quasis[i];
             const raw = q.value.raw;
-            if (!raw.includes('\n') && !raw.includes('<!--')) continue;
+            if (!raw.includes('\n') && !raw.includes('<!--') && !raw.includes('  ') && !raw.includes(' />')) continue;
             let compact = raw
               .replace(/<!--[\s\S]*?-->/g, '')
               .replace(/>\s+</g, '><')
               .replace(/\r?\n[ \t]+/g, ' ')
-              .replace(/[ \t]+\r?\n/g, ' ');
+              .replace(/[ \t]+\r?\n/g, ' ')
+              .replace(/[ \t]{2,}/g, ' ')
+              .replace(/ \/>/g, '/>');
             if (i === 0) compact = compact.replace(/^\s+</, '<');
             if (i === node.quasis.length - 1) compact = compact.replace(/>\s+$/, '>');
             if (compact !== raw) {

@@ -2,7 +2,8 @@
 .p1-hud-btn.has-ready { color: #225129; background: linear-gradient(#f6fbf2,#e7f3e4); border-color: #2f6a3794; }
 .p1-hud-badge { box-shadow: 0 1px 4px #22512966,0 0 0 1.5px #fbf6ec; }
 .drawer-p1 { border-top: 3px solid #2f6a37; }
-.p1-tabs { padding: 6px 14px 8px; }
+.p1-tabs { padding: 6px 14px 8px; grid-template-columns: repeat(4,1fr); }
+@media (max-width: 600px) { .p1-tabs { grid-template-columns: repeat(2,1fr); } }
 .p1-tab-btn { height: 32px; transition: .12s; }
 .p1-banner-main strong { font-family: var(--fs); color: #231b12; font-size: 14px; }
 .p1-subhead { padding-left: 8px; font-size: 12.5px; }

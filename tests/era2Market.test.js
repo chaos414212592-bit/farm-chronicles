@@ -1,11 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { CROPS, getUnlockedCrops } from '../src/data/crops.js';
 import { STAGE1_TECHS } from '../src/data/tech.js';
+import { DAYS_PER_TERM } from '../src/data/solarTerms.js';
 import { createInitialState } from '../src/data/initialState.js';
 import { ICON_NAMES } from '../src/ui/icons.js';
-import { plantCrop, harvestField, researchTech } from '../src/engine/simulation.js';
+import { recomputeSpatialSynergies } from '../src/engine/gridSystem.js';
+import {
+  plantCrop,
+  harvestField,
+  researchTech,
+  computeCropYieldBreakdown,
+  tickDay,
+  assignVillager
+} from '../src/engine/simulation.js';
 import { getGrainSafetyReserve } from '../src/engine/processing.js';
 import {
   MARKET_MIN_MULTIPLIER,
@@ -28,6 +40,17 @@ import {
   renderMarketPanelHtml,
   handleMarketAction
 } from '../src/ui/marketView.js';
+import {
+  P1_TABS,
+  getP1PanelKey,
+  renderP1DrawerHtml,
+  handleP1Action
+} from '../src/ui/p1Views.js';
+import { createDrawerController } from '../src/ui/controllers/drawerController.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
 
 // =========================================================================
 // 1. 8 种作物（含江南绿茶）与 9 项科技（含联产承包责任制）完整性校验
@@ -394,4 +417,288 @@ test('ensureMarketState and marketView handle legacy saves cleanly and render in
   assert.equal(legacySave.market.soldThisTerm.grain, 0);
   assert.ok(Array.isArray(legacySave.market.log));
   assert.equal(MARKET_SUPPLY_IDS.length, 2);
+});
+
+// =========================================================================
+// 7. S2 三大地标光环实装端到端验证（tractor_station / brick_kiln / market_stall）
+// =========================================================================
+test('S2 tractor_station aura (+12% growth & yield) and contract_responsibility (+10% yield) work end-to-end', () => {
+  const s = createInitialState();
+  s.termIndex = 4; // 清明（非冬闲）
+  s.grain = 2000;
+  s.villagers.forEach((v) => { v.assignedTileId = null; v.stamina = 100; });
+
+  const nearField = {
+    id: 'F_NEAR', name: '近机站熟田', kind: 'field', type: 'field', fog: 'unlocked',
+    worldX: 0, worldZ: 0, gx: 0, gz: 0, w: 3, d: 3, maxWorkers: 2,
+    soilType: 'loam', fertility: 80, moisture: 75, irrigated: true,
+    cropId: 'rice', cropProgress: 0, sownIdeal: false, synergies: {}
+  };
+  const farField = {
+    id: 'F_FAR', name: '远机站熟田', kind: 'field', type: 'field', fog: 'unlocked',
+    worldX: 30, worldZ: 0, gx: 15, gz: 0, w: 3, d: 3, maxWorkers: 2,
+    soilType: 'loam', fertility: 80, moisture: 75, irrigated: true,
+    cropId: 'rice', cropProgress: 0, sownIdeal: false, synergies: {}
+  };
+  const tractorStation = {
+    id: 'TS_1', name: '拖拉机农机站', kind: 'tractor_station', type: 'tractor_station', fog: 'unlocked',
+    worldX: 12, worldZ: 0, gx: 6, gz: 0, w: 4, d: 4, maxWorkers: 2
+  };
+
+  s.tiles = [nearField, farField, tractorStation];
+  recomputeSpatialSynergies(s);
+
+  assert.equal(nearField.synergies.tractor, true, '12m <= 18m should activate tractor aura');
+  assert.equal(farField.synergies.tractor, true, 'exact 18m boundary should activate tractor aura');
+
+  // 将 farField 移到 31m（距农机站 19m > 18m）验证严格边界
+  farField.worldX = 31;
+  recomputeSpatialSynergies(s);
+  assert.equal(nearField.synergies.tractor, true);
+  assert.equal(farField.synergies.tractor, false, '19m > 18m must not activate tractor aura');
+
+  // 单产对比与 breakdown tag 校验
+  const bdNear = computeCropYieldBreakdown(s, nearField, CROPS.rice);
+  const bdFar = computeCropYieldBreakdown(s, farField, CROPS.rice);
+  assert.ok(bdNear.tags.includes('农机站+12%'), `expected tag '农机站+12%' in ${JSON.stringify(bdNear.tags)}`);
+  assert.ok(!bdFar.tags.includes('农机站+12%'));
+  assert.equal(bdNear.total, Math.round(bdFar.total * 1.12), 'tractor aura should boost yield by +12%');
+
+  // 研发联产承包责任制后，再叠加温和 +10% 单产加成
+  s.techs.push('contract_responsibility');
+  const bdFarContract = computeCropYieldBreakdown(s, farField, CROPS.rice);
+  const bdNearContract = computeCropYieldBreakdown(s, nearField, CROPS.rice);
+  assert.ok(bdFarContract.tags.includes('联产承包+10%'));
+  assert.ok(bdNearContract.tags.includes('农机站+12%') && bdNearContract.tags.includes('联产承包+10%'));
+  assert.ok(bdFarContract.total > bdFar.total, 'contract_responsibility should boost far field yield by +10%');
+  assert.ok(bdNearContract.total > bdNear.total, 'contract_responsibility should stack with tractor aura');
+
+  // 真实仿真推进 1 日，校验作物长势严格 +12%
+  nearField.cropProgress = 0;
+  farField.cropProgress = 0;
+  tickDay(s, () => 0.5);
+  assert.ok(nearField.cropProgress > 0 && farField.cropProgress > 0);
+  const growthRatio = nearField.cropProgress / farField.cropProgress;
+  assert.ok(
+    Math.abs(growthRatio - 1.12) < 1e-6,
+    `expected tractor growth boost ratio 1.12, got ${growthRatio}`
+  );
+});
+
+test('S2 brick_kiln aura (+18% construction progress) and market_stall aura (+10% field/workshop daily workpoints) work in tickDay', () => {
+  // Part A: brick_kiln 16m 施工提速 +18%
+  const sKiln = createInitialState();
+  sKiln.grain = 3000;
+  sKiln.villagers.forEach((v) => { v.assignedTileId = null; v.stamina = 100; v.efficiency = 1.0; v.specialty = null; });
+
+  const kilnUnlocked = {
+    id: 'BK_1', name: '社办砖瓦窑', kind: 'brick_kiln', type: 'brick_kiln', fog: 'unlocked',
+    worldX: 0, worldZ: 0, gx: 0, gz: 0, w: 4, d: 3, maxWorkers: 3
+  };
+  const projNear = {
+    id: 'P_NEAR', name: '近窑新屋（施工中）', kind: 'dorm', type: 'dorm', fog: 'preview',
+    worldX: 14, worldZ: 0, gx: 7, gz: 0, w: 3, d: 3, maxWorkers: 2,
+    projectRequired: 200, projectProgress: 0, projectGrainCost: 0
+  };
+  const projFar = {
+    id: 'P_FAR', name: '远窑新屋（施工中）', kind: 'dorm', type: 'dorm', fog: 'preview',
+    worldX: 24, worldZ: 0, gx: 12, gz: 0, w: 3, d: 3, maxWorkers: 2,
+    projectRequired: 200, projectProgress: 0, projectGrainCost: 0
+  };
+  sKiln.tiles = [kilnUnlocked, projNear, projFar];
+  recomputeSpatialSynergies(sKiln);
+
+  assert.equal(projNear.synergies.kiln, true, '14m <= 16m should activate kiln aura on preview tile');
+  assert.equal(projFar.synergies.kiln, false, '24m > 16m must not activate kiln aura');
+
+  assert.equal(assignVillager(sKiln, sKiln.villagers[0].id, 'P_NEAR').ok, true);
+  assert.equal(assignVillager(sKiln, sKiln.villagers[1].id, 'P_FAR').ok, true);
+
+  tickDay(sKiln, () => 0.5);
+  assert.ok(projNear.projectProgress > 0 && projFar.projectProgress > 0);
+  const buildRatio = projNear.projectProgress / projFar.projectProgress;
+  assert.ok(
+    Math.abs(buildRatio - 1.18) < 1e-6,
+    `expected kiln construction boost ratio 1.18, got ${buildRatio}`
+  );
+
+  // Part B: market_stall 14m 农田 & 工坊每日劳作工分 +10%
+  const sMkt = createInitialState();
+  sMkt.termIndex = 4;
+  sMkt.grain = 3000;
+  sMkt.villagers.forEach((v) => {
+    v.assignedTileId = null;
+    v.stamina = 100;
+    v.efficiency = 1.0;
+    v.workpoints = 0;
+    v.specialty = null;
+  });
+
+  const stall = {
+    id: 'MS_A', name: '自由集市摊位', kind: 'market_stall', type: 'market_stall', fog: 'unlocked',
+    worldX: 0, worldZ: 0, gx: 0, gz: 0, w: 3, d: 3, maxWorkers: 2
+  };
+  const nearField = {
+    id: 'MF_NEAR', name: '近集市熟田', kind: 'field', type: 'field', fog: 'unlocked',
+    worldX: 10, worldZ: 0, gx: 5, gz: 0, w: 3, d: 3, maxWorkers: 2,
+    soilType: 'loam', fertility: 80, moisture: 75, irrigated: true,
+    cropId: 'rice', cropProgress: 0, sownIdeal: false
+  };
+  const farField = {
+    id: 'MF_FAR', name: '远集市熟田', kind: 'field', type: 'field', fog: 'unlocked',
+    worldX: 25, worldZ: 0, gx: 12, gz: 0, w: 3, d: 3, maxWorkers: 2,
+    soilType: 'loam', fertility: 80, moisture: 75, irrigated: true,
+    cropId: 'rice', cropProgress: 0, sownIdeal: false
+  };
+  const nearMill = {
+    id: 'MM_NEAR', name: '近集市磨坊', kind: 'mill', type: 'mill', fog: 'unlocked',
+    worldX: 0, worldZ: 12, gx: 0, gz: 6, w: 3, d: 3, maxWorkers: 2
+  };
+  const farMill = {
+    id: 'MM_FAR', name: '远集市磨坊', kind: 'mill', type: 'mill', fog: 'unlocked',
+    worldX: 0, worldZ: 24, gx: 0, gz: 12, w: 3, d: 3, maxWorkers: 2
+  };
+
+  sMkt.tiles = [stall, nearField, farField, nearMill, farMill];
+  recomputeSpatialSynergies(sMkt);
+
+  assert.equal(nearField.synergies.market, true);
+  assert.equal(farField.synergies.market, false);
+  assert.equal(nearMill.synergies.market, true);
+  assert.equal(farMill.synergies.market, false);
+
+  const [vNearField, vFarField, vNearMill, vFarMill] = sMkt.villagers;
+  assignVillager(sMkt, vNearField.id, 'MF_NEAR');
+  assignVillager(sMkt, vFarField.id, 'MF_FAR');
+  assignVillager(sMkt, vNearMill.id, 'MM_NEAR');
+  assignVillager(sMkt, vFarMill.id, 'MM_FAR');
+
+  tickDay(sMkt, () => 0.5);
+
+  const fieldWpRatio = vNearField.workpoints / vFarField.workpoints;
+  const millWpRatio = vNearMill.workpoints / vFarMill.workpoints;
+  assert.ok(Math.abs(fieldWpRatio - 1.10) < 1e-6, `expected field market WP boost 1.10, got ${fieldWpRatio}`);
+  assert.ok(Math.abs(millWpRatio - 1.10) < 1e-6, `expected workshop market WP boost 1.10, got ${millWpRatio}`);
+});
+
+// =========================================================================
+// 8. P1 抽屉第 4 个 Tab「自由集市」渲染 + 成交交互 + drawerController 音效委托
+// =========================================================================
+test('P1 drawer exposes 4th market tab, merges getMarketPanelKey, and completes deals via handleMarketAction & drawerController', () => {
+  assert.equal(P1_TABS.length, 4);
+  assert.ok(P1_TABS.some((t) => t.id === 'market' && t.label === '自由集市'));
+
+  const state = createInitialState();
+  state.year = 1979;
+  state.termIndex = 4;
+  state.grain = 900;
+  state.workpoints = 260;
+  state.goods = { flour: 30, oil: 15, baskets: 10 };
+  ensureMarketState(state);
+
+  let activeTab = 'processing';
+  const sw = handleP1Action(state, 'switch-tab', { tab: 'market' }, { setTab: (t) => { activeTab = t; } });
+  assert.equal(sw.ok, true);
+  assert.equal(activeTab, 'market');
+
+  const keyBefore = getP1PanelKey(state, 'market', false);
+  const marketKeyBefore = getMarketPanelKey(state, { mobile: false });
+  assert.ok(keyBefore.includes(marketKeyBefore), 'getP1PanelKey must merge getMarketPanelKey');
+
+  const html = renderP1DrawerHtml(state, { activeTab: 'market', mobile: false });
+  assert.ok(html.includes('data-tab="market"'));
+  assert.ok(html.includes('自由集市'));
+  assert.ok(html.includes('青禾自由集市'));
+  assert.ok(html.includes('data-market-action="sell"'));
+  assert.ok(html.includes('data-market-action="buy"'));
+
+  // 通过 handleMarketAction 完成一笔卖出成交后，P1 缓存键自动失效
+  const wpBefore = state.workpoints;
+  const deal = handleMarketAction(state, { action: 'sell', itemId: 'grain', qty: 50 });
+  assert.equal(deal.ok, true);
+  assert.ok(state.workpoints > wpBefore);
+  const keyAfter = getP1PanelKey(state, 'market', false);
+  assert.notEqual(keyBefore, keyAfter, 'P1 panel key must invalidate after market trade');
+
+  // 通过 drawerController.handleMarketClick 委托触发交易，验证回调保存、刷新与提示链路
+  let saved = 0;
+  let rendered = 0;
+  const feedbackCalls = [];
+  const ctrl = createDrawerController({
+    getState: () => state,
+    saveState: () => { saved += 1; },
+    renderHud: () => { rendered += 1; },
+    feedback: {
+      handleSimAction: (res, opts) => {
+        feedbackCalls.push({ res, opts });
+        if (res && res.ok !== false && opts && typeof opts.onOk === 'function') {
+          opts.onOk(res);
+        }
+        return Boolean(res && res.ok !== false);
+      }
+    }
+  });
+
+  const fakeBtn = {
+    disabled: false,
+    dataset: { marketAction: 'buy', supplyId: undefined, marketSupply: 'manure' }
+  };
+  const handled = ctrl.handleMarketClick({
+    target: {
+      closest: (sel) => (sel === '[data-market-action]' ? fakeBtn : null)
+    }
+  });
+  assert.equal(handled, true);
+  assert.equal(saved, 1);
+  assert.equal(rendered, 1);
+  assert.equal(feedbackCalls.length, 1);
+  assert.equal(feedbackCalls[0].res.ok, true);
+});
+
+// =========================================================================
+// 9. app.js 读档顺序护栏 + termAdvance.js 真实节气推进触发集市行情刷新 + 音效接线
+// =========================================================================
+test('app.js runs ensureMarketState before settleOffline, drawerController wires sfx, and tickDay triggers onMarketTermAdvance', () => {
+  const appSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/ui/app.js'), 'utf8');
+  const drawerCtrlSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/ui/controllers/drawerController.js'), 'utf8');
+  const termAdvSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/sim/termAdvance.js'), 'utf8');
+
+  // 1) app.js: ensureMarketState 必须位于 settleOffline 之前
+  const ensureMarketIdx = appSrc.indexOf('ensureMarketState(');
+  const ensureStoriesIdx = appSrc.indexOf('ensureStoriesState(p);');
+  const settleIdx = appSrc.indexOf('settleOffline(state, Date.now());');
+  assert.ok(ensureMarketIdx > 0, 'app.js must call ensureMarketState');
+  assert.ok(ensureStoriesIdx > 0 && appSrc.indexOf('ensureMarketState(p);') > ensureStoriesIdx);
+  assert.ok(settleIdx > ensureMarketIdx, 'ensureMarketState must precede settleOffline in app.js');
+  assert.match(appSrc, /drawerCtrl\.handleMarketClick\(e\)/);
+
+  // 2) drawerController.js: 集市交易播放 playMarketDeal，节气盛事领奖播放 playFestivalChime
+  assert.match(drawerCtrlSrc, /\[data-market-action\]/);
+  assert.match(drawerCtrlSrc, /handleMarketAction\(/);
+  assert.match(drawerCtrlSrc, /sfx\.playMarketDeal\(\)/);
+  assert.match(drawerCtrlSrc, /sfx\.playFestivalChime\(\)/);
+
+  // 3) termAdvance.js: 节气推进调用 onMarketTermAdvance(state)，真实 tickDay 跨节气自动刷新额度与行情
+  assert.match(termAdvSrc, /onMarketTermAdvance\(state\)/);
+
+  const state = createInitialState();
+  state.year = 1979;
+  state.termIndex = 4; // 清明
+  state.dayInTerm = DAYS_PER_TERM; // 下一 tickDay 即触发 advanceTerm -> 谷雨(5)
+  state.grain = 1200;
+  state.workpoints = 300;
+  state.goods = { flour: 50, oil: 50, baskets: 20 };
+  ensureMarketState(state);
+
+  const soldBefore = sellMarketItem(state, 'oil', 10);
+  assert.equal(soldBefore.ok, true);
+  assert.equal(state.market.soldThisTerm.oil, 10);
+  assert.equal(state.market.termKey, '1979:4');
+
+  tickDay(state, () => 0.5);
+
+  assert.equal(state.termIndex, 5, 'tickDay at end of term should advance termIndex to 5 (谷雨)');
+  assert.equal(state.market.termKey, '1979:5', 'onMarketTermAdvance must update termKey on real advanceTerm');
+  assert.equal(state.market.soldThisTerm.oil, 0, 'onMarketTermAdvance must reset soldThisTerm caps');
+  assert.ok(state.market.lastBulletin && state.market.lastBulletin.includes('谷雨'));
 });

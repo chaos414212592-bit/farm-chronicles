@@ -382,6 +382,10 @@ export const weatherAndFxMethods = {
     if (this.mats.foliageMid) this.mats.foliageMid.color.setHex(base.foliageMid);
     if (this.mats.foliageWillow) this.mats.foliageWillow.color.setHex(base.foliageWillow);
 
+    this._currentSeason = season;
+    this._isRainyWeather = state.weather === '喜雨';
+    this._isDroughtWeather = Boolean(state.droughtActive);
+
     if (this.blossomGroup) this.blossomGroup.visible = (season === '春');
     if (this.snowCapGroup) this.snowCapGroup.visible = (season === '冬');
 
@@ -468,7 +472,108 @@ export const weatherAndFxMethods = {
     this.sunLight.intensity += (t.sunInt - this.sunLight.intensity) * lk;
   },
 
+  _getWarmGlowBoost() {
+    let boost = 1.0;
+    const st = this._lastState;
+    const isRain = Boolean(
+      this._isRainyWeather || this.weatherMode === 'rain' || (st && st.weather === '喜雨')
+    );
+    let season = this._currentSeason || null;
+    if (!season && st && typeof st.termIndex === 'number') {
+      const term = getSolarTerm(st.termIndex);
+      season = term ? term.season : (isWinterTerm(st.termIndex) ? '冬' : '春');
+    }
+    const isWinter = season === '冬' || this.weatherMode === 'snow';
+    const isAutumnDusk = season === '秋';
+
+    if (isRain) boost += 0.24;
+    if (isWinter) boost += 0.18;
+    else if (isAutumnDusk) boost += 0.10;
+
+    const sunInt = this.sunLight && Number.isFinite(this.sunLight.intensity) ? this.sunLight.intensity : null;
+    if (sunInt !== null && sunInt < 1.85) {
+      const lowLightRatio = Math.min(1, (1.85 - sunInt) / 0.85);
+      boost += lowLightRatio * 0.16;
+    }
+    return boost;
+  },
+
+  _updateGlowMeshes(timeSec) {
+    const glowMeshes = this.animRefs && this.animRefs.glowMeshes;
+    if (!Array.isArray(glowMeshes) || glowMeshes.length === 0) return;
+    const t = Number.isFinite(timeSec) ? timeSec : 0;
+    const boost = this._getWarmGlowBoost();
+
+    for (let i = 0; i < glowMeshes.length; i++) {
+      const mesh = glowMeshes[i];
+      if (!mesh || !mesh.material) continue;
+      const cfg = mesh.userData && mesh.userData.pulseGlow;
+      if (!cfg) continue;
+      const base = Number.isFinite(cfg.base) ? cfg.base : 0.8;
+      const amp = Number.isFinite(cfg.amp) ? cfg.amp : 0.25;
+      const speed = Number.isFinite(cfg.speed) ? cfg.speed : 2.5;
+      const phase = Number.isFinite(cfg.phase) ? cfg.phase : i * 1.1;
+      const nextIntensity = Math.max(0.05, (base + Math.sin(t * speed + phase) * amp) * boost);
+
+      const mat = mesh.material;
+      if (Array.isArray(mat)) {
+        for (let m = 0; m < mat.length; m++) {
+          if (mat[m] && typeof mat[m].emissiveIntensity === 'number') {
+            mat[m].emissiveIntensity = nextIntensity;
+          }
+        }
+      } else if (typeof mat.emissiveIntensity === 'number') {
+        mat.emissiveIntensity = nextIntensity;
+      }
+    }
+  },
+
+  _updateCanalWaterShimmer(timeSec) {
+    if (!this.lastCanalState || !this.mats || !this.mats.water) return;
+    const waterMat = this.mats.water;
+    const t = Number.isFinite(timeSec) ? timeSec : 0;
+    const st = this._lastState;
+    const isRain = Boolean(
+      this._isRainyWeather || this.weatherMode === 'rain' || (st && st.weather === '喜雨')
+    );
+    const isDrought = Boolean(
+      this._isDroughtWeather || this.weatherMode === 'dust' || (st && st.droughtActive)
+    );
+
+    if (isRain) {
+      // 雨天轻涟：水面略增漫反射与细密雨滴波纹起伏，全部原地标量更新
+      waterMat.roughness = 0.21 + 0.05 * (0.5 + 0.5 * Math.sin(t * 3.4));
+      waterMat.metalness = 0.11 + 0.04 * (0.5 + 0.5 * Math.sin(t * 2.6 + 0.5));
+      waterMat.opacity = 0.85 + 0.03 * Math.sin(t * 2.4);
+      if (typeof waterMat.bumpScale === 'number') {
+        waterMat.bumpScale = 0.20 + 0.04 * Math.sin(t * 5.0);
+      }
+    } else if (isDrought) {
+      // 盛夏晴燥：强日照锐利高光粼粼微闪
+      waterMat.roughness = 0.09 + 0.035 * (0.5 + 0.5 * Math.sin(t * 2.1));
+      waterMat.metalness = 0.22 + 0.07 * (0.5 + 0.5 * Math.sin(t * 1.55 + 0.7));
+      waterMat.opacity = 0.82 + 0.03 * Math.sin(t * 1.35);
+      if (typeof waterMat.bumpScale === 'number') {
+        waterMat.bumpScale = 0.12 + 0.02 * Math.sin(t * 2.3 + 0.4);
+      }
+    } else {
+      // 晴朗日照：柔和粼粼微光与清透微澜律动
+      waterMat.roughness = 0.11 + 0.04 * (0.5 + 0.5 * Math.sin(t * 1.9));
+      waterMat.metalness = 0.20 + 0.07 * (0.5 + 0.5 * Math.sin(t * 1.45 + 0.8));
+      waterMat.opacity = 0.81 + 0.04 * Math.sin(t * 1.25);
+      if (typeof waterMat.bumpScale === 'number') {
+        waterMat.bumpScale = 0.13 + 0.025 * Math.sin(t * 2.2 + 0.5);
+      }
+    }
+  },
+
+  _updateAmbientMicroFx(timeSec) {
+    this._updateGlowMeshes(timeSec);
+    this._updateCanalWaterShimmer(timeSec);
+  },
+
   _updateWeatherPoints(timeSec, dt) {
+    this._updateAmbientMicroFx(timeSec);
     if (!this.weatherPoints || !this.weatherPoints.visible) return;
     const posAttr = this.weatherPoints.geometry.attributes.position;
     const arr = posAttr.array;

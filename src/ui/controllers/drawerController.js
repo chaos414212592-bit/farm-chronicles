@@ -32,10 +32,12 @@ import {
   claimFestivalReward
 } from '../../engine/solarFestivals.js';
 import { resolveVillagerStory } from '../../engine/villagerStories.js';
+import { ensureMarketState } from '../../engine/market.js';
 import { sfx } from '../sound.js';
 import { resolveInitialGuideCollapsed } from '../hudViews.js';
 import { launchFlyingTokens, triggerSealStamp } from '../fxJuice.js';
 import { handleP1Action } from '../p1Views.js';
+import { handleMarketAction } from '../marketView.js';
 import { haptic } from './feedbackController.js';
 
 export function createDrawerController(ctx) {
@@ -84,6 +86,27 @@ export function createDrawerController(ctx) {
     return false;
   }
 
+  function handleMarketClick(e) {
+    const marketEl = e.target.closest && e.target.closest('[data-market-action]');
+    if (!marketEl || marketEl.disabled) return false;
+    haptic(10);
+    const action = marketEl.dataset.marketAction;
+    const itemId = marketEl.dataset.marketItem;
+    const supplyId = marketEl.dataset.marketSupply;
+    const qty = marketEl.dataset.marketQty != null && marketEl.dataset.marketQty !== ''
+      ? Number(marketEl.dataset.marketQty)
+      : undefined;
+    const res = handleMarketAction(ctx.getState(), { action, itemId, qty, supplyId });
+    ctx.feedback.handleSimAction(res, {
+      onOk: () => {
+        sfx.playMarketDeal();
+      }
+    });
+    ctx.saveState();
+    ctx.renderHud();
+    return true;
+  }
+
   function handleP2Click(e) {
     const p2El = e.target.closest('[data-p2-action]');
     if (!p2El || p2El.dataset.p2Action === 'open-drawer' || p2El.disabled) return false;
@@ -100,7 +123,7 @@ export function createDrawerController(ctx) {
       const res = claimFestivalReward(state);
       ctx.feedback.handleSimAction(res, {
         onOk: () => {
-          sfx.upgrade();
+          sfx.playFestivalChime();
           triggerSealStamp({ label: '节气嘉奖', sub: '风物志已入账', tone: 'gold' });
         }
       });
@@ -108,7 +131,7 @@ export function createDrawerController(ctx) {
       const res = claimSeasonCollectionBonus(state, p2El.dataset.p2Season);
       ctx.feedback.handleSimAction(res, {
         onOk: () => {
-          sfx.upgrade();
+          sfx.playFestivalChime();
           triggerSealStamp({ label: '农谚集齐', sub: `${p2El.dataset.p2Season || ''}季满册`, tone: 'gold' });
         }
       });
@@ -131,6 +154,7 @@ export function createDrawerController(ctx) {
         ctx.placement.exitBuildFlow();
         const nextState = built.nextState;
         ctx.setState(nextState);
+        ensureMarketState(nextState);
         ensureOfflineState(nextState);
         if (nextState.legacy) saveLegacyToStorage(nextState.legacy);
         ctx.feedback.syncFeedbackCursor();
@@ -435,6 +459,7 @@ export function createDrawerController(ctx) {
         ctx.placement.exitBuildFlow();
         const fresh = createInitialState();
         ensureLegacyState(fresh, loadLegacyFromStorage());
+        ensureMarketState(fresh);
         ensureOfflineState(fresh);
         ctx.setState(fresh);
         ctx.feedback.syncFeedbackCursor();
@@ -532,6 +557,7 @@ export function createDrawerController(ctx) {
   return {
     handleP1SelectChange,
     handleP1Click,
+    handleMarketClick,
     handleP2Click,
     handleSimActionClick,
     handleKeydown

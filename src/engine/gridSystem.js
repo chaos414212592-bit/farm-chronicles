@@ -215,6 +215,15 @@ export function validatePlacement(state, typeId, gx, gz, rotStep = 0, ignoreEnti
     if (activeBuildings.some((b) => b.kind === 'threshing' && Math.hypot(world.x - getTileWorldXY(b).x, world.z - getTileWorldXY(b).z) <= 12)) {
       terrainTags.push('晒场工分+15%');
     }
+    if (activeBuildings.some((b) => b.kind === 'market_stall' && Math.hypot(world.x - getTileWorldXY(b).x, world.z - getTileWorldXY(b).z) <= 14)) {
+      terrainTags.push('集市工分+10%');
+    }
+    if (activeBuildings.some((b) => b.kind === 'brick_kiln' && Math.hypot(world.x - getTileWorldXY(b).x, world.z - getTileWorldXY(b).z) <= 16)) {
+      terrainTags.push('砖窑施工+18%');
+    }
+    if (activeBuildings.some((b) => b.kind === 'tractor_station' && Math.hypot(world.x - getTileWorldXY(b).x, world.z - getTileWorldXY(b).z) <= 18)) {
+      terrainTags.push('农机站+12%');
+    }
   } else if (auraPreview && auraPreview.radius > 0) {
     const coveredFields = tiles.filter((t) => {
       if (t.kind !== 'field' || t.fog !== 'unlocked' || t.id === ignoreEntityId) return false;
@@ -242,6 +251,9 @@ export function recomputeSpatialSynergies(state) {
   const livestocks = tiles.filter((t) => t.kind === 'livestock' && t.fog === 'unlocked');
   const researches = tiles.filter((t) => t.kind === 'research' && t.fog === 'unlocked');
   const threshings = tiles.filter((t) => t.kind === 'threshing' && t.fog === 'unlocked');
+  const markets = tiles.filter((t) => t.kind === 'market_stall' && t.fog === 'unlocked');
+  const kilns = tiles.filter((t) => t.kind === 'brick_kiln' && t.fog === 'unlocked');
+  const tractors = tiles.filter((t) => t.kind === 'tractor_station' && t.fog === 'unlocked');
 
   const hasResearchLv3 = researches.some((r) => {
     const lv = (state.buildingLevels && state.buildingLevels[r.id]) || r.level || 1;
@@ -254,7 +266,30 @@ export function recomputeSpatialSynergies(state) {
     if (typeof tile.worldX !== 'number') tile.worldX = pos.x;
     if (typeof tile.worldZ !== 'number') tile.worldZ = pos.z;
 
-    if (tile.kind !== 'field') continue;
+    const nearMarket = markets.some((m) => {
+      if (m.id === tile.id) return false;
+      const mp = getTileWorldXY(m);
+      return Math.hypot(pos.x - mp.x, pos.z - mp.z) <= 14;
+    });
+    const nearKiln = kilns.some((k) => {
+      if (k.id === tile.id) return false;
+      const kp = getTileWorldXY(k);
+      return Math.hypot(pos.x - kp.x, pos.z - kp.z) <= 16;
+    });
+    const nearTractor = tractors.some((tr) => {
+      if (tr.id === tile.id) return false;
+      const tp = getTileWorldXY(tr);
+      return Math.hypot(pos.x - tp.x, pos.z - tp.z) <= 18;
+    });
+
+    if (tile.kind !== 'field') {
+      tile.synergies = {
+        market: nearMarket,
+        kiln: nearKiln,
+        tractor: nearTractor
+      };
+      continue;
+    }
 
     // Auto-upgrade soilType to paddy if field sits inside east wetland
     if (tile.soilType !== 'terrace' && getTerrainZone(pos.x, pos.z) === 'wetland') {
@@ -284,10 +319,15 @@ export function recomputeSpatialSynergies(state) {
       threshing: threshings.some((th) => {
         const tp = getTileWorldXY(th);
         return Math.hypot(pos.x - tp.x, pos.z - tp.z) <= 12;
-      })
+      }),
+      market: nearMarket,
+      kiln: nearKiln,
+      tractor: nearTractor
     };
   }
 }
+
+export const recomputeBuildingSynergies = recomputeSpatialSynergies;
 
 export function findNearestValidSpot(state, typeId, prefWorldX = 0, prefWorldZ = 0, rotStep = 0) {
   const item = BUILDING_CATALOG[typeId];

@@ -10,6 +10,24 @@ import {
   FAR_PANORAMA_DIST,
   loadInteriorScenesModule
 } from '../src/world3d/Engine3D.js';
+import { createMaterialLibrary } from '../src/world3d/TextureFactory.js';
+import {
+  buildHQ,
+  buildGranary,
+  buildLivestock,
+  buildTechHouse,
+  buildDorm,
+  buildCanteen
+} from '../src/world3d/buildings/villageBuildings.js';
+import {
+  buildWell,
+  buildThreshing,
+  buildMill,
+  buildOilPress,
+  buildBambooShop,
+  buildCanalSluice,
+  buildOutpost
+} from '../src/world3d/buildings/workshopBuildings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -429,3 +447,113 @@ test('Engine3D.js and world3d modules honor all immutable performance and visual
   assert.match(engineCode, /canalCurve\.getTangentAt\(\s*u\s*,\s*_duckTan\s*\)/);
   assert.doesNotMatch(engineCode, /vec3\.clone\(\)\.project/);
 });
+
+test('all 13 village and workshop 3D buildings build cleanly across Lv1-Lv3 using shared geometries with zero transmission and safe disposeGroup', () => {
+  const mats = createMaterialLibrary();
+  const fp = { worldX: 8, worldZ: -6, rotY: 0.5, baseY: 1.0 };
+  const state = {
+    redFlags: 2,
+    contest: { active: true },
+    grain: 900,
+    techs: { diesel_well: true, tractor: true }
+  };
+
+  const mkAnim = () => ({ chimneys: [], flags: [], animals: [], drones: [] });
+  const cases = [];
+
+  for (const lvl of [1, 2, 3]) {
+    let anim = mkAnim();
+    cases.push({ name: `hq_lv${lvl}`, group: buildHQ(mats, lvl, state, anim, fp), anim, minChimneys: lvl <= 2 ? 1 : 0, minFlags: 1 });
+
+    anim = mkAnim();
+    cases.push({ name: `granary_lv${lvl}`, group: buildGranary(mats, lvl, state, fp), anim });
+
+    anim = mkAnim();
+    cases.push({ name: `livestock_lv${lvl}`, group: buildLivestock(mats, lvl, anim, fp), anim, minAnimals: 3 });
+
+    anim = mkAnim();
+    cases.push({ name: `research_lv${lvl}`, group: buildTechHouse(mats, lvl, anim, fp), anim, minDrones: lvl === 3 ? 1 : 0 });
+
+    anim = mkAnim();
+    cases.push({ name: `dorm_lv${lvl}`, group: buildDorm(mats, lvl, anim, fp), anim, minChimneys: 1 });
+  }
+
+  let anim = mkAnim();
+  cases.push({ name: 'canteen', group: buildCanteen(mats, anim, fp), anim, minChimneys: 2 });
+  cases.push({ name: 'well', group: buildWell(mats, fp), anim: mkAnim() });
+  cases.push({ name: 'threshing', group: buildThreshing(mats, fp), anim: mkAnim() });
+  cases.push({ name: 'mill', group: buildMill(mats, mkAnim(), fp), anim: mkAnim() });
+
+  anim = mkAnim();
+  cases.push({ name: 'oil_press', group: buildOilPress(mats, anim, fp), anim, minChimneys: 1 });
+  cases.push({ name: 'bamboo_shop', group: buildBambooShop(mats, fp), anim: mkAnim() });
+  cases.push({ name: 'canal_sluice', group: buildCanalSluice(mats, fp), anim: mkAnim() });
+  cases.push({ name: 'outpost', group: buildOutpost(mats, state, fp), anim: mkAnim() });
+
+  const uniqueGeos = new Set();
+  let totalMeshes = 0;
+
+  for (const c of cases) {
+    let meshCount = 0;
+    c.group.traverse((obj) => {
+      assert.equal(obj.isPointLight, undefined, `${c.name} must not contain PointLight`);
+      if (!obj.isMesh) return;
+      meshCount += 1;
+      totalMeshes += 1;
+      assert.ok(obj.geometry, `${c.name} mesh must have geometry`);
+      assert.equal(obj.geometry.userData?.shared, true, `${c.name} geometry must be marked shared`);
+      uniqueGeos.add(obj.geometry);
+
+      const mList = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mList) {
+        assert.ok(m, `${c.name} mesh must have material`);
+        assert.notEqual(m.type, 'MeshPhysicalMaterial', `${c.name} must not use MeshPhysicalMaterial`);
+        assert.ok(!('transmission' in m) || !m.transmission, `${c.name} must not enable transmission`);
+      }
+    });
+
+    assert.ok(meshCount > 0, `${c.name} must produce at least one mesh`);
+    if (c.minChimneys) assert.ok(c.anim.chimneys.length >= c.minChimneys, `${c.name} chimney count mismatch`);
+    if (c.minFlags) assert.ok(c.anim.flags.length >= c.minFlags, `${c.name} flag count mismatch`);
+    if (c.minAnimals) assert.ok(c.anim.animals.length >= c.minAnimals, `${c.name} animal count mismatch`);
+    if (c.minDrones) assert.ok(c.anim.drones.length >= c.minDrones, `${c.name} drone count mismatch`);
+  }
+
+  // Shared geometry pool should dramatically reduce unique BufferGeometry allocations across all 13 buildings
+  assert.ok(totalMeshes >= 700, `Expected >= 700 total meshes across 23 variants, got ${totalMeshes}`);
+  assert.ok(uniqueGeos.size < totalMeshes * 0.15, `Expected high shared geometry reuse (<15% unique), got ${uniqueGeos.size}/${totalMeshes}`);
+
+  // Engine3D.disposeGroup must never dispose shared pooled geometries or shared materials
+  const host = createRenderHost();
+  host.sharedMaterials = new Set(Object.values(mats).filter((v) => v && v.isMaterial));
+  let sharedGeoDisposed = 0;
+  const origDisposes = new Map();
+  for (const geo of uniqueGeos) {
+    origDisposes.set(geo, geo.dispose);
+    geo.dispose = () => {
+      sharedGeoDisposed += 1;
+    };
+  }
+  try {
+    for (const c of cases) {
+      host.disposeGroup(c.group);
+    }
+    assert.equal(sharedGeoDisposed, 0, 'disposeGroup must never call .dispose() on shared pooled building geometries');
+  } finally {
+    for (const [geo, fn] of origDisposes) {
+      geo.dispose = fn;
+    }
+  }
+
+  // Static guardrail: building modules strictly forbid MeshPhysicalMaterial and transmission
+  for (const rel of [
+    'src/world3d/buildings/buildingHelpers.js',
+    'src/world3d/buildings/villageBuildings.js',
+    'src/world3d/buildings/workshopBuildings.js'
+  ]) {
+    const src = readRepoFile(rel);
+    assert.doesNotMatch(src, /MeshPhysicalMaterial/, `${rel} must not use MeshPhysicalMaterial`);
+    assert.doesNotMatch(src, /transmission\s*:/, `${rel} must not use transmission`);
+  }
+});
+

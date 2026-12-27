@@ -27,8 +27,18 @@ const S2_MATS = {
   tractorRed: new THREE.MeshStandardMaterial({ color: 0xc82a20, roughness: 0.44, metalness: 0.18 }),
   tractorDark: new THREE.MeshStandardMaterial({ color: 0x26292c, roughness: 0.88, metalness: 0.14 }),
   drumGreen: new THREE.MeshStandardMaterial({ color: 0x2e6854, roughness: 0.48, metalness: 0.34 }),
-  drumRust: new THREE.MeshStandardMaterial({ color: 0xb65228, roughness: 0.56, metalness: 0.28 })
+  drumRust: new THREE.MeshStandardMaterial({ color: 0xb65228, roughness: 0.56, metalness: 0.28 }),
+  marketLantern: new THREE.MeshStandardMaterial({
+    color: 0xd93829,
+    emissive: 0xff5a1f,
+    emissiveIntensity: 0.72,
+    roughness: 0.48,
+    metalness: 0.02
+  })
 };
+
+const EAVES_LANTERN_GEO = new THREE.SphereGeometry(0.11, 8, 6);
+EAVES_LANTERN_GEO.userData.shared = true;
 
 function addShadowMesh(parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(geo, mat);
@@ -171,6 +181,18 @@ function registerChimneyEmitter(animRefs, fp, topH, lx, ly, lz) {
   });
 }
 
+function registerGlowMesh(animRefs, mesh, pulseGlow) {
+  if (!mesh) return mesh;
+  mesh.userData.pulseGlow = pulseGlow;
+  if (animRefs && typeof animRefs === 'object') {
+    if (!Array.isArray(animRefs.glowMeshes)) {
+      animRefs.glowMeshes = [];
+    }
+    animRefs.glowMeshes.push(mesh);
+  }
+  return mesh;
+}
+
 // ============================================================================
 // 1. 自由集市摊位（3×3 = 6m×6m）
 // 青石深裙边台基 + 双排木架蓝白布棚 + 粮袋 / 竹筐 / 红纸招牌 / 秤杆点缀
@@ -179,6 +201,7 @@ export function buildMarketStallMesh(mats, animRefs = null, fp = {}) {
   const g = new THREE.Group();
   const { worldX = 0, worldZ = 0, rotY = 0, baseY = 0 } = fp;
   const topH = 0.34;
+  const sitePhase = ((worldX || 0) * 0.37 + (worldZ || 0) * 0.53) % (Math.PI * 2);
 
   const stoneMat = mats.stoneWall;
   const paveMat = mats.stoneRoad || mats.dirtRoad || stoneMat;
@@ -188,7 +211,7 @@ export function buildMarketStallMesh(mats, animRefs = null, fp = {}) {
   const strawMat = mats.strawHay || woodLightMat;
   const goldMat = mats.gold || S2_MATS.brass;
   const produceGreenMat = mats.foliageMid || mats.cropRice || S2_MATS.drumGreen;
-  const lanternMat = mats.lanternGlow || mats.windowWarm || S2_MATS.kilnEmber;
+  const lanternMat = mats.lanternGlow || mats.windowWarm || S2_MATS.marketLantern;
 
   buildDeepStoneFoundation(g, {
     w: 5.65,
@@ -255,6 +278,24 @@ export function buildMarketStallMesh(mats, animRefs = null, fp = {}) {
         sz
       );
     }
+
+    // 木架檐角补挂轻巧红灯笼（复用标准材质 emissive + 零分配呼吸微动，零 PointLight / 零 transmission）
+    const eavesLantern = addNoShadowMesh(
+      row,
+      EAVES_LANTERN_GEO,
+      lanternMat,
+      innerX - side * 0.12,
+      1.48,
+      1.42
+    );
+    eavesLantern.scale.set(0.94, 1.26, 0.94);
+    eavesLantern.userData.isEavesLantern = true;
+    registerGlowMesh(animRefs, eavesLantern, {
+      base: 0.72,
+      amp: 0.22,
+      speed: 2.2,
+      phase: sitePhase + (side > 0 ? 0.85 : 0)
+    });
 
     // 摊位木货台
     addShadowMesh(row, new THREE.BoxGeometry(1.18, 0.10, 3.25), woodLightMat, cx, 0.68, -0.30);
@@ -416,18 +457,35 @@ export function buildBrickKilnMesh(mats, animRefs = null, fp = {}) {
     mouthZ + 0.38
   );
   // 窑膛深处暗影背板与赤红窑内暖光壁
+  const sitePhase = ((worldX || 0) * 0.37 + (worldZ || 0) * 0.53) % (Math.PI * 2);
   addNoShadowMesh(upper, new THREE.BoxGeometry(0.92, 1.02, 0.14), S2_MATS.kilnSoot, kx, 0.52, mouthZ - 0.12);
-  addNoShadowMesh(upper, new THREE.BoxGeometry(0.84, 0.86, 0.12), S2_MATS.kilnInnerGlow, kx, 0.52, mouthZ + 0.04);
-  // 窑口炽热炭火堆（多块高低错落的自发光红炭）
-  for (const [ex, ey, ez, r] of [
+  const innerGlow = addNoShadowMesh(upper, new THREE.BoxGeometry(0.84, 0.86, 0.12), S2_MATS.kilnInnerGlow, kx, 0.52, mouthZ + 0.04);
+  registerGlowMesh(animRefs, innerGlow, {
+    base: 0.72,
+    amp: 0.24,
+    speed: 2.5,
+    phase: sitePhase + 0.75
+  });
+  // 窑口炽热炭火堆（多块高低错落的自发光红炭；复用同一材质，由主炭块驱动零分配呼吸脉动）
+  const emberSpecs = [
     [0, 0.18, 0.24, 0.22],
     [-0.24, 0.14, 0.28, 0.17],
     [0.24, 0.15, 0.26, 0.18],
     [0.06, 0.26, 0.16, 0.16],
     [-0.14, 0.24, 0.14, 0.15]
-  ]) {
+  ];
+  for (let i = 0; i < emberSpecs.length; i++) {
+    const [ex, ey, ez, r] = emberSpecs[i];
     const coal = addNoShadowMesh(upper, new THREE.DodecahedronGeometry(r, 0), S2_MATS.kilnEmber, kx + ex, ey, mouthZ + ez);
     coal.scale.set(1.15, 0.72, 1.05);
+    if (i === 0) {
+      registerGlowMesh(animRefs, coal, {
+        base: 0.85,
+        amp: 0.35,
+        speed: 3.2,
+        phase: sitePhase
+      });
+    }
   }
   // 窑口前青石耐火炭灰坪 + 斜放长柄铁火钩
   addNoShadowMesh(upper, new THREE.BoxGeometry(1.96, 0.06, 1.05), stoneMat, kx, 0.03, mouthZ + 0.78);

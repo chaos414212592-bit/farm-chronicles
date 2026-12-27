@@ -39,6 +39,7 @@ import { ensureVillageScoreState } from '../engine/villageScore.js';
 import { ensureLegacyState, loadLegacyFromStorage } from '../engine/legacy.js';
 import { ensureAlmanacState } from '../engine/solarFestivals.js';
 import { ensureStoriesState } from '../engine/villagerStories.js';
+import { ensureMarketState } from '../engine/market.js';
 import { resolveDefaultP2Tab } from './p2Views.js';
 import { createFeedbackController, haptic } from './controllers/feedbackController.js';
 import { createVillagerCardController } from './controllers/villagerCardController.js';
@@ -100,6 +101,7 @@ function loadState() {
         ensureLegacyState(p, loadLegacyFromStorage());
         ensureAlmanacState(p);
         ensureStoriesState(p);
+        ensureMarketState(p);
         return p;
       }
     }
@@ -108,11 +110,13 @@ function loadState() {
   }
   const fresh = createInitialState();
   ensureLegacyState(fresh, loadLegacyFromStorage());
+  ensureMarketState(fresh);
   return fresh;
 }
 
 let state = loadState();
 // 离线出工结算：读档后立即规范化并结算（须在下方各类 UI 快照之前，避免收成飘字/资源脉冲刷屏）
+ensureMarketState(state);
 ensureOfflineState(state);
 settleOffline(state, Date.now());
 let lastTermStamp = `${state.year}|${state.termIndex}`;
@@ -637,6 +641,7 @@ document.addEventListener('click', (e) => {
   }
 
   if (drawerCtrl.handleP1Click(e)) return;
+  if (drawerCtrl.handleMarketClick(e)) return;
   if (drawerCtrl.handleP2Click(e)) return;
 
   const el = e.target.closest('[data-action]');
