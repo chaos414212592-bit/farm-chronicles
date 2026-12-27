@@ -695,3 +695,17 @@
 .vc-act-btn.btn-primary { color: #fffaf2; background: #b53126; border-color: #8e2118; }
 .vc-act-btn.btn-green { color: #fffaf2; background: #2f6a37; border-color: #225129; }
 .vc-act-close { border-color: #806a4a3d; }
+.quality-btn { cursor: pointer; font-weight: 700; font-size: 11px; color: #5a4632; background: #f8f1e2; border: 1px solid #8a724f55; border-radius: 9px; height: 32px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.quality-btn.is-eco { color: #225129; background: #e8f4e5; border-color: #2f6a3775; }
+@media (max-width: 768px) {
+  .hud-quick-btns { gap: 4px; }
+  .quality-btn { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; font-size: 12px; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .quality-btn { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; font-size: 11px; }
+}
+body.eco-mode :is(.hud-pill,.hud-dock,.hud-drawer,.inspector-card,.guide-chip,.cam-chip,.thumb-btn,.tired-chip,.toast-float,.quick-bar,.villager-card,.build-bar,.interior-banner,.world-tag,.modal-backdrop) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body.eco-mode :is(.hud-pill,.hud-dock,.hud-drawer,.inspector-card,.guide-chip,.cam-chip,.thumb-btn,.quick-bar,.villager-card,.build-bar) { background-color: #fbf6ecfa; }
+@media (max-width: 768px) and (pointer: coarse) {
+  body:not(.hd-force) :is(.hud-pill,.hud-dock,.hud-drawer,.inspector-card,.guide-chip,.cam-chip,.thumb-btn,.tired-chip,.toast-float,.quick-bar,.villager-card,.build-bar,.interior-banner,.world-tag,.modal-backdrop) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}

@@ -44,6 +44,52 @@ export function loadInteriorScenesModule() {
 
 // 10× 全景高空拉远降频阈值（镜头距离超过 85m 时对远距微观装饰隔帧更新）
 export const FAR_PANORAMA_DIST = 85;
+export const QUALITY_STORAGE_KEY = 'farm_chronicles_quality_v1';
+
+/**
+ * 检测移动端/触屏设备，用于默认启用「清凉省电」渲染档位
+ */
+export function detectMobilePowerDevice(win = typeof window !== 'undefined' ? window : null) {
+  if (!win) return false;
+  try {
+    const coarse = typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches;
+    const ua = String(win.navigator && win.navigator.userAgent || '');
+    const uaMobile = /Android|iPhone|iPad|iPod|Mobile|MicroMessenger/i.test(ua);
+    const narrow = Number(win.innerWidth || 0) > 0 && win.innerWidth <= 820;
+    return Boolean(uaMobile || (coarse && narrow));
+  } catch {
+    return false;
+  }
+}
+
+export function resolveInitialQualityMode(storedMode, win = typeof window !== 'undefined' ? window : null) {
+  if (storedMode === 'eco' || storedMode === 'hd') return storedMode;
+  try {
+    const saved = win && win.localStorage ? win.localStorage.getItem(QUALITY_STORAGE_KEY) : null;
+    if (saved === 'eco' || saved === 'hd') return saved;
+  } catch {
+    // 忽略无痕模式或隐私存储异常
+  }
+  return detectMobilePowerDevice(win) ? 'eco' : 'hd';
+}
+
+/**
+ * 自适应目标帧率：切后台停渲染；抽屉/暂停降频；省电档平时 30 FPS、手指拖动瞬间 45 FPS
+ */
+export function computeTargetFps({
+  qualityMode = 'hd',
+  hidden = false,
+  drawerOrModalOpen = false,
+  paused = false,
+  cameraMoving = false
+} = {}) {
+  if (hidden) return 0;
+  const isEco = qualityMode === 'eco';
+  if (drawerOrModalOpen) return isEco ? 12 : 24;
+  if (paused && !cameraMoving) return isEco ? 15 : 30;
+  if (isEco) return cameraMoving ? 45 : 30;
+  return 60;
+}
 
 // 模块级复用 scratch 对象，消除每帧热循环（鸭群曲线采样、标签投影）堆分配
 const _duckPt = new THREE.Vector3();
@@ -89,10 +135,17 @@ export class FarmWorld3D {
     this.canvas = canvas;
     this.callbacks = callbacks || {};
 
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.qualityMode = resolveInitialQualityMode(this.callbacks.qualityMode);
+    const isEco = this.qualityMode === 'eco';
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !isEco,
+      powerPreference: isEco ? 'default' : 'high-performance'
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isEco ? 1.15 : 1.5));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = isEco ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -120,7 +173,8 @@ export class FarmWorld3D {
     this.sunLight = new THREE.DirectionalLight(0xfff1d6, 2.0);
     this.sunLight.position.set(56, 78, 42);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    const shadowSize = isEco ? 512 : 1024;
+    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 260;
     const sd = 62;
@@ -252,11 +306,65 @@ export class FarmWorld3D {
     this._frameCount = 0;
     this._smokeSkippedDt = 0;
     this._weatherSkippedDt = 0;
+    this._ambientSkippedDt = 0;
 
     this._bindControls();
     this._onResize();
     window.addEventListener('resize', () => this._onResize());
     this._registerRenderBudgetHook();
+  }
+
+  setQualityMode(mode) {
+    const next = mode === 'eco' ? 'eco' : 'hd';
+    if (this.qualityMode === next) return next;
+    this.qualityMode = next;
+    const isEco = next === 'eco';
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    if (this.renderer) {
+      this.renderer.setPixelRatio(Math.min(dpr, isEco ? 1.15 : 1.5));
+      if (this.renderer.shadowMap) {
+        this.renderer.shadowMap.type = isEco ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    }
+    if (this.sunLight && this.sunLight.shadow) {
+      const sz = isEco ? 512 : 1024;
+      if (this.sunLight.shadow.mapSize.x !== sz) {
+        this.sunLight.shadow.mapSize.set(sz, sz);
+        if (this.sunLight.shadow.map) {
+          this.sunLight.shadow.map.dispose();
+          this.sunLight.shadow.map = null;
+        }
+        if (this.renderer && this.renderer.shadowMap) {
+          this.renderer.shadowMap.needsUpdate = true;
+        }
+      }
+    }
+    if (typeof this._onResize === 'function') this._onResize();
+    return next;
+  }
+
+  isCameraActive() {
+    if (this._pointerCount > 0 || (this.keys && this.keys.size > 0)) return true;
+    const v = this.vel;
+    if (v && (Math.abs(v.tx) > 0.015 || Math.abs(v.tz) > 0.015 || Math.abs(v.yaw) > 0.002)) return true;
+    const isInterior = this.mode === 'interior' && Boolean(this.interiorScene);
+    const cam = isInterior ? this.interiorCam : this.outdoorCam;
+    if (!cam) return false;
+    return (
+      Math.abs(cam.tx - cam.targetTx) > 0.02 ||
+      Math.abs(cam.tz - cam.targetTz) > 0.02 ||
+      Math.abs(cam.yaw - cam.targetYaw) > 0.002 ||
+      Math.abs(cam.pitch - cam.targetPitch) > 0.002 ||
+      Math.abs(cam.dist - cam.targetDist) > 0.04
+    );
+  }
+
+  getCameraPoseSig() {
+    const isInterior = this.mode === 'interior' && Boolean(this.interiorScene);
+    const cam = isInterior ? this.interiorCam : this.outdoorCam;
+    if (!cam) return `${this.mode}|0`;
+    return `${this.mode}|${Math.round(cam.tx * 20)}|${Math.round(cam.tz * 20)}|${Math.round(cam.yaw * 200)}|${Math.round(cam.pitch * 200)}|${Math.round(cam.dist * 20)}`;
   }
 
   _registerRenderBudgetHook() {
@@ -566,9 +674,10 @@ export class FarmWorld3D {
     if (isInterior) {
       this._updateInteriorHoverPulse(timeSec, safeDt);
     } else {
-      // 高空全景（cameraDist > 85m）对非显著微观装饰自动隔帧降频，降低极限拉远 CPU/GPU 开销
+      // 高空全景（cameraDist > 85m）或手机省电档对非显著微观装饰自动隔帧降频，降低 CPU/GPU 发热
       const isFarPanorama = cam.dist > FAR_PANORAMA_DIST;
-      const runMicroAnim = !isFarPanorama || (this._frameCount & 1) === 0;
+      const isEco = this.qualityMode === 'eco';
+      const runMicroAnim = (!isFarPanorama && !isEco) || (this._frameCount & 1) === 0;
 
       // 室外动态生态、相机跟随阴影与季节氛围更新
       this._updateShadowCenter(cam.tx, cam.tz, false);
@@ -616,8 +725,14 @@ export class FarmWorld3D {
         this.workParticles.update(safeDt, this.outdoorCam ? this.outdoorCam.dist : 0);
       }
       if (this.ambientLife) {
-        const termIdx = this._lastState ? this._lastState.termIndex : 0;
-        this.ambientLife.update(safeDt, timeSec, termIdx, this.outdoorCam ? this.outdoorCam.dist : 0);
+        if (runMicroAnim) {
+          const ambDt = (this._ambientSkippedDt || 0) + safeDt;
+          this._ambientSkippedDt = 0;
+          const termIdx = this._lastState ? this._lastState.termIndex : 0;
+          this.ambientLife.update(ambDt, timeSec, termIdx, this.outdoorCam ? this.outdoorCam.dist : 0);
+        } else {
+          this._ambientSkippedDt = (this._ambientSkippedDt || 0) + safeDt;
+        }
       }
 
       const animals = this.animRefs && this.animRefs.animals;

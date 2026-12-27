@@ -227,7 +227,8 @@ export function createHudUpdater(ctx) {
       !guide.highlightBtnId ||
       (guide.actionDrawer && openDrawer === guide.actionDrawer)
     ) ? null : guide.highlightBtnId;
-    const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${grainFloor}|${fc.runwayTerms}|${gd}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.burnPerTerm}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.pop}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}|${getOrdersHudKey(state)}|${getP1HudKey(state)}|${getP2HudKey(state)}|${highlightBtnId || ''}`;
+    const qualityMode = typeof ctx.getQualityMode === 'function' ? ctx.getQualityMode() : 'hd';
+    const topKey = `${mobile}|${sKey}|${inMode}|${inTileId}|${state.year}|${state.termIndex}|${state.dayInTerm}|${state.weather}|${wc}|${state.speed}|${muted}|${qualityMode}|${grainFloor}|${fc.runwayTerms}|${gd}|${popSummary.count}|${popSummary.cap}|${popSummary.vacant}|${popSummary.burnPerTerm}|${wpFloor}|${idleCount}|${state.manure}|${moraleRound}|${state.redFlags}|${msDone}|${resBump.grain}|${resBump.pop}|${resBump.workpoints}|${resBump.manure}|${resBump.redFlags}|${getOrdersHudKey(state)}|${getP1HudKey(state)}|${getP2HudKey(state)}|${highlightBtnId || ''}`;
     if (topKey !== mountKeys.top) {
       mountKeys.top = topKey;
       mounts.top.innerHTML = renderTopHudHtml({
@@ -241,6 +242,7 @@ export function createHudUpdater(ctx) {
         forecast: fc,
         popSummary,
         muted,
+        qualityMode,
         grainDanger: gd,
         weatherClass: wc,
         resBump,

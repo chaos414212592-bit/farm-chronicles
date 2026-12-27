@@ -8,7 +8,10 @@ import * as THREE from 'three';
 import {
   FarmWorld3D,
   FAR_PANORAMA_DIST,
-  loadInteriorScenesModule
+  loadInteriorScenesModule,
+  detectMobilePowerDevice,
+  resolveInitialQualityMode,
+  computeTargetFps
 } from '../src/world3d/Engine3D.js';
 import { createMaterialLibrary } from '../src/world3d/TextureFactory.js';
 import {
@@ -555,5 +558,39 @@ test('all 13 village and workshop 3D buildings build cleanly across Lv1-Lv3 usin
     assert.doesNotMatch(src, /MeshPhysicalMaterial/, `${rel} must not use MeshPhysicalMaterial`);
     assert.doesNotMatch(src, /transmission\s*:/, `${rel} must not use transmission`);
   }
+});
+
+test('mobile cool & power-saving profile defaults to eco on mobile, throttles FPS adaptively, and disables backdrop blur in CSS', () => {
+  const mobileWin = {
+    innerWidth: 390,
+    navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) MicroMessenger/8.0' },
+    matchMedia: () => ({ matches: true })
+  };
+  const desktopWin = {
+    innerWidth: 1280,
+    navigator: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/128.0' },
+    matchMedia: () => ({ matches: false })
+  };
+
+  assert.equal(detectMobilePowerDevice(mobileWin), true);
+  assert.equal(detectMobilePowerDevice(desktopWin), false);
+  assert.equal(resolveInitialQualityMode(null, mobileWin), 'eco');
+  assert.equal(resolveInitialQualityMode(null, desktopWin), 'hd');
+  assert.equal(resolveInitialQualityMode('hd', mobileWin), 'hd');
+  assert.equal(resolveInitialQualityMode('eco', desktopWin), 'eco');
+
+  // Adaptive FPS schedule
+  assert.equal(computeTargetFps({ qualityMode: 'eco', hidden: true }), 0);
+  assert.equal(computeTargetFps({ qualityMode: 'hd', hidden: true }), 0);
+  assert.equal(computeTargetFps({ qualityMode: 'eco', drawerOrModalOpen: true }), 12);
+  assert.equal(computeTargetFps({ qualityMode: 'hd', drawerOrModalOpen: true }), 24);
+  assert.equal(computeTargetFps({ qualityMode: 'eco', paused: true, cameraMoving: false }), 15);
+  assert.equal(computeTargetFps({ qualityMode: 'eco', paused: false, cameraMoving: false }), 30);
+  assert.equal(computeTargetFps({ qualityMode: 'eco', paused: false, cameraMoving: true }), 45);
+  assert.equal(computeTargetFps({ qualityMode: 'hd', paused: false, cameraMoving: false }), 60);
+
+  // Eco-mode CSS disables expensive mobile WebGL backdrop-filter blur
+  const hudCss = readRepoFile('src/styles/hud.css');
+  assert.match(hudCss, /body\.eco-mode[\s\S]*backdrop-filter:\s*none\s*!important/);
 });
 

@@ -402,7 +402,22 @@ describe('仓库持久化文件结构校验与 CLI 端到端链路', () => {
       const evoDir = path.join(tmpRoot, 'evolution');
       fs.mkdirSync(evoDir, { recursive: true });
       fs.copyFileSync(path.join(REPO_ROOT, 'evolution/policy.json'), path.join(evoDir, 'policy.json'));
-      fs.copyFileSync(path.join(REPO_ROOT, 'evolution/backlog.json'), path.join(evoDir, 'backlog.json'));
+      const tmpBacklog = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'evolution/backlog.json'), 'utf8'));
+      const openCount = tmpBacklog.items.filter((i) => i.status === 'open').length;
+      if (openCount < 3) {
+        let reopenedExploit = 0;
+        let reopenedExplore = 0;
+        for (const item of tmpBacklog.items) {
+          if (item.status !== 'open' && item.kind === 'exploit' && reopenedExploit < 2) {
+            item.status = 'open';
+            reopenedExploit += 1;
+          } else if (item.status !== 'open' && item.kind === 'explore' && reopenedExplore < 2) {
+            item.status = 'open';
+            reopenedExplore += 1;
+          }
+        }
+      }
+      fs.writeFileSync(path.join(evoDir, 'backlog.json'), JSON.stringify(tmpBacklog, null, 2));
       fs.copyFileSync(path.join(REPO_ROOT, 'evolution/lessons.md'), path.join(evoDir, 'lessons.md'));
       const baseRound = JSON.parse(fs.readFileSync(path.join(evoDir, 'policy.json'), 'utf8')).round || 0;
       const expectedNextRound = baseRound + 1;

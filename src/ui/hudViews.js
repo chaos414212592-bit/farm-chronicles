@@ -158,6 +158,7 @@ export function renderTopHudHtml({
   forecast,
   popSummary = null,
   muted,
+  qualityMode = 'hd',
   grainDanger,
   weatherClass,
   resBump = {},
@@ -197,6 +198,7 @@ export function renderTopHudHtml({
   const brandSub = inMode === 'interior' && inTile
     ? `室内场景 · ${inTile.name}`
     : '1965–1978 · 红星三小队';
+  const isEco = qualityMode === 'eco';
 
   return `
     <header class="hud-top">
@@ -224,6 +226,7 @@ export function renderTopHudHtml({
           ${applyGuideHighlight(renderOrdersHudButtonHtml({ state, mobile }), 'btn-orders', highlightBtnId)}
           ${applyGuideHighlight(renderP1HudButtonHtml({ state, mobile }), 'btn-p1', highlightBtnId)}
           ${applyGuideHighlight(renderP2HudButtonHtml({ state, mobile }), 'btn-p2', highlightBtnId)}
+          <button id="btn-quality" class="quality-btn ${isEco ? 'is-eco' : ''}" data-action="toggle-quality" title="${isEco ? '当前：清凉省电（30FPS·无毛玻璃），点击切高清' : '当前：高清流畅（60FPS），点击切清凉省电'}" aria-label="${isEco ? '切换至高清模式' : '切换至清凉省电模式'}">${mobile ? (isEco ? '省' : '清') : (isEco ? '省电' : '高清')}</button>
           <button id="btn-mute" class="mute-btn ${muted ? 'muted' : ''}" data-action="toggle-mute" title="${muted ? '开启音效' : '静音'}" aria-label="${muted ? '开启音效' : '静音'}">${icon(muted ? 'sound-off' : 'sound-on', { size: 16 })}</button>
         </div>
       </div>

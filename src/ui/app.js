@@ -7,7 +7,12 @@ import {
   getGuideStep,
   isIndoorActionReady
 } from '../engine/simulation.js';
-import { FarmWorld3D } from '../world3d/Engine3D.js';
+import {
+  FarmWorld3D,
+  QUALITY_STORAGE_KEY,
+  resolveInitialQualityMode,
+  computeTargetFps
+} from '../world3d/Engine3D.js';
 import { getEntityWorldPos, getTerrainHeight } from '../world3d/TerrainAndFoliage.js';
 import { sfx } from './sound.js';
 import { seasonKey } from './icons.js';
@@ -141,8 +146,25 @@ let guideCollapsed = resolveInitialGuideCollapsed(state, {
   storedPref: readGuideCollapsedPref()
 });
 let touchMode = 'pan'; // 'pan' | 'orbit'
+let qualityMode = resolveInitialQualityMode();
 let world3d = null;
 let worldDirty = true;
+let labelsDirty = true;
+
+function applyQualityBodyClass(mode) {
+  if (typeof document === 'undefined' || !document.body) return;
+  document.body.classList.toggle('eco-mode', mode === 'eco');
+  document.body.classList.toggle('hd-force', mode === 'hd');
+}
+
+function writeQualityPref(mode) {
+  try {
+    localStorage.setItem(QUALITY_STORAGE_KEY, mode);
+  } catch {
+    // ignore
+  }
+}
+applyQualityBodyClass(qualityMode);
 
 // 解耦 HUD 持久挂载节点与独立签名缓存
 let mounts = null;
@@ -155,6 +177,8 @@ let boundsRaf = 0;
 
 let suppressNextLabelClick = false;
 let lastLabelOverlayKey = '';
+let lastLabelPoseKey = '';
+let lastLabelSyncTs = 0;
 
 const hasSelection = () => panelMode !== 'none' && !placementInfo;
 
@@ -269,6 +293,7 @@ const hudUpdater = createHudUpdater({
   getTileById,
   getVillagerById: (id) => villagerCtrl.getVillagerById(id),
   getWorld3d: () => world3d,
+  getQualityMode: () => qualityMode,
   isMobileViewport,
   getMounts: () => mounts,
   setMounts: (m) => { mounts = m; },
@@ -494,22 +519,51 @@ function initThreeWorld() {
     },
     onRoadEraseTap(gx, gz) {
       placementCtrl.handleRoadEraseTap(gx, gz);
-    }
+    },
+    qualityMode
   });
   world3d.syncWorld(state, hasSelection());
   worldDirty = false;
+  labelsDirty = true;
 
-  let prevTs = performance.now();
+  let prevRenderTs = performance.now();
   function animate(ts) {
-    const dt = Math.min(0.05, (ts - prevTs) * 0.001);
-    prevTs = ts;
+    requestAnimationFrame(animate);
+    if (document.hidden) {
+      prevRenderTs = ts;
+      return;
+    }
+    const cameraMoving = typeof world3d.isCameraActive === 'function' ? world3d.isCameraActive() : false;
+    const drawerOrModalOpen = Boolean(openDrawer || state.activeModal || isOfflineReportOpen());
+    const targetFps = computeTargetFps({
+      qualityMode,
+      hidden: false,
+      drawerOrModalOpen,
+      paused: state.speed === 0,
+      cameraMoving: cameraMoving || Boolean(placementInfo)
+    });
+    const minIntervalMs = targetFps > 0 ? (1000 / targetFps) - 1.2 : Infinity;
+    const elapsedMs = ts - prevRenderTs;
+    if (!worldDirty && elapsedMs < minIntervalMs) {
+      return;
+    }
+    const dt = Math.min(0.08, Math.max(0.001, elapsedMs * 0.001));
+    prevRenderTs = ts;
     if (worldDirty) {
       world3d.syncWorld(state, hasSelection());
       worldDirty = false;
+      labelsDirty = true;
     }
     world3d.renderFrame(ts * 0.001, dt);
-    updateFloatingLabels();
-    requestAnimationFrame(animate);
+    const poseKey = typeof world3d.getCameraPoseSig === 'function'
+      ? `${world3d.getCameraPoseSig()}|${window.innerWidth}x${window.innerHeight}|${drawerOrModalOpen ? 1 : 0}|${state.selectedTileId || ''}|${panelMode}`
+      : '';
+    if (labelsDirty || poseKey !== lastLabelPoseKey || ts - lastLabelSyncTs >= 250) {
+      lastLabelPoseKey = poseKey;
+      lastLabelSyncTs = ts;
+      labelsDirty = false;
+      updateFloatingLabels();
+    }
   }
   requestAnimationFrame(animate);
 }
@@ -657,6 +711,23 @@ document.addEventListener('click', (e) => {
     case 'toggle-mute':
       haptic(6);
       sfx.toggleMute();
+      renderHud();
+      return;
+    case 'toggle-quality':
+      haptic(8);
+      sfx.tap();
+      qualityMode = qualityMode === 'eco' ? 'hd' : 'eco';
+      writeQualityPref(qualityMode);
+      applyQualityBodyClass(qualityMode);
+      if (world3d && typeof world3d.setQualityMode === 'function') {
+        world3d.setQualityMode(qualityMode);
+      }
+      labelsDirty = true;
+      feedback.showToast(
+        qualityMode === 'eco'
+          ? '已切至「清凉省电」模式（30 FPS · 关闭毛玻璃 · 降功耗防发烫）'
+          : '已切至「高清流畅」模式（高帧率 · 柔和阴影 · 毛玻璃）'
+      );
       renderHud();
       return;
     case 'toggle-guide':
