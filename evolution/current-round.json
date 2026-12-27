@@ -1,8 +1,8 @@
 {
-  "roundNumber": 11,
-  "plannedAt": "2026-12-27T10:10:45.335Z",
+  "roundNumber": 12,
+  "plannedAt": "2026-12-27T10:35:15.878Z",
   "mode": "balanced",
-  "requiresHumanReview": false,
+  "requiresHumanReview": true,
   "humanCheckpointEvery": 3,
   "budget": {
     "batchSize": 3,
@@ -16,65 +16,67 @@
   },
   "selected": [
     {
-      "id": "evo-perf-09",
-      "title": "Vite 构建层 Three.js 未使用材质/光源/Loader 树摇与 UI SVG/抽屉模板无损压降（净减 >=20 KB gzip）",
-      "perspective": "perf",
+      "id": "evo-balance-05",
+      "title": "打通第8作物「江南绿茶」收获直入自由集市特产库存（specialtyStock.tea）及梯田/高工分加成闭环",
+      "perspective": "balance",
       "kind": "exploit",
       "status": "open",
       "severity": "high",
       "expectedGain": 4.2,
-      "riskCost": 1.1,
+      "riskCost": 1.2,
       "consensusCount": 1,
       "nominatedBy": [
-        "perf"
+        "balance"
       ],
       "sources": [
         "review-panel"
       ],
       "nominationKeys": [
-        "review-panel:perf"
+        "review-panel:balance"
       ],
       "filesHint": [
-        "vite.config.js",
-        "src/ui/villagerPortrait.js",
-        "src/ui/sheetViews.js"
+        "src/engine/simulation.js",
+        "src/engine/market.js",
+        "src/data/crops.js",
+        "tests/era2Market.test.js"
       ],
-      "rationale": "在 vite.config.js 剥离未用 Three.js 材质/光源/Loader 定义，并在 villagerPortrait.js 与 sheetViews.js 抽提公共 SVG/卡片辅助函数，无损压降 >=20 KB gzip 并提升 engineering_perf。",
+      "rationale": "CROPS.tea 已定义 terraceBonus/workpointsBonus/specialtyGoodId，但 simulation.js 尚未结算梯田/高工分加成并入账 specialtyStock.tea，且 market.js 与 simulation.js 存在循环引用；打通后可激活自由集市最高单价特产与茶香满坡勋章。",
       "acceptanceCriteria": [
-        "总 gzip 较 424.55 KB 净减 >= 18 KB，所有 chunk <= 440 KB，0 超大模块",
-        "WebGL 与全部 UI 抽屉/肖像视觉等价，npm test 与 npm run build 全绿"
+        "harvestField 收获 tea 时自动入账 state.market.specialtyStock.tea 并应用 terraceBonus/workpointsBonus",
+        "market.js 从 ./sim/simCore.js 导入 pushFeedback 消除循环依赖",
+        "era2Market.test.js 与全量单测全绿"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "review-panel",
-      "score": 10.6,
+      "score": 12.0081,
       "scoreBreakdown": {
-        "ucbWeight": 1.6736,
+        "ucbWeight": 1.8201,
         "expectedGain": 4.2,
-        "riskCost": 1.1,
-        "valueRatio": 3.8182,
+        "riskCost": 1.2,
+        "valueRatio": 3.5,
         "severityMult": 1.3,
         "stalenessBoost": 1.45,
-        "antiRepeatFactor": 0.88,
+        "antiRepeatFactor": 1,
         "consensusCount": 1,
         "consensusBoost": 1
       },
       "sequential": false,
       "conflictWith": [],
       "conflictFiles": [],
-      "workerSlot": "slot-1-perf",
+      "workerSlot": "slot-1-balance",
       "executionMode": "parallel"
     },
     {
-      "id": "evo-player-11",
-      "title": "出工日志升级版（离线净结余、工程/农谚/故事/升星进展与归队即办提醒）",
+      "id": "evo-player-09",
+      "title": "田间集体一键农事条（一键浇旱田 / 一键施农家肥 / 一键补种休耕田，消除移动端逐块点按疲劳）",
       "perspective": "player",
       "kind": "exploit",
       "status": "open",
       "severity": "high",
-      "expectedGain": 4,
-      "riskCost": 1.2,
+      "expectedGain": 4.2,
+      "riskCost": 1.3,
       "consensusCount": 1,
       "nominatedBy": [
         "player"
@@ -86,30 +88,30 @@
         "review-panel:player"
       ],
       "filesHint": [
-        "src/engine/offline.js",
-        "src/ui/offlineView.js",
-        "src/styles/offline.css",
-        "tests/offline.test.js"
+        "src/engine/batchFarmOps.js",
+        "src/ui/hudViews.js",
+        "src/ui/controllers/drawerController.js",
+        "tests/batchFarmOps.test.js"
       ],
-      "rationale": "将 offline.js 已算出的净结余与离线期工程落成、农谚/故事/特长升星与归队即办待办汇总呈现在出工日志中，提升挂机回访正反馈。",
+      "rationale": "熟田扩到 6–10+ 块后逐块浇水/施肥/补种在手机端疲劳明显；新增纯批量农事模块与上下文一键按钮，大幅降低日常微操负担且不影响 AI 数值。",
       "acceptanceCriteria": [
-        "simulateOffline 汇总净变/落成工程/农谚故事升星与 returnChecklist，兼容 60%/督工结算",
-        "offlineView 与 offline.css 双视口清晰滚动无溢出",
-        "tests/offline.test.js 与全量单测全绿"
+        "新增 batchWaterFields / batchManureFields / batchSowFallowFields 严格复用体力/肥量/冬闲校验",
+        "hudViews 次级条按需显隐一键按钮（无待处理地块时不占位）",
+        "tests/batchFarmOps.test.js 与全量单测全绿"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "review-panel",
-      "score": 10.5659,
+      "score": 8.6632,
       "scoreBreakdown": {
-        "ucbWeight": 1.6816,
-        "expectedGain": 4,
-        "riskCost": 1.2,
-        "valueRatio": 3.3333,
+        "ucbWeight": 1.6165,
+        "expectedGain": 4.2,
+        "riskCost": 1.3,
+        "valueRatio": 3.2308,
         "severityMult": 1.3,
         "stalenessBoost": 1.45,
-        "antiRepeatFactor": 1,
+        "antiRepeatFactor": 0.88,
         "consensusCount": 1,
         "consensusBoost": 1
       },
@@ -120,46 +122,45 @@
       "executionMode": "parallel"
     },
     {
-      "id": "evo-player-10",
-      "title": "社员节气心声与丰收唠嗑气泡（点击人物卡与作物收获触发时令/天气/特长语录）",
-      "perspective": "player",
+      "id": "evo-visual-11",
+      "title": "四季天幕与远山天际线水墨景深分层（季节/天气平滑插值，零阴影零透射）",
+      "perspective": "visual",
       "kind": "explore",
       "status": "open",
       "severity": "medium",
       "expectedGain": 3.6,
-      "riskCost": 1.2,
+      "riskCost": 1.1,
       "consensusCount": 1,
       "nominatedBy": [
-        "player"
+        "visual"
       ],
       "sources": [
         "review-panel"
       ],
       "nominationKeys": [
-        "review-panel:player"
+        "review-panel:visual"
       ],
       "filesHint": [
-        "src/data/villagerVoices.js",
-        "src/ui/hudViews.js",
-        "src/ui/controllers/villagerCardController.js",
-        "tests/villagerVoices.test.js"
+        "src/world3d/terrain/terrainDiorama.js",
+        "src/world3d/engine/weatherAndFx.js",
+        "tests/foliageVisuals.test.js"
       ],
-      "rationale": "引入零分配时令乡土语录映射，按角色特长、当前节气天气与劳累状态在人物卡与丰收反馈中呈现江淮心声，增强百人社员陪伴感。",
+      "rationale": "为远山与天际线增加单 Draw Call 顶点色水墨天幕环带并在 _updateLightingLerp 中原地 lerp 季节/天气远山色，打破纯色天空的单调感。",
       "acceptanceCriteria": [
-        "新增 villagerVoices.js 兼容 120 名社员并确定性匹配语录",
-        "renderVillagerCardHtml 展示社员节气心声条，非阻断不遮挡",
-        "tests/villagerVoices.test.js 与全量单测全绿"
+        "四季与雨旱切换时远山与天幕呈平滑水墨渐变过渡",
+        "castShadow=false/receiveShadow=false 且零每帧分配、零 transmission",
+        "npm test 全绿"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "review-panel",
-      "score": 7.315,
+      "score": 8.0824,
       "scoreBreakdown": {
-        "ucbWeight": 1.6816,
+        "ucbWeight": 1.7032,
         "expectedGain": 3.6,
-        "riskCost": 1.2,
-        "valueRatio": 3,
+        "riskCost": 1.1,
+        "valueRatio": 3.2727,
         "severityMult": 1,
         "stalenessBoost": 1.45,
         "antiRepeatFactor": 1,
@@ -169,61 +170,61 @@
       "sequential": false,
       "conflictWith": [],
       "conflictFiles": [],
-      "workerSlot": "slot-3-player",
+      "workerSlot": "slot-3-visual",
       "executionMode": "parallel"
     }
   ],
   "deferredTop5": [
     {
-      "id": "evo-balance-05",
-      "title": "打通第8作物「江南绿茶」收获直入自由集市特产库存（specialtyStock.tea）及梯田/高工分加成闭环",
-      "perspective": "balance",
-      "kind": "exploit",
-      "score": 10.512,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
-    },
-    {
-      "id": "evo-player-09",
-      "title": "田间集体一键农事条（一键浇旱田 / 一键施农家肥 / 一键补种休耕田，消除移动端逐块点按疲劳）",
-      "perspective": "player",
-      "kind": "exploit",
-      "score": 10.241,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
-    },
-    {
       "id": "evo-balance-06",
       "title": "实装 S2 家庭联产承包责任制（contract_responsibility）分田包干到户定额与季末超产结算机制",
       "perspective": "balance",
       "kind": "explore",
-      "score": 8.4471,
+      "score": 9.6494,
       "deferReason": "file_conflict",
       "conflictWith": [
-        "evo-perf-09"
+        "evo-player-09"
       ],
       "conflictFiles": [
-        "src/ui/sheetViews.js"
+        "src/ui/controllers/drawerController.js"
       ]
-    },
-    {
-      "id": "evo-visual-11",
-      "title": "四季天幕与远山天际线水墨景深分层（季节/天气平滑插值，零阴影零透射）",
-      "perspective": "visual",
-      "kind": "explore",
-      "score": 7.0787,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
     },
     {
       "id": "evo-visual-10",
       "title": "成熟金穗摇曳微光与水车/水田生态微动精修（零 GC / 零新增 Draw Call）",
       "perspective": "visual",
       "kind": "explore",
-      "score": 6.8494,
+      "score": 7.8206,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-visual-12",
+      "title": "斜坡地块选中光环 polygonOffset 防埋地贴合与 390×844 竖屏底栏微抛光",
+      "perspective": "visual",
+      "kind": "exploit",
+      "score": 7.6334,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-balance-07",
+      "title": "补齐联产承包工坊 +15% 加工工分、油菜榨油增益（oilYieldBonus）及 S1→S2 过渡农作公社订单",
+      "perspective": "balance",
+      "kind": "exploit",
+      "score": 7.3083,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-perf-11",
+      "title": "样式表无损瘦身（129.24 KB 压降至 <=122 KB，去重媒体查询/死令牌与重复声明块）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "score": 6.6883,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -241,10 +242,10 @@
       "acceptedCount": 5,
       "revertedCount": 0,
       "lastPulledRound": 10,
-      "explorationBonus": 0.646,
+      "explorationBonus": 0.6543,
       "reworkPenalty": 0,
-      "rawUcb": 1.5744,
-      "ucbScore": 1.8106,
+      "rawUcb": 1.5827,
+      "ucbScore": 1.8201,
       "acceptRate": 1,
       "rank": 1
     },
@@ -259,52 +260,52 @@
       "acceptedCount": 9,
       "revertedCount": 0,
       "lastPulledRound": 10,
-      "explorationBonus": 0.5004,
+      "explorationBonus": 0.5068,
       "reworkPenalty": 0,
-      "rawUcb": 1.3347,
-      "ucbScore": 1.6951,
+      "rawUcb": 1.3411,
+      "ucbScore": 1.7032,
       "acceptRate": 1,
       "rank": 2
-    },
-    "player": {
-      "id": "player",
-      "name": "休闲玩家体验与留存",
-      "focus": "前 5 分钟爽感、目标引导、情绪价值、离线与日常循环",
-      "baseWeight": 1.24,
-      "pulls": 8,
-      "ewmaReward": 0.8287,
-      "reworkCount": 0,
-      "acceptedCount": 8,
-      "revertedCount": 0,
-      "lastPulledRound": 9,
-      "explorationBonus": 0.5275,
-      "reworkPenalty": 0,
-      "rawUcb": 1.3562,
-      "ucbScore": 1.6816,
-      "acceptRate": 1,
-      "rank": 3
     },
     "perf": {
       "id": "perf",
       "name": "工程性能与首屏加载",
       "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
-      "baseWeight": 1.24,
-      "pulls": 8,
-      "ewmaReward": 0.8222,
+      "baseWeight": 1.27,
+      "pulls": 9,
+      "ewmaReward": 0.7829,
       "reworkCount": 0,
-      "acceptedCount": 8,
+      "acceptedCount": 9,
       "revertedCount": 0,
-      "lastPulledRound": 10,
-      "explorationBonus": 0.5275,
+      "lastPulledRound": 11,
+      "explorationBonus": 0.5068,
       "reworkPenalty": 0,
-      "rawUcb": 1.3497,
-      "ucbScore": 1.6736,
+      "rawUcb": 1.2897,
+      "ucbScore": 1.638,
+      "acceptRate": 1,
+      "rank": 3
+    },
+    "player": {
+      "id": "player",
+      "name": "休闲玩家体验与留存",
+      "focus": "前 5 分钟爽感、目标引导、情绪价值、离线与日常循环",
+      "baseWeight": 1.3,
+      "pulls": 10,
+      "ewmaReward": 0.7602,
+      "reworkCount": 0,
+      "acceptedCount": 10,
+      "revertedCount": 0,
+      "lastPulledRound": 11,
+      "explorationBonus": 0.4832,
+      "reworkPenalty": 0,
+      "rawUcb": 1.2434,
+      "ucbScore": 1.6165,
       "acceptRate": 1,
       "rank": 4
     }
   },
   "committed": true,
   "verdict": "ACCEPT",
-  "totalDelta": 0.06,
-  "committedAt": "2026-12-27T10:35:12.750Z"
+  "totalDelta": 0.03,
+  "committedAt": "2026-12-27T11:03:54.498Z"
 }

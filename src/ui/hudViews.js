@@ -15,6 +15,7 @@ import {
   findRosterEntryForVillager
 } from '../engine/specialties.js';
 import { pickVillagerVoice, getVillagerVoiceOffset } from '../data/villagerVoices.js';
+import { getBatchFarmSummary } from '../engine/batchFarmOps.js';
 
 const VOICE_MOOD_COLORS = {
   cheerful: '#2f6a37',
@@ -265,10 +266,68 @@ export function renderTopHudHtml({
     </header>`;
 }
 
+const BATCH_CROP_ICON_IDS = new Set(['wheat', 'dwarf_wheat', 'rice', 'hybrid_rice', 'soybean']);
+
 /**
- * 2. 次级信息堆叠（仅含 室内返回条 OR 任务引导条 + 劳累一键休整；不含 Toast 与桌面镜头条）
+ * 2A. 田间集体一键农事条（一键浇旱田 / 一键施农家肥 / 一键补种休耕田）
+ * 三项均为 0 时自动收起返回空字符串，零遮挡 3D 视口且无需新增任何 CSS 规则。
  */
-export function renderSubHudHtml({ state, inMode, inTile, guide, guideCollapsed, tiredCount }) {
+export function renderBatchFarmBarHtml(state, { mobile = false } = {}) {
+  const summary = getBatchFarmSummary(state);
+  if (!summary.hasActionable) return '';
+
+  const btnBase = mobile
+    ? 'display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:4px 9px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.15;'
+    : 'display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.15;';
+  const btns = [];
+
+  if (summary.dryCount > 0) {
+    const canWaterNow = summary.waterableDryCount > 0;
+    const waterTitle = canWaterNow
+      ? `一键挑水浇灌 ${summary.waterableDryCount}/${summary.dryCount} 块旱田（每块 +24 墒情、+10 工分，耗驻地社员 8 体力）`
+      : `有 ${summary.dryCount} 块旱田缺水，请先派驻健康社员后再一键挑水`;
+    const waterStyle = `${btnBase}background:${canWaterNow ? '#e7f4f8' : '#f4efe6'};color:#174b5f;border:1px solid ${canWaterNow ? '#1f617a78' : '#1f617a40'};${canWaterNow ? '' : 'opacity:0.82;'}`;
+    btns.push(
+      `<button type="button" id="btn-batch-water" class="batch-farm-btn batch-water tabular" data-batch-farm-op="water" data-action="batch-farm-op" title="${escapeHtml(waterTitle)}" style="${waterStyle}">${icon('water-drop', { size: 12 })}<span>${mobile ? '浇旱' : '一键浇旱'}(${summary.dryCount})</span></button>`
+    );
+  }
+
+  if (summary.fertilizableCount > 0) {
+    const manureTitle = `一键给 ${summary.fertilizableCount} 块低地力熟田施农家肥（现有农家肥 ${summary.availableManure} 份，每块 +18 地力）`;
+    const manureStyle = `${btnBase}background:#eaf5ec;color:#225129;border:1px solid #2f6a3775;`;
+    btns.push(
+      `<button type="button" id="btn-batch-manure" class="batch-farm-btn batch-manure tabular" data-batch-farm-op="manure" data-action="batch-farm-op" title="${escapeHtml(manureTitle)}" style="${manureStyle}">${icon('manure-apply', { size: 12 })}<span>${mobile ? '施肥' : '一键施肥'}(${summary.fertilizableCount})</span></button>`
+    );
+  }
+
+  if (summary.fallowCount > 0 && summary.recommendedCropId) {
+    const cropIdSafe = escapeHtml(summary.recommendedCropId);
+    const cropNameSafe = escapeHtml(summary.recommendedCropName || '应季作');
+    const cropIcon = BATCH_CROP_ICON_IDS.has(summary.recommendedCropId)
+      ? `crop-${summary.recommendedCropId}`
+      : 'grain';
+    const sowTitle = `一键向 ${summary.fallowCount} 块休耕田补种应季推荐作物「${summary.recommendedCropName || summary.recommendedCropId}」`;
+    const sowStyle = `${btnBase}background:#fbf1dc;color:#7a4b06;border:1px solid #c88c227a;`;
+    const sowLabel = mobile
+      ? `补种(${summary.fallowCount})`
+      : `补种${cropNameSafe}(${summary.fallowCount})`;
+    btns.push(
+      `<button type="button" id="btn-batch-sow" class="batch-farm-btn batch-sow tabular" data-batch-farm-op="sow" data-action="batch-farm-op" data-crop="${cropIdSafe}" title="${escapeHtml(sowTitle)}" style="${sowStyle}">${icon(cropIcon, { size: 12 })}<span>${sowLabel}</span></button>`
+    );
+  }
+
+  if (btns.length === 0) return '';
+
+  return `
+      <div id="batch-farm-bar" class="batch-farm-bar" role="group" aria-label="田间集体一键农事" style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:4px 6px;border-radius:12px;background:#fbf5e9eb;border:1px solid #8a724f54;box-shadow:0 4px 14px #1d140a24;pointer-events:auto;touch-action:manipulation;width:fit-content;max-width:100%;">
+        ${btns.join('')}
+      </div>`;
+}
+
+/**
+ * 2. 次级信息堆叠（仅含 室内返回条 OR 任务引导条 + 劳累一键休整 + 室外集体一键农事条；不含 Toast 与桌面镜头条）
+ */
+export function renderSubHudHtml({ state, inMode, inTile, guide, guideCollapsed, tiredCount, mobile = false }) {
   let primaryBanner = '';
 
   if (inMode === 'interior') {
@@ -314,7 +373,9 @@ export function renderSubHudHtml({ state, inMode, inTile, guide, guideCollapsed,
       </button>`
     : '';
 
-  return `<div class="hud-sub-stack">${primaryBanner}${tiredChip}</div>`;
+  const batchFarmBar = inMode !== 'interior' ? renderBatchFarmBarHtml(state, { mobile }) : '';
+
+  return `<div class="hud-sub-stack">${primaryBanner}${tiredChip}${batchFarmBar}</div>`;
 }
 
 /**

@@ -129,13 +129,15 @@ export const CROPS = {
     fertilityDelta: -5,
     waterNeed: 0.8,
     droughtResist: 0.28,
-    terraceBonus: 1.2, // 喜湿坡梯田加成
-    workpointsBonus: 1.45, // 经济价值高，成熟附高额工分奖励
+    terraceBonus: 1.2, // 北岭梯田喜湿坡单产/品质 +20% 增益
+    workpointsBonus: 1.45, // 采茶炒青高工分加成（+45%）
     cashCrop: true,
+    specialtyKey: 'tea',
     specialtyGoodId: 'tea',
+    specialtyRatio: 0.055, // 茶粮折算炒青绿茶入集市特产库存比例
     eraBridge: 'S1_TO_S2',
     color: '#2e7d52',
-    desc: '江淮丘陵名优经济作物：春/夏/秋适种、适旱喜湿坡，明前谷雨与白露品质尤佳；成熟折算优质茶粮并获高额工分，直通自由集市高价行市。'
+    desc: '江淮丘陵名优经济作物：春/夏/秋适种、适旱喜湿坡，北岭梯田单产 +20%；采茶炒青高工分，收获直入自由集市特产库存。'
   }
 };
 

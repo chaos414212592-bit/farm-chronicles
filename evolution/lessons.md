@@ -56,3 +56,6 @@
 
 - **Round 11 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.06`，涉及任务：`evo-perf-09`(perf)、`evo-player-11`(player)、`evo-player-10`(player)）
   - Vite 构建层 AST 级裁剪 Three.js 未使用子系统与 GLSL 死分支可安全释放 ~20KB gzip；新增 UI 样式应复用既有芯片/行类，在 130KB CSS 门禁边缘实现 +14B 零膨胀交付。
+
+- **Round 12 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.03`，涉及任务：`evo-balance-05`(balance)、`evo-player-09`(player)、`evo-visual-11`(visual)）
+  - 实拍审计能精准暴露移动端真机细节(button:hover优先级覆盖.p1-tab-btn.active、390px下.v-card按钮换行); 后续轮次须配合CSS/gzip瘦身把总量压回410KB以下。

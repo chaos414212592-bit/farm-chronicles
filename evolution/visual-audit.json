@@ -1,19 +1,23 @@
 {
-  "timestamp": "2026-12-27T06:29:50Z",
-  "round": 10,
+  "timestamp": "2026-12-27T11:01:39Z",
+  "round": 12,
   "viewport": "1280x720 + 390x844",
   "consoleErrors": 0,
-  "score": 99,
+  "score": 100,
   "maxScore": 100,
-  "summary": "Final Round 10 dual-viewport live visual & WebGL verification: 0 console/WebGL/shader errors after lossless Three.js bundle optimization; AmbientLife3D birds & seasonal fireflies/petals visible over canal and village; build catalog equal-height card alignment (174.875px) verified; live Free Market 4th tab (updated to 4-column grid) and S2 Chronicle Almanac + 5 Reform Pioneer badges verified cleanly; mobile 390x844 portrait 0 overflow & >=36px touch targets.",
+  "summary": "Round 12 milestone dual-viewport live visual & WebGL verification: 0 console/WebGL/shader errors after Vite Three.js AST/GLSL pruning; seasonal sky dome + layered ink-wash distant mountain horizon verified seamlessly; 3D villager card seasonal voice quote strip & click cycling verified; desktop & compact mobile #batch-farm-bar verified with zero HUD occlusion; 2 live-discovered 390x844 drawer polish issues (ledger card action clipping & active P1 tab hover contrast) fixed immediately and re-verified cleanly with 0 defects.",
   "checks": {
     "canvasRendered": true,
     "skinnedVillagersVisible": true,
     "rainUmbrellasVisible": true,
     "handPaintedFoliageVisible": true,
     "ambientLife3dVisible": true,
+    "seasonalSkyAndInkMountains": true,
+    "villagerCardSeasonalVoices": true,
+    "batchFarmBarClean": true,
     "buildCatalogEqualHeight": true,
-    "freeMarketTabFunctional": true,
+    "freeMarketTabContrastClean": true,
+    "mobileLedgerCardNoClip": true,
     "s2BadgesAndAlmanacVisible": true,
     "s2BlueprintsVisible": true,
     "zeroConsoleAndWebglErrors": true,
@@ -24,6 +28,7 @@
   },
   "issues": [],
   "screenshots": [
-    "browser_evidence/ac8bf28e78c1cc5dcd1268c69b9bb6db/final_step_98.png"
+    "browser_evidence/ac8bf28e78c1cc5dcd1268c69b9bb6db/final_step_166.png",
+    "browser_evidence/ac8bf28e78c1cc5dcd1268c69b9bb6db/final_step_174.png"
   ]
 }

@@ -7,8 +7,11 @@ const BURST_EMIT_COUNT = 14;
 const WEATHER_COUNT = 160;
 const SMOKE_POOL_SIZE = 16;
 
-// 复用烟囱位置 scratch 向量，避免热循环堆分配
+// 复用烟囱位置 scratch 向量与静态临时色对象，避免热循环堆分配
 const _smokePosScratch = new THREE.Vector3();
+const _WHITE_COLOR = new THREE.Color(0xffffff);
+const _tmpBlendColor = new THREE.Color();
+const _atmosphereRefsOut = { near: null, far: null, skyDome: null };
 
 const BURST_PALETTES = {
   harvest: [0xffd447, 0xffb703, 0xfff3b0],
@@ -18,32 +21,158 @@ const BURST_PALETTES = {
   work:    [0xfff3d6, 0xffe0a3, 0xf7c873]
 };
 
+// 四季基准光影与江淮水墨景深调色（春岚青翠、夏黛浓荫、秋岚金赭、冬雾苍灰）
 const SEASON_THEMES = {
   '春': {
-    bg: 0xe2eef2, fogDens: 0.0022,
+    bg: 0xe2eef2, fog: 0xdcece9, skyDome: 0xe8f3f6,
+    mountainNear: 0x63907c, mountainFar: 0x95b6b4,
+    nearOpacity: 0.74, farOpacity: 0.50,
+    fogDens: 0.0022,
     hemiSky: 0xf4f9ff, hemiGround: 0x837252, hemiInt: 0.96,
     sunCol: 0xfff3dc, sunInt: 2.02,
     grass: 0xdff5be, foliageDeep: 0x457539, foliageMid: 0x629648, foliageWillow: 0x8cc25a
   },
   '夏': {
-    bg: 0xcce4f5, fogDens: 0.0021,
+    bg: 0xcce4f5, fog: 0xcde1ee, skyDome: 0xd2e8f8,
+    mountainNear: 0x467068, mountainFar: 0x7fa0ae,
+    nearOpacity: 0.78, farOpacity: 0.52,
+    fogDens: 0.0021,
     hemiSky: 0xe6f4ff, hemiGround: 0x726845, hemiInt: 0.95,
     sunCol: 0xfff6e0, sunInt: 2.15,
     grass: 0xf4fce8, foliageDeep: 0x3b6633, foliageMid: 0x527f3f, foliageWillow: 0x6f994d
   },
   '秋': {
-    bg: 0xecdcc4, fogDens: 0.0024,
+    bg: 0xecdcc4, fog: 0xe9d4b6, skyDome: 0xf2e3cc,
+    mountainNear: 0x9b7952, mountainFar: 0xc2aa8e,
+    nearOpacity: 0.74, farOpacity: 0.50,
+    fogDens: 0.0024,
     hemiSky: 0xfff1dc, hemiGround: 0x8c6e46, hemiInt: 0.92,
     sunCol: 0xffe0a8, sunInt: 1.98,
     grass: 0xead096, foliageDeep: 0x9c6a2b, foliageMid: 0xd28b2c, foliageWillow: 0xd9a83c
   },
   '冬': {
-    bg: 0xd8e3ec, fogDens: 0.0027,
+    bg: 0xd8e3ec, fog: 0xd5dfe8, skyDome: 0xdfe8f0,
+    mountainNear: 0x758592, mountainFar: 0xa8b5c0,
+    nearOpacity: 0.68, farOpacity: 0.45,
+    fogDens: 0.0027,
     hemiSky: 0xe6eff8, hemiGround: 0x82898f, hemiInt: 0.88,
     sunCol: 0xf0f5ff, sunInt: 1.65,
     grass: 0xdce6ee, foliageDeep: 0x556b58, foliageMid: 0x758578, foliageWillow: 0x9aa49c
   }
 };
+
+// 天气水墨覆层（晴/雨天烟墨/伏旱晴燥/瑞雪苍茫），在模块加载期一次性烘焙为静态 THREE.Color
+const WEATHER_OVERLAYS = {
+  clear: null,
+  rain: {
+    bg: 0xbccdd7, bgBlend: 0.78,
+    fog: 0xb6c7d1, fogBlend: 0.82,
+    skyDome: 0xc0d0da, skyBlend: 0.78,
+    mountainNear: 0x4e6068, nearBlend: 0.72,
+    mountainFar: 0x82959f, farBlend: 0.78,
+    nearOpacity: 0.78, farOpacity: 0.46,
+    fogDens: 0.0033,
+    hemiSky: 0xd6e4ec, hemiGround: 0x626b64, hemiInt: 0.86,
+    sunCol: 0xdce8f0, sunInt: 1.35
+  },
+  drought: {
+    bg: 0xebd8b8, bgBlend: 0.78,
+    fog: 0xe6cfa8, fogBlend: 0.82,
+    skyDome: 0xf0dec0, skyBlend: 0.78,
+    mountainNear: 0xa3855a, nearBlend: 0.68,
+    mountainFar: 0xcbb692, farBlend: 0.72,
+    nearOpacity: 0.70, farOpacity: 0.46,
+    fogDens: 0.0028,
+    hemiSky: 0xfff0d4, hemiGround: 0x99794c, hemiInt: 0.92,
+    sunCol: 0xffd796, sunInt: 2.30,
+    grass: 0xdcc088
+  },
+  snow: {
+    bg: 0xe1eaf2, bgBlend: 0.76,
+    fog: 0xdde7f0, fogBlend: 0.82,
+    skyDome: 0xe6eef6, skyBlend: 0.78,
+    mountainNear: 0x8697a6, nearBlend: 0.72,
+    mountainFar: 0xb9c7d3, farBlend: 0.78,
+    nearOpacity: 0.66, farOpacity: 0.42,
+    fogDens: 0.0031,
+    hemiSky: 0xecf3fa, hemiGround: 0x959ea6, hemiInt: 0.90,
+    sunCol: 0xf3f7ff, sunInt: 1.58
+  }
+};
+
+function makeBlendedColor(baseHex, targetHex, blend) {
+  const col = new THREE.Color(baseHex);
+  if (typeof targetHex === 'number' && blend > 0) {
+    _tmpBlendColor.setHex(targetHex);
+    col.lerp(_tmpBlendColor, blend);
+  }
+  return col;
+}
+
+function buildAtmospherePalette() {
+  const table = {};
+  const seasons = Object.keys(SEASON_THEMES);
+  const weathers = Object.keys(WEATHER_OVERLAYS);
+
+  for (let s = 0; s < seasons.length; s++) {
+    const season = seasons[s];
+    const base = SEASON_THEMES[season];
+    const byWeather = {};
+    for (let w = 0; w < weathers.length; w++) {
+      const wk = weathers[w];
+      const ov = WEATHER_OVERLAYS[wk];
+      byWeather[wk] = Object.freeze({
+        season,
+        weather: wk,
+        bg: ov ? makeBlendedColor(base.bg, ov.bg, ov.bgBlend) : new THREE.Color(base.bg),
+        fog: ov ? makeBlendedColor(base.fog, ov.fog, ov.fogBlend) : new THREE.Color(base.fog),
+        skyDome: ov ? makeBlendedColor(base.skyDome, ov.skyDome, ov.skyBlend) : new THREE.Color(base.skyDome),
+        mountainNear: ov
+          ? makeBlendedColor(base.mountainNear, ov.mountainNear, ov.nearBlend)
+          : new THREE.Color(base.mountainNear),
+        mountainFar: ov
+          ? makeBlendedColor(base.mountainFar, ov.mountainFar, ov.farBlend)
+          : new THREE.Color(base.mountainFar),
+        nearOpacity: ov ? ov.nearOpacity : base.nearOpacity,
+        farOpacity: ov ? ov.farOpacity : base.farOpacity,
+        fogDens: ov ? ov.fogDens : base.fogDens,
+        hemiSky: new THREE.Color(ov ? ov.hemiSky : base.hemiSky),
+        hemiGround: new THREE.Color(ov ? ov.hemiGround : base.hemiGround),
+        hemiInt: ov ? ov.hemiInt : base.hemiInt,
+        sunCol: new THREE.Color(ov ? ov.sunCol : base.sunCol),
+        sunInt: ov ? ov.sunInt : base.sunInt,
+        grassHex: ov && typeof ov.grass === 'number' ? ov.grass : base.grass,
+        foliageDeepHex: base.foliageDeep,
+        foliageMidHex: base.foliageMid,
+        foliageWillowHex: base.foliageWillow
+      });
+    }
+    table[season] = Object.freeze(byWeather);
+  }
+  return Object.freeze(table);
+}
+
+// 模块级预分配 4×4 静态色彩调色板（运行期严格零 new THREE.Color() 分配）
+export const ATMOSPHERE_PALETTE = buildAtmospherePalette();
+
+export function resolveAtmosphereWeatherKey(state, termIdx, season) {
+  const weatherStr = String((state && state.weather) || '');
+  if ((state && state.droughtActive) || /旱/.test(weatherStr)) {
+    return 'drought';
+  }
+  if (weatherStr === '喜雨' || /雨/.test(weatherStr)) {
+    return 'rain';
+  }
+  if (/雪/.test(weatherStr) || (season === '冬' && termIdx >= 19)) {
+    return 'snow';
+  }
+  return 'clear';
+}
+
+export function getAtmosphereTarget(season, weatherKey = 'clear') {
+  const bySeason = ATMOSPHERE_PALETTE[season] || ATMOSPHERE_PALETTE['春'];
+  return bySeason[weatherKey] || bySeason.clear;
+}
 
 export function createFallbackParticleSprite() {
   const c = document.createElement('canvas');
@@ -200,10 +329,9 @@ export const weatherAndFxMethods = {
     this._burstCursor = 0;
     this._burstDirty = false;
     const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
-    const white = new THREE.Color(0xffffff);
     for (let i = 0; i < BURST_POOL_SIZE; i++) {
       this.burstMesh.setMatrixAt(i, zeroMat);
-      this.burstMesh.setColorAt(i, white);
+      this.burstMesh.setColorAt(i, _WHITE_COLOR);
       this._burstSlots.push({
         active: false,
         age: 1,
@@ -342,82 +470,161 @@ export const weatherAndFxMethods = {
     this.renderer.shadowMap.needsUpdate = true;
   },
 
-  _applyWeatherLighting(state) {
-    const termIdx = (((state.termIndex || 0) % 24) + 24) % 24;
-    const term = getSolarTerm(termIdx);
-    const season = term ? term.season : (isWinterTerm(termIdx) ? '冬' : '春');
-    const base = SEASON_THEMES[season] || SEASON_THEMES['春'];
+  _resolveAtmosphereRefs() {
+    let mountainMats = (this.animRefs && this.animRefs.distantMountainMats) || null;
+    let skyDomeMat = (this.animRefs && this.animRefs.skyDomeMat) || null;
 
-    let bg = base.bg;
-    let fogDens = base.fogDens;
-    let hemiSky = base.hemiSky;
-    let hemiGround = base.hemiGround;
-    let hemiInt = base.hemiInt;
-    let sunCol = base.sunCol;
-    let sunInt = base.sunInt;
-    let grassCol = base.grass;
-
-    if (state.droughtActive) {
-      bg = 0xebd8b8;
-      fogDens = 0.0028;
-      hemiSky = 0xfff0d4;
-      hemiGround = 0x99794c;
-      hemiInt = 0.92;
-      sunCol = 0xffd796;
-      sunInt = 2.30;
-      grassCol = 0xdcc088;
-    } else if (state.weather === '喜雨') {
-      bg = 0xc0d2dc;
-      fogDens = 0.0033;
-      hemiSky = 0xd6e4ec;
-      hemiGround = 0x626b64;
-      hemiInt = 0.86;
-      sunCol = 0xdce8f0;
-      sunInt = 1.35;
+    if (!mountainMats && this.mats && this.mats.distantMountainMats) {
+      mountainMats = this.mats.distantMountainMats;
+    }
+    if (!skyDomeMat && this.mats && this.mats.skyDomeMat) {
+      skyDomeMat = this.mats.skyDomeMat;
     }
 
+    if ((!mountainMats || !skyDomeMat) && this.worldRoot && typeof this.worldRoot.getObjectByName === 'function') {
+      const plinth = this.worldRoot.getObjectByName('MuseumDioramaPlinth');
+      if (plinth && plinth.userData) {
+        if (!mountainMats && plinth.userData.distantMountainMats) {
+          mountainMats = plinth.userData.distantMountainMats;
+        }
+        if (!skyDomeMat && plinth.userData.skyDomeMat) {
+          skyDomeMat = plinth.userData.skyDomeMat;
+        }
+      }
+    }
+
+    if (this.animRefs && typeof this.animRefs === 'object') {
+      if (mountainMats && !this.animRefs.distantMountainMats) {
+        this.animRefs.distantMountainMats = mountainMats;
+      }
+      if (skyDomeMat && !this.animRefs.skyDomeMat) {
+        this.animRefs.skyDomeMat = skyDomeMat;
+      }
+    }
+
+    let nearMat = null;
+    let farMat = null;
+    if (Array.isArray(mountainMats)) {
+      nearMat = mountainMats[0] || null;
+      farMat = mountainMats[1] || null;
+    } else if (mountainMats && typeof mountainMats === 'object') {
+      nearMat = mountainMats.near || null;
+      farMat = mountainMats.far || null;
+    }
+
+    _atmosphereRefsOut.near = nearMat;
+    _atmosphereRefsOut.far = farMat;
+    _atmosphereRefsOut.skyDome = skyDomeMat;
+    return _atmosphereRefsOut;
+  },
+
+  _applyWeatherLighting(state) {
+    const safeState = state || {};
+    const termIdx = (((safeState.termIndex || 0) % 24) + 24) % 24;
+    const term = getSolarTerm(termIdx);
+    const season = term ? term.season : (isWinterTerm(termIdx) ? '冬' : '春');
+    const weatherKey = resolveAtmosphereWeatherKey(safeState, termIdx, season);
+    const target = getAtmosphereTarget(season, weatherKey);
+
     // 原地微调共享材质季节色相（保留常青松柏与竹林，0 重建开销）
-    if (this.mats.grass) this.mats.grass.color.setHex(grassCol);
-    if (this.mats.foliageDeep) this.mats.foliageDeep.color.setHex(base.foliageDeep);
-    if (this.mats.foliageMid) this.mats.foliageMid.color.setHex(base.foliageMid);
-    if (this.mats.foliageWillow) this.mats.foliageWillow.color.setHex(base.foliageWillow);
+    if (this.mats) {
+      if (this.mats.grass && this.mats.grass.color) this.mats.grass.color.setHex(target.grassHex);
+      if (this.mats.foliageDeep && this.mats.foliageDeep.color) this.mats.foliageDeep.color.setHex(target.foliageDeepHex);
+      if (this.mats.foliageMid && this.mats.foliageMid.color) this.mats.foliageMid.color.setHex(target.foliageMidHex);
+      if (this.mats.foliageWillow && this.mats.foliageWillow.color) this.mats.foliageWillow.color.setHex(target.foliageWillowHex);
+    }
 
     this._currentSeason = season;
-    this._isRainyWeather = state.weather === '喜雨';
-    this._isDroughtWeather = Boolean(state.droughtActive);
+    this._currentWeatherKey = weatherKey;
+    this._isRainyWeather = weatherKey === 'rain';
+    this._isDroughtWeather = weatherKey === 'drought';
 
     if (this.blossomGroup) this.blossomGroup.visible = (season === '春');
     if (this.snowCapGroup) this.snowCapGroup.visible = (season === '冬');
 
-    this._lightTarget = {
-      bg: new THREE.Color(bg),
-      hemiSky: new THREE.Color(hemiSky),
-      hemiGround: new THREE.Color(hemiGround),
-      sunCol: new THREE.Color(sunCol),
-      fogDens,
-      hemiInt,
-      sunInt
-    };
+    // 直接引用模块级预分配静态调色条目（零 new THREE.Color / 零堆分配）
+    this._lightTarget = target;
+    const atmo = this._resolveAtmosphereRefs();
 
     if (!this._lightInitialized) {
       this._lightInitialized = true;
-      this.outdoorScene.background.copy(this._lightTarget.bg);
-      this.outdoorScene.fog.color.copy(this._lightTarget.bg);
-      this.outdoorScene.fog.density = fogDens;
-      this.hemiLight.color.copy(this._lightTarget.hemiSky);
-      this.hemiLight.groundColor.copy(this._lightTarget.hemiGround);
-      this.hemiLight.intensity = hemiInt;
-      this.sunLight.color.copy(this._lightTarget.sunCol);
-      this.sunLight.intensity = sunInt;
+      if (this.outdoorScene && this.outdoorScene.background && this.outdoorScene.background.isColor) {
+        this.outdoorScene.background.copy(target.bg);
+      }
+      if (this.outdoorScene && this.outdoorScene.fog) {
+        if (this.outdoorScene.fog.color && this.outdoorScene.fog.color.isColor) {
+          this.outdoorScene.fog.color.copy(target.fog);
+        }
+        if (typeof this.outdoorScene.fog.density === 'number') {
+          this.outdoorScene.fog.density = target.fogDens;
+        }
+      }
+      if (this.hemiLight) {
+        if (this.hemiLight.color) this.hemiLight.color.copy(target.hemiSky);
+        if (this.hemiLight.groundColor) this.hemiLight.groundColor.copy(target.hemiGround);
+        this.hemiLight.intensity = target.hemiInt;
+      }
+      if (this.sunLight) {
+        if (this.sunLight.color) this.sunLight.color.copy(target.sunCol);
+        this.sunLight.intensity = target.sunInt;
+      }
+      if (atmo.skyDome && atmo.skyDome.color) {
+        atmo.skyDome.color.copy(target.skyDome);
+      }
+      if (atmo.near && atmo.near.color) {
+        atmo.near.color.copy(target.mountainNear);
+        if (typeof atmo.near.opacity === 'number') atmo.near.opacity = target.nearOpacity;
+      }
+      if (atmo.far && atmo.far.color) {
+        atmo.far.color.copy(target.mountainFar);
+        if (typeof atmo.far.opacity === 'number') atmo.far.opacity = target.farOpacity;
+      }
+      if (this.mats && this.mats.distantHill && this.mats.distantHill.color) {
+        this.mats.distantHill.color.copy(target.mountainFar);
+      }
+      this._boundSkyDomeMat = atmo.skyDome;
+      this._boundNearMountainMat = atmo.near;
+      this._boundFarMountainMat = atmo.far;
+    } else {
+      // 地形重建产生新天幕/远山材质实例时无缝承接上一帧色值，避免单帧跳色
+      if (atmo.skyDome && atmo.skyDome !== this._boundSkyDomeMat) {
+        if (atmo.skyDome.color) {
+          const prevSky = this._boundSkyDomeMat && this._boundSkyDomeMat.color;
+          atmo.skyDome.color.copy(prevSky || target.skyDome);
+        }
+        this._boundSkyDomeMat = atmo.skyDome;
+      }
+      if (atmo.near && atmo.near !== this._boundNearMountainMat) {
+        if (atmo.near.color) {
+          const prevNear = this._boundNearMountainMat && this._boundNearMountainMat.color;
+          atmo.near.color.copy(prevNear || target.mountainNear);
+        }
+        if (typeof atmo.near.opacity === 'number') {
+          const prevOp = this._boundNearMountainMat && this._boundNearMountainMat.opacity;
+          atmo.near.opacity = Number.isFinite(prevOp) ? prevOp : target.nearOpacity;
+        }
+        this._boundNearMountainMat = atmo.near;
+      }
+      if (atmo.far && atmo.far !== this._boundFarMountainMat) {
+        if (atmo.far.color) {
+          const prevFar = this._boundFarMountainMat && this._boundFarMountainMat.color;
+          atmo.far.color.copy(prevFar || target.mountainFar);
+        }
+        if (typeof atmo.far.opacity === 'number') {
+          const prevOp = this._boundFarMountainMat && this._boundFarMountainMat.opacity;
+          atmo.far.opacity = Number.isFinite(prevOp) ? prevOp : target.farOpacity;
+        }
+        this._boundFarMountainMat = atmo.far;
+      }
     }
 
     // 切换单 Draw Call 天气粒子模式
     let nextMode = 'none';
-    if (state.weather === '喜雨') {
+    if (weatherKey === 'rain') {
       nextMode = 'rain';
-    } else if (state.droughtActive) {
+    } else if (weatherKey === 'drought') {
       nextMode = 'dust';
-    } else if (termIdx >= 19) {
+    } else if (weatherKey === 'snow') {
       nextMode = 'snow';
     } else if (season === '春') {
       nextMode = 'petals';
@@ -428,6 +635,7 @@ export const weatherAndFxMethods = {
   _setWeatherMode(mode) {
     if (this.weatherMode === mode) return;
     this.weatherMode = mode;
+    if (!this.weatherPoints || !this.weatherMat) return;
     if (mode === 'none') {
       this.weatherPoints.visible = false;
       return;
@@ -459,17 +667,53 @@ export const weatherAndFxMethods = {
   },
 
   _updateLightingLerp(dt) {
-    if (!this._lightTarget) return;
-    const lk = 1 - Math.exp(-3.2 * dt);
+    const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0;
+    if (!this._lightTarget || safeDt <= 0) return;
+    const lk = 1 - Math.exp(-3.2 * safeDt);
     const t = this._lightTarget;
-    this.outdoorScene.background.lerp(t.bg, lk);
-    this.outdoorScene.fog.color.lerp(t.bg, lk);
-    this.outdoorScene.fog.density += (t.fogDens - this.outdoorScene.fog.density) * lk;
-    this.hemiLight.color.lerp(t.hemiSky, lk);
-    this.hemiLight.groundColor.lerp(t.hemiGround, lk);
-    this.hemiLight.intensity += (t.hemiInt - this.hemiLight.intensity) * lk;
-    this.sunLight.color.lerp(t.sunCol, lk);
-    this.sunLight.intensity += (t.sunInt - this.sunLight.intensity) * lk;
+
+    if (this.outdoorScene) {
+      if (this.outdoorScene.background && this.outdoorScene.background.isColor) {
+        this.outdoorScene.background.lerp(t.bg, lk);
+      }
+      if (this.outdoorScene.fog) {
+        if (this.outdoorScene.fog.color && this.outdoorScene.fog.color.isColor) {
+          this.outdoorScene.fog.color.lerp(t.fog, lk);
+        }
+        if (typeof this.outdoorScene.fog.density === 'number') {
+          this.outdoorScene.fog.density += (t.fogDens - this.outdoorScene.fog.density) * lk;
+        }
+      }
+    }
+    if (this.hemiLight) {
+      if (this.hemiLight.color) this.hemiLight.color.lerp(t.hemiSky, lk);
+      if (this.hemiLight.groundColor) this.hemiLight.groundColor.lerp(t.hemiGround, lk);
+      this.hemiLight.intensity += (t.hemiInt - this.hemiLight.intensity) * lk;
+    }
+    if (this.sunLight) {
+      if (this.sunLight.color) this.sunLight.color.lerp(t.sunCol, lk);
+      this.sunLight.intensity += (t.sunInt - this.sunLight.intensity) * lk;
+    }
+
+    const atmo = this._resolveAtmosphereRefs();
+    if (atmo.skyDome && atmo.skyDome.color) {
+      atmo.skyDome.color.lerp(t.skyDome, lk);
+    }
+    if (atmo.near && atmo.near.color) {
+      atmo.near.color.lerp(t.mountainNear, lk);
+      if (typeof atmo.near.opacity === 'number') {
+        atmo.near.opacity += (t.nearOpacity - atmo.near.opacity) * lk;
+      }
+    }
+    if (atmo.far && atmo.far.color) {
+      atmo.far.color.lerp(t.mountainFar, lk);
+      if (typeof atmo.far.opacity === 'number') {
+        atmo.far.opacity += (t.farOpacity - atmo.far.opacity) * lk;
+      }
+    }
+    if (this.mats && this.mats.distantHill && this.mats.distantHill.color) {
+      this.mats.distantHill.color.lerp(t.mountainFar, lk);
+    }
   },
 
   _getWarmGlowBoost() {

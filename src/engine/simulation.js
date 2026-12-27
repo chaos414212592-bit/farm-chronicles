@@ -16,6 +16,7 @@ import {
   getLegacyBonuses
 } from './legacy.js';
 import { getFestivalBonuses } from './solarFestivals.js';
+import { addMarketSpecialtyStock } from './market.js';
 import {
   addChronicle,
   pushFeedback,
@@ -178,6 +179,15 @@ export function startLaborContest(state, tileId) {
 
 // ===== 作物产量计算与收割 =====
 
+function isTerraceTile(tile) {
+  if (!tile) return false;
+  if (tile.soilType === 'terrace' || tile.type === 'terrace') return true;
+  if (tile.terrain === 'terrace' || tile.terrain === 'north_hill' || tile.terrain === 'hillside') return true;
+  if (tile.zone === 'north_hill' || tile.region === 'north_hill') return true;
+  const tags = tile.terrainTags || tile.tags;
+  return Array.isArray(tags) && (tags.includes('terrace') || tags.includes('north_hill'));
+}
+
 export function computeCropYieldBreakdown(state, tile, crop) {
   const tags = [];
 
@@ -197,7 +207,7 @@ export function computeCropYieldBreakdown(state, tile, crop) {
   // 墒情系数
   let fMoisture = 1.0;
   if (tile.moisture < 30) {
-    const resist = (crop.droughtResist || 0) + (tile.soilType === 'terrace' ? 0.25 : 0);
+    const resist = (crop.droughtResist || 0) + (isTerraceTile(tile) ? 0.25 : 0);
     fMoisture = Math.min(1.0, 0.65 + resist * 0.35);
   } else if (tile.moisture < 45) {
     fMoisture = 0.88;
@@ -210,6 +220,9 @@ export function computeCropYieldBreakdown(state, tile, crop) {
 
   const fPaddy = (tile.soilType === 'paddy' && crop.paddyBonus) ? crop.paddyBonus : 1.0;
   if (fPaddy !== 1.0) tags.push(`水田+${Math.round((fPaddy - 1) * 100)}%`);
+
+  const fTerrace = (isTerraceTile(tile) && crop.terraceBonus > 1) ? crop.terraceBonus : 1.0;
+  if (fTerrace !== 1.0) tags.push(`梯田+${Math.round((fTerrace - 1) * 100)}%`);
 
   const fMorale = state.morale >= 80 ? 1.08 : state.morale < 40 ? 0.88 : 1.0;
   if (fMorale > 1.0) tags.push('高士气+8%');
@@ -257,7 +270,7 @@ export function computeCropYieldBreakdown(state, tile, crop) {
   if (festYieldBonus > 0) tags.push(`节气盛事+${Math.round(festYieldBonus * 100)}%`);
 
   const total = Math.round(
-    crop.baseYield * fFertility * fMoisture * fTiming * fPaddy * fMorale * fTechHouse * fGranary
+    crop.baseYield * fFertility * fMoisture * fTiming * fPaddy * fTerrace * fMorale * fTechHouse * fGranary
       * fTractorAura * fContractTech * fSpecialty * fCanalPaddy * fBasket * legacyYieldMult * fFestYield
   );
   return { total, tags };
@@ -286,18 +299,38 @@ export function harvestField(state, tile) {
   }
   tile.fertility = Math.max(15, Math.min(100, tile.fertility + fertDelta));
 
-  // 收获记工分（12m 内晒谷石碾场光环 +15% + 记分员特长 + 节气盛事）
+  // 收获记工分（12m 内晒谷石碾场光环 +15% + 作物采摘高工分加成 + 记分员特长 + 节气盛事）
   const baseHarvestWp = Math.max(3, Math.round(yieldAmount * 0.016));
   const hasThreshing = Boolean(tile.synergies && tile.synergies.threshing);
+  const cropWpMult = (Number.isFinite(crop.workpointsBonus) && crop.workpointsBonus > 0) ? crop.workpointsBonus : 1.0;
   const scorerBonus = getTeamSpecialtyBonus(state, 'harvestWp').value; // 社员特长：记分员
   const festWpBonus = getFestivalBonuses(state).workpointsBonus || 0;
   const harvestWp = Math.round(
-    (hasThreshing ? Math.round(baseHarvestWp * 1.15) : baseHarvestWp) * (1 + scorerBonus + festWpBonus)
+    (hasThreshing ? Math.round(baseHarvestWp * 1.15) : baseHarvestWp) * cropWpMult * (1 + scorerBonus + festWpBonus)
   );
-  state.workpoints += harvestWp;
-  state.seasonWorkpoints += harvestWp;
+  state.workpoints = (Number.isFinite(Number(state.workpoints)) ? Number(state.workpoints) : 0) + harvestWp;
+  state.seasonWorkpoints = (Number.isFinite(Number(state.seasonWorkpoints)) ? Number(state.seasonWorkpoints) : 0) + harvestWp;
 
   pushFeedback(state, { type: 'harvest', tileId: tile.id, text: `+${yieldAmount}斤`, tone: 'grain' });
+
+  // 经济特产作物（如江南绿茶）：收获自动折算直入自由集市特产库存
+  const specialtyKey = crop.specialtyKey || crop.specialtyGoodId;
+  let specialtyAdded = 0;
+  if (specialtyKey) {
+    const ratio = (Number.isFinite(crop.specialtyRatio) && crop.specialtyRatio > 0) ? crop.specialtyRatio : 0.055;
+    const rawQty = Math.max(4, Math.round(yieldAmount * ratio));
+    const stockRes = addMarketSpecialtyStock(state, specialtyKey, rawQty);
+    if (stockRes && stockRes.ok) {
+      specialtyAdded = stockRes.added;
+      const specLabel = specialtyKey === 'tea' ? '绿茶' : crop.shortName;
+      pushFeedback(state, {
+        type: 'market_specialty',
+        tileId: tile.id,
+        text: `${specLabel}入集市特产库 +${specialtyAdded}斤`,
+        tone: 'gold'
+      });
+    }
+  }
 
   if (crop.id === 'hybrid_rice') {
     state.hybridRiceHarvested += 1;
@@ -309,7 +342,10 @@ export function harvestField(state, tile) {
   const fertNote = fertDelta > 0
     ? `土壤地力恢复 +${fertDelta}`
     : `地力 ${fertDelta}`;
-  let toastMsg = `「${tile.name}」喜收 ${crop.shortName} ${yieldAmount} 斤（${fertNote}，工分 +${harvestWp}）！`;
+  const specialtyNote = specialtyAdded > 0
+    ? `，${specialtyKey === 'tea' ? '绿茶' : crop.shortName}入集市特产库 +${specialtyAdded} 斤`
+    : '';
+  let toastMsg = `「${tile.name}」喜收 ${crop.shortName} ${yieldAmount} 斤（${fertNote}，工分 +${harvestWp}${specialtyNote}）！`;
 
   const winterBlocked = isWinterTerm(state.termIndex) && !crop.isWinterHardy;
   if (!winterBlocked && tile.fertility >= 35) {
@@ -322,7 +358,7 @@ export function harvestField(state, tile) {
     const haltNote = winterBlocked
       ? '冬闲停播：天寒暂停自动连播，可改种冬小麦或冬修水利'
       : '地力不足停播：地力低于 35，请施农家肥或改种大豆绿肥养地';
-    toastMsg = `「${tile.name}」喜收 ${crop.shortName} ${yieldAmount} 斤，${haltNote}！`;
+    toastMsg = `「${tile.name}」喜收 ${crop.shortName} ${yieldAmount} 斤${specialtyNote}，${haltNote}！`;
   }
   state.lastToast = toastMsg;
 
@@ -469,7 +505,11 @@ export function tickDay(state, rng = Math.random) {
         tile.kind === 'bamboo_shop'
       );
       const marketAuraBoost = (isMarketBoostedTile && tile.synergies && tile.synergies.market) ? 1.10 : 1.0;
-      const pts = (basePts / DAYS_PER_TERM) * (isContestTarget ? 1.2 : 1.0) * marketAuraBoost;
+      const fieldCrop = (!isProject && tile.kind === 'field' && tile.cropId) ? CROPS[tile.cropId] : null;
+      const cropWpBoost = (fieldCrop && Number.isFinite(fieldCrop.workpointsBonus) && fieldCrop.workpointsBonus > 0)
+        ? fieldCrop.workpointsBonus
+        : 1.0;
+      const pts = (basePts / DAYS_PER_TERM) * (isContestTarget ? 1.2 : 1.0) * marketAuraBoost * cropWpBoost;
       v.workpoints += pts;
       state.workpoints += pts;
       state.seasonWorkpoints += pts;

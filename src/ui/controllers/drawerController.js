@@ -33,8 +33,13 @@ import {
 } from '../../engine/solarFestivals.js';
 import { resolveVillagerStory } from '../../engine/villagerStories.js';
 import { ensureMarketState } from '../../engine/market.js';
+import {
+  batchWaterDryFields,
+  batchManureFields,
+  batchSowFallowFields
+} from '../../engine/batchFarmOps.js';
 import { sfx } from '../sound.js';
-import { resolveInitialGuideCollapsed } from '../hudViews.js';
+import { resolveInitialGuideCollapsed, renderBatchFarmBarHtml } from '../hudViews.js';
 import { launchFlyingTokens, triggerSealStamp } from '../fxJuice.js';
 import { handleP1Action } from '../p1Views.js';
 import { handleMarketAction } from '../marketView.js';
@@ -196,6 +201,73 @@ export function createDrawerController(ctx) {
         ctx.feedback.handleSimAction(built || { ok: false, msg: '暂未达到时代传承条件' });
       }
     }
+    ctx.saveState();
+    ctx.renderHud();
+    return true;
+  }
+
+  function refreshLiveBatchFarmBar(state) {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+    const bar = document.getElementById('batch-farm-bar');
+    if (!bar) return;
+    const mobile = Boolean(ctx.isMobileViewport && ctx.isMobileViewport());
+    const nextHtml = renderBatchFarmBarHtml(state, { mobile });
+    if (nextHtml) {
+      bar.outerHTML = nextHtml.trim();
+    } else if (typeof bar.remove === 'function') {
+      bar.remove();
+    }
+  }
+
+  function executeBatchFarmOp(op, el) {
+    const state = ctx.getState();
+    let res = null;
+    let burstKind = 'work';
+    let playSound = () => sfx.tap();
+
+    if (op === 'water') {
+      res = batchWaterDryFields(state);
+      burstKind = 'water';
+      playSound = () => sfx.water();
+    } else if (op === 'manure') {
+      res = batchManureFields(state);
+      burstKind = 'manure';
+      playSound = () => sfx.manure();
+    } else if (op === 'sow') {
+      const cropId = el && el.dataset && el.dataset.crop ? el.dataset.crop : undefined;
+      res = batchSowFallowFields(state, cropId);
+      burstKind = 'work';
+      playSound = () => sfx.plant();
+    } else {
+      return null;
+    }
+
+    haptic(12);
+    if (ctx.feedback.handleSimAction(res, {
+      onOk: (r, drained) => {
+        playSound();
+        const world3d = ctx.getWorld3d && ctx.getWorld3d();
+        if (world3d && typeof world3d.spawnBurst === 'function' && Array.isArray(r?.affectedTileIds)) {
+          r.affectedTileIds.slice(0, 6).forEach((tid) => {
+            if (!drained || !drained.burstKeys || !drained.burstKeys.has(`${tid}:${burstKind}`)) {
+              world3d.spawnBurst(tid, burstKind);
+            }
+          });
+        }
+      }
+    })) {
+      ctx.markDirty();
+      refreshLiveBatchFarmBar(state);
+    }
+    return res;
+  }
+
+  function handleBatchFarmClick(e) {
+    const batchEl = e && e.target && e.target.closest && e.target.closest('[data-batch-farm-op]');
+    if (!batchEl || batchEl.disabled) return false;
+    const op = batchEl.dataset ? batchEl.dataset.batchFarmOp : '';
+    const res = executeBatchFarmOp(op, batchEl);
+    if (!res) return false;
     ctx.saveState();
     ctx.renderHud();
     return true;
@@ -493,6 +565,12 @@ export function createDrawerController(ctx) {
         ctx.markDirty();
         return 'save';
       }
+      case 'batch-farm-op': {
+        const op = el && el.dataset ? el.dataset.batchFarmOp : '';
+        const res = executeBatchFarmOp(op, el);
+        if (!res) return 'unhandled';
+        return 'save';
+      }
       default:
         return 'unhandled';
     }
@@ -559,6 +637,7 @@ export function createDrawerController(ctx) {
     handleP1Click,
     handleMarketClick,
     handleP2Click,
+    handleBatchFarmClick,
     handleSimActionClick,
     handleKeydown
   };

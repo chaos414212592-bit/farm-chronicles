@@ -15,7 +15,7 @@
 
 import { getSolarTerm } from '../data/solarTerms.js';
 import { ensureProcessingState, getGrainSafetyReserve } from './processing.js';
-import { pushFeedback } from './simulation.js';
+import { pushFeedback } from './sim/simCore.js';
 
 export const MARKET_MIN_MULTIPLIER = 0.80;
 export const MARKET_MAX_MULTIPLIER = 1.35;
@@ -274,7 +274,11 @@ export function ensureMarketState(state) {
   if (!m.specialtyStock || typeof m.specialtyStock !== 'object' || Array.isArray(m.specialtyStock)) {
     m.specialtyStock = {};
   }
-  m.specialtyStock.tea = clampNonNegInt(m.specialtyStock.tea);
+  for (const id of MARKET_ITEM_IDS) {
+    if (MARKET_ITEMS[id].source === 'specialty') {
+      m.specialtyStock[id] = clampNonNegInt(m.specialtyStock[id]);
+    }
+  }
 
   m.totalWorkpointsEarned = clampNonNegInt(m.totalWorkpointsEarned);
   m.totalWorkpointsSpent = clampNonNegInt(m.totalWorkpointsSpent);
@@ -285,20 +289,30 @@ export function ensureMarketState(state) {
   return state;
 }
 
-/** 增加经济作物特产库存（如收获江南绿茶后供自由集市售卖） */
+/** 增加经济作物特产库存（如收获江南绿茶后供自由集市售卖，自动初始化 state.market 且防 NaN） */
 export function addMarketSpecialtyStock(state, itemId, amount) {
+  if (!state || typeof state !== 'object') {
+    return { ok: false, itemId: itemId || '', added: 0, stock: 0 };
+  }
   ensureMarketState(state);
   const item = MARKET_ITEMS[itemId];
+  const current = item && item.source === 'specialty'
+    ? clampNonNegInt(state.market.specialtyStock[itemId])
+    : 0;
   const qty = clampNonNegInt(amount);
   if (!item || item.source !== 'specialty' || qty <= 0) {
-    return { ok: false, added: 0, stock: 0 };
+    if (item && item.source === 'specialty') {
+      state.market.specialtyStock[itemId] = current;
+    }
+    return { ok: false, itemId: itemId || '', added: 0, stock: current };
   }
-  state.market.specialtyStock[itemId] = (state.market.specialtyStock[itemId] || 0) + qty;
+  const next = current + qty;
+  state.market.specialtyStock[itemId] = next;
   return {
     ok: true,
     itemId,
     added: qty,
-    stock: state.market.specialtyStock[itemId]
+    stock: next
   };
 }
 
@@ -650,8 +664,8 @@ export function sellMarketItem(state, itemId, qty) {
   const workpoints = Math.max(1, Math.round(baseWp * (1 + totalBonusRate)));
 
   deductItemStock(state, def, sellQty);
-  state.workpoints = (state.workpoints || 0) + workpoints;
-  state.seasonWorkpoints = (state.seasonWorkpoints || 0) + workpoints;
+  state.workpoints = (Number.isFinite(Number(state.workpoints)) ? Number(state.workpoints) : 0) + workpoints;
+  state.seasonWorkpoints = (Number.isFinite(Number(state.seasonWorkpoints)) ? Number(state.seasonWorkpoints) : 0) + workpoints;
 
   state.market.soldThisTerm[itemId] += sellQty;
   state.market.soldLifetime[itemId] += sellQty;

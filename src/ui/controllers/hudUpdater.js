@@ -17,6 +17,7 @@ import {
   getPopulationSummary,
   getDormStats
 } from '../../engine/simulation.js';
+import { getBatchFarmSummary } from '../../engine/batchFarmOps.js';
 import { getEntityWorldPos } from '../../world3d/TerrainAndFoliage.js';
 import { sfx } from '../sound.js';
 import { seasonKey } from '../icons.js';
@@ -253,13 +254,16 @@ export function createHudUpdater(ctx) {
 
     // 3. 次级悬浮条（建造/搬迁时自动收敛隐藏，让出全部顶部视野）
     const hideSubInBuild = placementActive;
-    const subKey = `${mobile}|${hideSubInBuild}|${guideCollapsed}|${inMode}|${inTileId}|${state.buildingLevels?.[inTileId] || 1}|${guide.step}|${guide.contextKind || ''}|${guide.actionDrawer || ''}|${guide.actionTab || ''}|${guide.title || ''}|${guide.focusTileId || ''}|${tired.length}`;
+    const batchSum = inMode ? null : getBatchFarmSummary(state);
+    const batchKey = batchSum ? `${batchSum.dryCount}|${batchSum.waterableDryCount}|${batchSum.fertilizableCount}|${batchSum.fallowCount}|${batchSum.recommendedCropId || ''}` : '';
+    const subKey = `${mobile}|${hideSubInBuild}|${guideCollapsed}|${inMode}|${inTileId}|${state.buildingLevels?.[inTileId] || 1}|${guide.step}|${guide.contextKind || ''}|${guide.actionDrawer || ''}|${guide.actionTab || ''}|${guide.title || ''}|${guide.focusTileId || ''}|${tired.length}|${batchKey}`;
     if (subKey !== mountKeys.sub) {
       mountKeys.sub = subKey;
       mounts.sub.innerHTML = hideSubInBuild ? '' : renderSubHudHtml({
         state,
         inMode,
         inTile,
+        mobile,
         guide,
         guideCollapsed,
         tiredCount: tired.length

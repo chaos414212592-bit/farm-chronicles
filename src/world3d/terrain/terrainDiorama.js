@@ -301,10 +301,141 @@ export function buildTerrainSurfaceMesh(mats, mapW, mapD, segX, segZ, villageAnc
   return terrain;
 }
 
+let _sharedDistantMountainGeo = null;
+let _sharedSkyDomeGeo = null;
+
+/**
+ * 共享低面数双层江淮水墨远山合并几何体（Group 0 = 远黛，Group 1 = 近岭，画家序确保近岭自然叠加于远黛之前）
+ */
+export function getSharedDistantMountainGeometry() {
+  if (_sharedDistantMountainGeo) return _sharedDistantMountainGeo;
+
+  const hillPos = [];
+  const hillCol = [];
+  const hillIdx = [];
+  const ringSegs = 64;
+  // 先绘制远黛再绘制近岭，使半透明水墨层次从内向外正确叠压
+  const rings = [
+    {
+      rBase: 268,
+      yBase: -14.0,
+      amp: 23.0,
+      bias: 12.2,
+      phase: 1.9,
+      minPeak: 4.0,
+      maxPeak: 28.5,
+      northWeight: 0.52,
+      colBot: [1.0, 1.0, 1.0],
+      colMid: [0.93, 0.95, 0.97],
+      colTop: [0.84, 0.88, 0.92]
+    },
+    {
+      rBase: 222,
+      yBase: -13.0,
+      amp: 13.5,
+      bias: 5.8,
+      phase: 0.4,
+      minPeak: 2.2,
+      maxPeak: 19.5,
+      northWeight: 0.46,
+      colBot: [0.98, 0.99, 1.0],
+      colMid: [0.86, 0.89, 0.91],
+      colTop: [0.72, 0.77, 0.80]
+    }
+  ];
+
+  const groupRanges = [];
+
+  for (let rIdx = 0; rIdx < rings.length; rIdx++) {
+    const ring = rings[rIdx];
+    const vertStart = hillPos.length / 3;
+    const idxStart = hillIdx.length;
+
+    for (let i = 0; i <= ringSegs; i++) {
+      const a = (i / ringSegs) * Math.PI * 2;
+      const cosA = Math.cos(a);
+      const sinA = Math.sin(a);
+      // 北侧远山更巍峨（sinA < 0 对应 -Z 北方），南侧低缓开阔
+      const northBoost = 0.72 + ring.northWeight * Math.max(0, -sinA);
+      const wave =
+        Math.sin(a * 5 + ring.phase) * 0.42 +
+        Math.cos(a * 9 - ring.phase * 1.3) * 0.28 +
+        Math.sin(a * 15 + ring.phase * 0.7) * 0.16 +
+        0.5;
+      const rJitter = ring.rBase + Math.sin(a * 7 + ring.phase) * 7.5;
+      const px = cosA * rJitter;
+      const pz = sinA * rJitter * 0.86; // 呼应 300×228 长宽比
+      const peakY = Math.min(
+        ring.maxPeak,
+        Math.max(ring.minPeak, (ring.bias + wave * ring.amp) * northBoost)
+      );
+      const midY = ring.yBase + (peakY - ring.yBase) * 0.56;
+
+      hillPos.push(px, ring.yBase, pz, px, midY, pz, px, peakY, pz);
+      hillCol.push(
+        ring.colBot[0], ring.colBot[1], ring.colBot[2],
+        ring.colMid[0], ring.colMid[1], ring.colMid[2],
+        ring.colTop[0], ring.colTop[1], ring.colTop[2]
+      );
+    }
+
+    for (let i = 0; i < ringSegs; i++) {
+      const b = vertStart + i * 3;
+      const n = b + 3;
+      // 下半坡带（山脚薄雾 -> 山腰）
+      hillIdx.push(b, n, b + 1, b + 1, n, n + 1);
+      // 上半坡带（山腰 -> 水墨峰脊）
+      hillIdx.push(b + 1, n + 1, b + 2, b + 2, n + 1, n + 2);
+    }
+
+    groupRanges.push({ start: idxStart, count: hillIdx.length - idxStart, matIndex: rIdx });
+  }
+
+  const hillGeo = new THREE.BufferGeometry();
+  hillGeo.setAttribute('position', new THREE.Float32BufferAttribute(hillPos, 3));
+  hillGeo.setAttribute('color', new THREE.Float32BufferAttribute(hillCol, 3));
+  hillGeo.setIndex(hillIdx);
+  for (let g = 0; g < groupRanges.length; g++) {
+    hillGeo.addGroup(groupRanges[g].start, groupRanges[g].count, groupRanges[g].matIndex);
+  }
+  hillGeo.computeVertexNormals();
+  hillGeo.userData.shared = true;
+  _sharedDistantMountainGeo = hillGeo;
+  return _sharedDistantMountainGeo;
+}
+
+/**
+ * 共享低面数四季天幕半球几何体（地平线透亮薄岚 -> 天顶温润水彩渐变，半径 355m 严守 camera.far = 650）
+ */
+export function getSharedSkyDomeGeometry() {
+  if (_sharedSkyDomeGeo) return _sharedSkyDomeGeo;
+
+  const geo = new THREE.SphereGeometry(355, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.58);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const h = Math.max(0, Math.min(1, (y + 36) / 391));
+    // 水平薄岚微暖通透，天顶收敛为清雅青蓝水彩层次
+    const r = 1.0 - 0.24 * Math.pow(h, 0.85);
+    const g = 1.0 - 0.15 * Math.pow(h, 0.90);
+    const b = 1.0 - 0.06 * Math.pow(h, 1.05);
+    colors[i * 3] = r;
+    colors[i * 3 + 1] = g;
+    colors[i * 3 + 2] = b;
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.userData.shared = true;
+  _sharedSkyDomeGeo = geo;
+  return _sharedSkyDomeGeo;
+}
+
 // =====================================================================
-// B. 博物馆级三层地质剖面裙边 + 深胡桃木实木台座框架 + 远景青黛山脉环
+// B. 博物馆级三层地质剖面裙边 + 深胡桃木实木台座框架 + 远景双层水墨山脉与天幕
 // =====================================================================
-export function buildDioramaFrameAndSkirt(mats, mapW, mapD, segX, segZ) {
+export function buildDioramaFrameAndSkirt(mats, mapW, mapD, segX, segZ, animRefs = null) {
   const frameGroup = new THREE.Group();
   frameGroup.name = 'MuseumDioramaPlinth';
 
@@ -483,52 +614,68 @@ export function buildDioramaFrameAndSkirt(mats, mapW, mapD, segX, segZ) {
   }
   frameGroup.add(bottomCap);
 
-  // 3. 远景水墨青黛江淮远山轮廓环（radius 222m..272m, y = -12m..+24m，单 DrawCall 零阴影）
-  const hillPos = [];
-  const hillIdx = [];
-  const ringSegs = 64;
-  const rings = [
-    { rBase: 224, yBase: -13.0, amp: 14.5, bias: 6.5, phase: 0.4 },
-    { rBase: 266, yBase: -14.0, amp: 22.0, bias: 11.5, phase: 1.9 }
-  ];
+  // 3. 四季渐变天幕穹顶（低面数共享几何体，零阴影、无雾遮盖，随四季与天气平滑晕染）
+  const skyDomeMat = new THREE.MeshBasicMaterial({
+    color: 0xe8f3f6,
+    vertexColors: true,
+    side: THREE.BackSide,
+    fog: false,
+    depthWrite: false
+  });
+  const skyDome = new THREE.Mesh(getSharedSkyDomeGeometry(), skyDomeMat);
+  skyDome.name = 'SeasonalSkyDome';
+  skyDome.position.set(0, -18, 0);
+  skyDome.castShadow = false;
+  skyDome.receiveShadow = false;
+  skyDome.renderOrder = -2;
+  skyDome.updateMatrix();
+  skyDome.matrixAutoUpdate = false;
+  frameGroup.add(skyDome);
 
-  for (const ring of rings) {
-    const start = hillPos.length / 3;
-    for (let i = 0; i <= ringSegs; i++) {
-      const a = (i / ringSegs) * Math.PI * 2;
-      const cosA = Math.cos(a);
-      const sinA = Math.sin(a);
-      // 北侧远山更巍峨（sinA < 0 对应 -Z 北方），南侧低缓开阔
-      const northBoost = 0.72 + 0.48 * Math.max(0, -sinA);
-      const wave =
-        Math.sin(a * 5 + ring.phase) * 0.42 +
-        Math.cos(a * 9 - ring.phase * 1.3) * 0.28 +
-        Math.sin(a * 15 + ring.phase * 0.7) * 0.16 +
-        0.5;
-      const rJitter = ring.rBase + Math.sin(a * 7 + ring.phase) * 7.5;
-      const px = cosA * rJitter;
-      const pz = sinA * rJitter * 0.86; // 微微呼应 300×228 长宽比
-      const peakY = Math.min(24.0, Math.max(2.5, (ring.bias + wave * ring.amp) * northBoost));
+  // 4. 远景近岭/远黛双层江淮水墨山脉环（共享合并几何体，双材质分组，零阴影零透射）
+  const farMountainMat = new THREE.MeshBasicMaterial({
+    color: 0x95b6b4,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.50,
+    depthWrite: false,
+    fog: true,
+    side: THREE.DoubleSide
+  });
+  const nearMountainMat = new THREE.MeshBasicMaterial({
+    color: 0x63907c,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.74,
+    depthWrite: false,
+    fog: true,
+    side: THREE.DoubleSide
+  });
 
-      hillPos.push(px, ring.yBase, pz);
-      hillPos.push(px, peakY, pz);
-    }
-    for (let i = 0; i < ringSegs; i++) {
-      const b = start + i * 2;
-      hillIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
-    }
-  }
-
-  const hillGeo = new THREE.BufferGeometry();
-  hillGeo.setAttribute('position', new THREE.Float32BufferAttribute(hillPos, 3));
-  hillGeo.setIndex(hillIdx);
-  hillGeo.computeVertexNormals();
-
-  const distantHills = new THREE.Mesh(hillGeo, mats.distantHill);
+  const distantHills = new THREE.Mesh(
+    getSharedDistantMountainGeometry(),
+    [farMountainMat, nearMountainMat]
+  );
   distantHills.name = 'DistantMountainSilhouetteRing';
   distantHills.castShadow = false;
   distantHills.receiveShadow = false;
+  distantHills.renderOrder = -1;
+  distantHills.updateMatrix();
+  distantHills.matrixAutoUpdate = false;
   frameGroup.add(distantHills);
+
+  // 向后兼容地将天幕与双层远山材质引用注册到 frameGroup.userData、mats 以及可选 animRefs
+  const distantMountainMats = { near: nearMountainMat, far: farMountainMat };
+  frameGroup.userData.distantMountainMats = distantMountainMats;
+  frameGroup.userData.skyDomeMat = skyDomeMat;
+  if (mats && typeof mats === 'object') {
+    mats.distantMountainMats = distantMountainMats;
+    mats.skyDomeMat = skyDomeMat;
+  }
+  if (animRefs && typeof animRefs === 'object') {
+    animRefs.distantMountainMats = distantMountainMats;
+    animRefs.skyDomeMat = skyDomeMat;
+  }
 
   return frameGroup;
 }

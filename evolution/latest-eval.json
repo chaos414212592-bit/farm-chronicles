@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-27T10:35:02.689Z",
-  "gitCommit": "80a5988",
-  "totalScore": 98.83,
+  "timestamp": "2026-12-27T11:03:17.939Z",
+  "gitCommit": "efee645",
+  "totalScore": 98.86,
   "hardFail": false,
   "hardFailReasons": [],
   "dimensions": {
@@ -41,36 +41,36 @@
       }
     },
     "engineering_perf": {
-      "score": 23.9,
+      "score": 23.86,
       "max": 25,
       "hardFail": false,
       "hardFailReasons": [],
       "breakdown": {
         "unitTests": 10,
-        "bundleSize": 7.9,
+        "bundleSize": 7.86,
         "moduleHealth": 6
       },
       "metrics": {
         "testsStatus": "passed",
-        "testFileCount": 21,
-        "testsTotal": 206,
-        "testsPassed": 206,
+        "testFileCount": 22,
+        "testsTotal": 218,
+        "testsPassed": 218,
         "testsFailed": 0,
         "buildStatus": "existing",
         "distExists": true,
         "jsChunkCount": 6,
-        "maxJsChunkKb": 403.79,
-        "totalJsKb": 1172.67,
-        "totalCssKb": 129.49,
-        "totalGzipKb": 413.33,
+        "maxJsChunkKb": 414.99,
+        "totalJsKb": 1191.47,
+        "totalCssKb": 129.64,
+        "totalGzipKb": 419.4,
         "oversizedChunks": [],
-        "srcJsCount": 76,
-        "totalSrcLines": 38925,
+        "srcJsCount": 77,
+        "totalSrcLines": 39934,
         "largeModules": []
       }
     },
     "visual_ux": {
-      "score": 24.93,
+      "score": 25,
       "max": 25,
       "liveAuditAvailable": true,
       "breakdown": {
@@ -80,7 +80,7 @@
         "villagerAnimator": 3,
         "mobileOverscroll": 2,
         "modalLabelLayering": 4,
-        "liveVisualAudit": 6.93
+        "liveVisualAudit": 7
       },
       "metrics": {
         "hasShadowAutoUpdateFalse": true,
@@ -101,8 +101,8 @@
         "hasDrawerLabelSuppression": true,
         "liveAuditAvailable": true,
         "liveAudit": {
-          "timestamp": "2026-12-27T06:29:50Z",
-          "score100": 99,
+          "timestamp": "2026-12-27T11:01:39Z",
+          "score100": 100,
           "issueCount": 0
         }
       }
@@ -144,7 +144,7 @@
       101,
       202
     ],
-    "totalElapsedMs": 1728.11,
+    "totalElapsedMs": 1725.33,
     "byStrategy": {
       "steady": {
         "runs": 2,
@@ -165,7 +165,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 5000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 390.48
+        "avgElapsedMs": 348.88
       },
       "expander": {
         "runs": 2,
@@ -186,7 +186,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 10932.5,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 262.71
+        "avgElapsedMs": 280.11
       },
       "casual": {
         "runs": 2,
@@ -207,7 +207,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 2000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 209.26
+        "avgElapsedMs": 232.17
       }
     },
     "runs": [
@@ -231,7 +231,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 473.52
+        "elapsedMs": 419.88
       },
       {
         "strategy": "steady",
@@ -253,7 +253,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 307.44
+        "elapsedMs": 277.88
       },
       {
         "strategy": "expander",
@@ -275,7 +275,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 7865,
         "starveTicks": 0,
-        "elapsedMs": 335.51
+        "elapsedMs": 314.66
       },
       {
         "strategy": "expander",
@@ -297,7 +297,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 14000,
         "starveTicks": 0,
-        "elapsedMs": 189.92
+        "elapsedMs": 245.55
       },
       {
         "strategy": "casual",
@@ -319,7 +319,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 229.73
+        "elapsedMs": 306.96
       },
       {
         "strategy": "casual",
@@ -341,7 +341,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 188.79
+        "elapsedMs": 157.39
       }
     ]
   },

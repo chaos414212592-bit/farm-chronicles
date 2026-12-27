@@ -34,7 +34,7 @@
 .sprint-card, .orders-rep, .order-reroll-btn, .p1-banner, .p2-choice-btn { border: var(--bw); background: #f6efe0; }
 .quick-bar, .build-bar, .villager-card { transform: translate(-50%); box-shadow: var(--shadow-sheet); border-radius: 14px; }
 .qb-head, .insp-head, .orders-rep-top, .p2-section-bar, .p2-ascend-head { justify-content: space-between; gap: 8px; }
-.ms-card.done .ms-index, .p1-tab-btn.active, .p1-toggle-btn.on { background: #2f6a37; border-color: #225129; color: #fffaf2; }
+.ms-card.done .ms-index, .p1-tab-btn.active, .p1-tab-btn.active:hover:not(:disabled), .p1-toggle-btn.on, .p1-toggle-btn.on:hover:not(:disabled) { background: #2f6a37; border-color: #225129; color: #fffaf2; }
 .proverb-box, .ledger-tab-btn, .ms-index, .orders-rep-seal, .p1-subhead { font-family: var(--fs); color: #4f4030; }
 .bb-status-wrap, .vc-spec-row, .vc-meta-pills, .cost-pills, .v-top-row, .p2-reward-list { gap: 5px; flex-wrap: wrap; }
 .idle-cta, .pop-vacant-badge, .dock-badge, .order-progress, .p2-tab-badge { border-radius: 999px; justify-content: center; }

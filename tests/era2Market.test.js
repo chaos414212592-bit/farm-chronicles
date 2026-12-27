@@ -702,3 +702,194 @@ test('app.js runs ensureMarketState before settleOffline, drawerController wires
   assert.equal(state.market.soldThisTerm.oil, 0, 'onMarketTermAdvance must reset soldThisTerm caps');
   assert.ok(state.market.lastBulletin && state.market.lastBulletin.includes('谷雨'));
 });
+
+// =========================================================================
+// 10. 无循环依赖护栏 + addMarketSpecialtyStock 防 NaN/幂等容错
+// =========================================================================
+test('market.js breaks circular import via simCore.js and addMarketSpecialtyStock is NaN-safe and idempotent', () => {
+  const marketSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/market.js'), 'utf8');
+  assert.match(marketSrc, /import\s*\{\s*pushFeedback\s*\}\s*from\s*['"]\.\/sim\/simCore\.js['"]/);
+  assert.doesNotMatch(marketSrc, /from\s*['"]\.\/simulation\.js['"]/);
+
+  assert.equal(CROPS.tea.specialtyKey, 'tea');
+  assert.equal(CROPS.tea.specialtyGoodId, 'tea');
+  assert.ok(CROPS.tea.terraceBonus > 1.0);
+  assert.ok(CROPS.tea.workpointsBonus > 1.0);
+
+  // 空对象/无效状态容错
+  assert.equal(addMarketSpecialtyStock(null, 'tea', 10).ok, false);
+
+  // 自动初始化缺失的 state.market 并拦截 NaN / 负数 / 0 / Infinity / 非法物资
+  const s = createInitialState();
+  delete s.market;
+  const r1 = addMarketSpecialtyStock(s, 'tea', 12);
+  assert.equal(r1.ok, true);
+  assert.equal(r1.added, 12);
+  assert.equal(r1.stock, 12);
+  assert.equal(s.market.specialtyStock.tea, 12);
+
+  for (const badQty of [0, -5, NaN, Infinity, -Infinity, 'abc', undefined]) {
+    const rBad = addMarketSpecialtyStock(s, 'tea', badQty);
+    assert.equal(rBad.ok, false);
+    assert.equal(rBad.added, 0);
+    assert.equal(rBad.stock, 12);
+    assert.equal(s.market.specialtyStock.tea, 12);
+  }
+  assert.equal(addMarketSpecialtyStock(s, 'grain', 10).ok, false);
+  assert.equal(addMarketSpecialtyStock(s, 'unknown_good', 10).ok, false);
+
+  // 即使原库存被脏数据污染成 NaN，也能自动清洗并安全入库
+  s.market.specialtyStock.tea = Number.NaN;
+  const rRecovered = addMarketSpecialtyStock(s, 'tea', 7);
+  assert.equal(rRecovered.ok, true);
+  assert.equal(rRecovered.stock, 7);
+  assert.equal(Number.isFinite(s.market.specialtyStock.tea), true);
+});
+
+// =========================================================================
+// 11. 江南绿茶在梯田/北岭与平地收获直入 specialtyStock.tea + terraceBonus 拆解标签 + 反馈提示
+// =========================================================================
+test('harvesting tea applies terraceBonus on terrace/north_hill, deposits specialtyStock.tea, and pushes feedback', () => {
+  const s = createInitialState();
+  s.year = 1979;
+  s.termIndex = 4; // 清明（适期明前茶）
+  s.morale = 76;
+  delete s.market; // 验证收获时自动容错初始化 state.market
+
+  const flatField = {
+    id: 'F_FLAT', name: '平地茶园', kind: 'field', type: 'field', fog: 'unlocked',
+    soilType: 'loam', fertility: 80, moisture: 75, irrigated: true,
+    cropId: 'tea', cropProgress: 100, sownIdeal: true, synergies: {}
+  };
+  const terraceField = {
+    id: 'F_TERRACE', name: '北岭梯田茶园', kind: 'field', type: 'terrace', fog: 'unlocked',
+    soilType: 'terrace', fertility: 80, moisture: 75, irrigated: true,
+    cropId: 'tea', cropProgress: 100, sownIdeal: true, synergies: {}
+  };
+  const northHillField = {
+    id: 'F_NORTH_HILL', name: '北岭坡茶地', kind: 'field', type: 'field', fog: 'unlocked',
+    soilType: 'loam', terrain: 'north_hill', fertility: 80, moisture: 75, irrigated: true,
+    cropId: 'tea', cropProgress: 100, sownIdeal: true, synergies: {}
+  };
+  s.tiles = [s.tiles[0], flatField, terraceField, northHillField];
+
+  // 产量拆解校验：梯田与 north_hill 生效 terraceBonus (+20%) 并写入拆解标签，平地不生效
+  const bdFlat = computeCropYieldBreakdown(s, flatField, CROPS.tea);
+  const bdTerrace = computeCropYieldBreakdown(s, terraceField, CROPS.tea);
+  const bdNorthHill = computeCropYieldBreakdown(s, northHillField, CROPS.tea);
+
+  assert.ok(!bdFlat.tags.some((t) => t.startsWith('梯田+')), `flat field should not have terrace tag: ${bdFlat.tags}`);
+  assert.ok(bdTerrace.tags.includes('梯田+20%'), `terrace field must include 梯田+20%: ${bdTerrace.tags}`);
+  assert.ok(bdNorthHill.tags.includes('梯田+20%'), `north_hill field must include 梯田+20%: ${bdNorthHill.tags}`);
+  assert.equal(bdTerrace.total, Math.round(bdFlat.total * CROPS.tea.terraceBonus));
+  assert.equal(bdNorthHill.total, bdTerrace.total);
+
+  // 平地收获直入 specialtyStock.tea
+  const yFlat = harvestField(s, flatField);
+  assert.equal(yFlat, bdFlat.total);
+  const stockAfterFlat = s.market && s.market.specialtyStock ? s.market.specialtyStock.tea : 0;
+  assert.ok(stockAfterFlat >= 10, `expected flat tea harvest to add >= 10 tea stock, got ${stockAfterFlat}`);
+  assert.ok(
+    s.recentFeedback.some((f) => f.type === 'market_specialty' && f.text.includes('绿茶入集市特产库')),
+    'recentFeedback must contain 绿茶入集市特产库 notice'
+  );
+  assert.ok(s.lastToast.includes('绿茶入集市特产库'), `lastToast should mention 绿茶入集市特产库: ${s.lastToast}`);
+
+  // 梯田收获获得更高单产与更多绿茶特产库存
+  const yTerrace = harvestField(s, terraceField);
+  assert.equal(yTerrace, bdTerrace.total);
+  const terraceAdded = s.market.specialtyStock.tea - stockAfterFlat;
+  assert.ok(terraceAdded > stockAfterFlat, `terrace tea stock (${terraceAdded}) should exceed flat (${stockAfterFlat})`);
+  assert.equal(Number.isFinite(s.grain), true);
+  assert.equal(Number.isFinite(s.workpoints), true);
+  assert.equal(Number.isFinite(s.market.specialtyStock.tea), true);
+});
+
+// =========================================================================
+// 12. 绿茶 workpointsBonus（收获 + 日常采茶）与集市出售绿茶回流工分闭环（零 NaN）
+// =========================================================================
+test('tea workpointsBonus boosts both harvest and daily labor WP, and selling harvested tea closes market loop with zero NaN', () => {
+  // Part A: 收获工分 & 日常采茶劳作工分严格按 workpointsBonus (1.45×) 生效
+  const s = createInitialState();
+  s.year = 1979;
+  s.termIndex = 4; // 清明
+  s.grain = 2000;
+  s.workpoints = 0;
+  s.villagers.forEach((v) => {
+    v.assignedTileId = null;
+    v.stamina = 100;
+    v.efficiency = 1.0;
+    v.workpoints = 0;
+    v.specialty = null;
+  });
+
+  const teaField = {
+    id: 'FT_1', name: '采茶田', kind: 'field', type: 'field', fog: 'unlocked',
+    worldX: 0, worldZ: 0, gx: 0, gz: 0, w: 3, d: 3, maxWorkers: 2,
+    soilType: 'loam', fertility: 80, moisture: 75, irrigated: true,
+    cropId: 'tea', cropProgress: 0, sownIdeal: false, synergies: {}
+  };
+  const riceField = {
+    id: 'FR_1', name: '常规稻田', kind: 'field', type: 'field', fog: 'unlocked',
+    worldX: 20, worldZ: 0, gx: 10, gz: 0, w: 3, d: 3, maxWorkers: 2,
+    soilType: 'loam', fertility: 80, moisture: 75, irrigated: true,
+    cropId: 'rice', cropProgress: 0, sownIdeal: false, synergies: {}
+  };
+  s.tiles = [s.tiles[0], teaField, riceField];
+
+  const [vTea, vRice] = s.villagers;
+  assert.equal(assignVillager(s, vTea.id, teaField.id).ok, true);
+  assert.equal(assignVillager(s, vRice.id, riceField.id).ok, true);
+
+  tickDay(s, () => 0.5);
+  assert.ok(vTea.workpoints > 0 && vRice.workpoints > 0);
+  const dailyRatio = vTea.workpoints / vRice.workpoints;
+  assert.ok(
+    Math.abs(dailyRatio - CROPS.tea.workpointsBonus) < 1e-6,
+    `expected daily tea labor WP ratio ${CROPS.tea.workpointsBonus}, got ${dailyRatio}`
+  );
+
+  // 收获工分对比：同地块无其他加成时，绿茶收获工分按 workpointsBonus 放大
+  s.workpoints = 0;
+  const wpBeforeTeaHarvest = s.workpoints;
+  const teaYield = harvestField(s, teaField);
+  const teaHarvestWp = s.workpoints - wpBeforeTeaHarvest;
+  const expectedBaseWp = Math.max(3, Math.round(teaYield * 0.016));
+  assert.equal(teaHarvestWp, Math.round(expectedBaseWp * CROPS.tea.workpointsBonus));
+  assert.ok(teaHarvestWp > expectedBaseWp, `tea harvest WP (${teaHarvestWp}) should exceed baseline (${expectedBaseWp})`);
+
+  // Part B: 收获入库的绿茶在自由集市可见可售，工分正常回流且受每节气防通胀上限约束、零 NaN
+  const snapBefore = getMarketSnapshot(s);
+  const teaItem = snapBefore.items.find((x) => x.id === 'tea');
+  assert.ok(teaItem);
+  assert.equal(teaItem.owned, s.market.specialtyStock.tea);
+  assert.ok(teaItem.owned > 0 && teaItem.canSell === true);
+
+  // 模拟一次售出全部刚收获的绿茶
+  const wpBeforeSell = s.workpoints;
+  const soldQtyExpected = teaItem.owned;
+  const sellRes = sellMarketItem(s, 'tea', 'max');
+  assert.equal(sellRes.ok, true);
+  assert.equal(sellRes.qty, soldQtyExpected);
+  assert.ok(sellRes.workpoints > 0);
+  assert.equal(s.workpoints, wpBeforeSell + sellRes.workpoints);
+  assert.equal(s.market.specialtyStock.tea, 0);
+  assert.equal(s.market.soldThisTerm.tea, soldQtyExpected);
+  assert.equal(Number.isFinite(s.workpoints), true);
+
+  // 防通胀上限校验：补货超过本节气上限后仅可售至 termCap，超额被拒
+  const remainingCap = MARKET_ITEMS.tea.termCap - s.market.soldThisTerm.tea;
+  addMarketSpecialtyStock(s, 'tea', remainingCap + 20);
+  const overCap = sellMarketItem(s, 'tea', remainingCap + 5);
+  assert.equal(overCap.ok, false);
+  assert.equal(overCap.reason, 'term_cap_reached');
+
+  // 即使 workpoints 曾异常为 NaN，售出绿茶后回流工分仍为有限正数
+  s.workpoints = Number.NaN;
+  const sellCapRes = sellMarketItem(s, 'tea', remainingCap);
+  assert.equal(sellCapRes.ok, true);
+  assert.equal(Number.isFinite(s.workpoints), true);
+  assert.ok(s.workpoints >= sellCapRes.workpoints);
+  assert.equal(s.market.soldThisTerm.tea, MARKET_ITEMS.tea.termCap);
+});
+
