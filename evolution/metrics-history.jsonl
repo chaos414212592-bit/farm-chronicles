@@ -1,0 +1,1 @@
+{"timestamp":"2026-12-27T01:15:58.541Z","gitCommit":"77a4556","totalScore":81.73,"hardFail":false,"dimensions":{"gameplay_balance":{"score":27.58,"max":30},"engineering_perf":{"score":17.99,"max":25,"hardFail":false},"visual_ux":{"score":19.5,"max":25,"liveAuditAvailable":false},"content_depth":{"score":16.66,"max":20}},"findingCount":9}

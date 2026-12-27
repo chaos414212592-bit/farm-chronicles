@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>青禾村编年史 · 双环自进化演进看板</title>
+  <style>
+    :root {
+      --paper-base: #fbf6ec;
+      --paper-card: #f6efe0;
+      --paper-recess: #efe4ce;
+      --border-hairline: rgba(128, 106, 74, 0.24);
+      --border-warm: rgba(138, 114, 79, 0.42);
+      --border-strong: rgba(112, 88, 56, 0.62);
+      --ink-1: #231b12;
+      --ink-2: #4f4030;
+      --ink-3: #6e5c48;
+      --seal-red: #b53126;
+      --seal-red-deep: #8e2118;
+      --seal-red-soft: rgba(181, 49, 38, 0.11);
+      --jade-green: #2f6a37;
+      --jade-green-soft: rgba(47, 106, 55, 0.12);
+      --canal-blue: #1f617a;
+      --canal-blue-soft: rgba(31, 97, 122, 0.12);
+      --harvest-gold: #c88c22;
+      --harvest-gold-soft: rgba(200, 140, 34, 0.15);
+      --warn-terracotta: #b84316;
+      --shadow-card: 0 4px 16px rgba(35, 24, 12, 0.08), inset 0 1px 0 rgba(255, 253, 247, 0.85);
+      --font-serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--paper-base);
+      background-image:
+        radial-gradient(circle at 12% 0%, rgba(181, 49, 38, 0.06), transparent 42%),
+        radial-gradient(circle at 92% 10%, rgba(47, 106, 55, 0.06), transparent 40%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.42 0 0 0 0 0.32 0 0 0 0 0.20 0 0 0 0.032 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      color: var(--ink-1);
+      font-family: var(--font-sans);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 20px 56px;
+    }
+
+    /* Header */
+    .hero {
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 22px 26px;
+      background: linear-gradient(135deg, rgba(251, 246, 236, 0.96), rgba(243, 233, 214, 0.92));
+      border: 1px solid var(--border-warm);
+      border-top: 3px solid var(--seal-red);
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 20px;
+    }
+
+    .hero-brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .seal-emblem {
+      width: 54px;
+      height: 54px;
+      flex-shrink: 0;
+      border: 2.5px solid var(--seal-red);
+      border-radius: 10px;
+      background: var(--seal-red);
+      color: #fffaf2;
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      place-items: center;
+      padding: 4px;
+      box-shadow: inset 0 0 0 2px rgba(255, 250, 242, 0.35), 0 3px 10px rgba(181, 49, 38, 0.25);
+      line-height: 1.05;
+    }
+
+    .hero-title h1 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: clamp(20px, 2.6vw, 28px);
+      font-weight: 700;
+      color: var(--ink-1);
+      letter-spacing: 0.5px;
+    }
+
+    .hero-subtitle {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--ink-3);
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--paper-base);
+      border: 1px solid var(--border-hairline);
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+
+    .meta-pill code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--seal-red-deep);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 1100px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .kpi-card {
+      background: var(--paper-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 102px;
+    }
+
+    .kpi-card.highlight {
+      border-color: rgba(181, 49, 38, 0.45);
+      background: linear-gradient(180deg, #fcf4ea, #f6e7d6);
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--ink-3);
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    .kpi-value {
+      font-family: var(--font-serif);
+      font-size: 27px;
+      font-weight: 700;
+      color: var(--ink-1);
+      line-height: 1.2;
+      margin: 6px 0 4px;
+    }
+
+    .kpi-value.pos { color: var(--jade-green); }
+    .kpi-value.neg { color: var(--seal-red); }
+    .kpi-value.warn { color: var(--warn-terracotta); }
+
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+
+    /* Section Cards */
+    .section {
+      background: var(--paper-card);
+      border: 1px solid var(--border-hairline);
+      border-radius: 14px;
+      padding: 20px 22px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 20px;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px dashed var(--border-warm);
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--ink-1);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-head h2::before {
+      content: "";
+      display: inline-block;
+      width: 4px;
+      height: 16px;
+      border-radius: 2px;
+      background: var(--seal-red);
+    }
+
+    .section-desc {
+      font-size: 12.5px;
+      color: var(--ink-3);
+    }
+
+    /* Charts Grid */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 920px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    .charts-grid .section {
+      margin-bottom: 0;
+    }
+
+    .radar-layout {
+      display: grid;
+      grid-template-columns: minmax(210px, 270px) 1fr;
+      gap: 14px;
+      align-items: center;
+    }
+
+    @media (max-width: 560px) {
+      .radar-layout { grid-template-columns: 1fr; }
+    }
+
+    .radar-svg, .trend-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .dim-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dim-row-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      margin-bottom: 4px;
+    }
+
+    .dim-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .dim-name {
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+
+    .dim-val {
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+
+    .dim-val em {
+      font-style: normal;
+      color: var(--ink-3);
+    }
+
+    .dim-track, .bar-track {
+      height: 7px;
+      border-radius: 999px;
+      background: var(--paper-recess);
+      overflow: hidden;
+      border: 1px solid rgba(128, 106, 74, 0.16);
+    }
+
+    .dim-fill, .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .findings-strip {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border-hairline);
+    }
+
+    .strip-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-3);
+      margin-bottom: 8px;
+    }
+
+    .findings-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .finding-pill {
+      font-size: 11.5px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--paper-base);
+      border: 1px solid var(--border-hairline);
+      color: var(--ink-2);
+    }
+
+    .finding-pill.sev-high {
+      border-color: rgba(181, 49, 38, 0.42);
+      background: var(--seal-red-soft);
+      color: var(--seal-red-deep);
+    }
+
+    /* Perspectives Grid */
+    .persp-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 1024px) {
+      .persp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .persp-grid { grid-template-columns: 1fr; }
+    }
+
+    .persp-card {
+      background: var(--paper-base);
+      border: 1px solid var(--border-hairline);
+      border-top: 3px solid var(--accent);
+      border-radius: 12px;
+      padding: 14px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .persp-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .persp-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    .persp-card h3 {
+      margin: 0;
+      font-size: 15px;
+      font-family: var(--font-serif);
+      color: var(--ink-1);
+    }
+
+    .ucb-pill {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      line-height: 1.1;
+    }
+
+    .rank-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--ink-3);
+    }
+
+    .ucb-pill strong {
+      font-size: 20px;
+      font-family: var(--font-serif);
+      color: var(--accent);
+    }
+
+    .persp-focus {
+      margin: 0;
+      font-size: 12px;
+      color: var(--ink-3);
+      min-height: 36px;
+    }
+
+    .persp-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--paper-card);
+      border-radius: 8px;
+      padding: 8px 10px;
+      border: 1px solid rgba(128, 106, 74, 0.14);
+    }
+
+    .persp-stats div {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .persp-stats span {
+      font-size: 10.5px;
+      color: var(--ink-3);
+    }
+
+    .persp-stats strong {
+      font-size: 13px;
+      color: var(--ink-1);
+    }
+
+    .persp-foot {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--ink-2);
+      padding-top: 2px;
+    }
+
+    /* Interactive Backlog Filters & Table */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+      padding: 12px 14px;
+      background: var(--paper-recess);
+      border-radius: 10px;
+      border: 1px solid var(--border-hairline);
+    }
+
+    .filter-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .filter-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-3);
+      margin-right: 4px;
+    }
+
+    .fbtn {
+      appearance: none;
+      border: 1px solid var(--border-warm);
+      background: var(--paper-base);
+      color: var(--ink-2);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .fbtn:hover {
+      border-color: var(--seal-red);
+      color: var(--seal-red);
+    }
+
+    .fbtn.active {
+      background: var(--seal-red);
+      border-color: var(--seal-red-deep);
+      color: #fffaf2;
+      font-weight: 600;
+    }
+
+    .search-input {
+      margin-left: auto;
+      min-width: 190px;
+      padding: 5px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-warm);
+      background: var(--paper-base);
+      color: var(--ink-1);
+      font-size: 12.5px;
+    }
+
+    .search-input:focus {
+      outline: 2px solid rgba(181, 49, 38, 0.25);
+      border-color: var(--seal-red);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      background: var(--paper-base);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      background: var(--paper-recess);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border-warm);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(128, 106, 74, 0.15);
+      vertical-align: top;
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(239, 228, 206, 0.42); }
+
+    .task-id {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-3);
+      white-space: nowrap;
+    }
+
+    .task-title {
+      font-weight: 600;
+      color: var(--ink-1);
+      margin-bottom: 3px;
+    }
+
+    .task-rationale {
+      font-size: 12px;
+      color: var(--ink-3);
+      margin-bottom: 5px;
+    }
+
+    .file-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .file-chip {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--paper-recess);
+      color: var(--ink-2);
+      border: 1px solid rgba(128, 106, 74, 0.22);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge-balance { background: rgba(181, 49, 38, 0.12); color: #8e2118; }
+    .badge-player { background: rgba(47, 106, 55, 0.13); color: #225129; }
+    .badge-visual { background: rgba(200, 140, 34, 0.17); color: #8a5708; }
+    .badge-perf { background: rgba(31, 97, 122, 0.13); color: #174b5f; }
+
+    .badge-exploit { background: #efe4ce; color: #4f4030; border: 1px solid rgba(128, 106, 74, 0.35); }
+    .badge-explore { background: rgba(181, 49, 38, 0.12); color: #b53126; border: 1px solid rgba(181, 49, 38, 0.32); }
+
+    .badge-todo { background: rgba(31, 97, 122, 0.11); color: #1f617a; }
+    .badge-in_progress { background: rgba(200, 140, 34, 0.18); color: #8a5708; }
+    .badge-done { background: rgba(47, 106, 55, 0.15); color: #225129; }
+    .badge-blocked { background: rgba(181, 49, 38, 0.14); color: #8e2118; }
+
+    .sev-high-text { color: #b53126; font-weight: 700; }
+    .sev-medium-text { color: #8a5708; font-weight: 600; }
+    .sev-low-text { color: #6e5c48; }
+
+    /* Bottom Two Columns: Timeline & Lessons */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 18px;
+    }
+
+    @media (max-width: 920px) {
+      .bottom-grid { grid-template-columns: 1fr; }
+    }
+
+    .bottom-grid .section { margin-bottom: 0; }
+
+    .timeline {
+      position: relative;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .timeline::before {
+      content: "";
+      position: absolute;
+      left: 6px;
+      top: 6px;
+      bottom: 6px;
+      width: 2px;
+      background: var(--border-warm);
+    }
+
+    .tl-item { position: relative; }
+
+    .tl-dot {
+      position: absolute;
+      left: -19px;
+      top: 12px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 2px solid var(--paper-card);
+      background: var(--jade-green);
+    }
+
+    .tl-regress .tl-dot { background: var(--seal-red); }
+
+    .tl-body {
+      background: var(--paper-base);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .tl-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .tl-round {
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: 14.5px;
+    }
+
+    .stamp {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    .stamp-accept {
+      background: var(--jade-green-soft);
+      color: var(--jade-green);
+      border: 1px solid rgba(47, 106, 55, 0.35);
+    }
+
+    .stamp-regress {
+      background: var(--seal-red-soft);
+      color: var(--seal-red);
+      border: 1px solid rgba(181, 49, 38, 0.35);
+    }
+
+    .tl-delta {
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .tl-delta.pos { color: var(--jade-green); }
+    .tl-delta.neg { color: var(--seal-red); }
+
+    .tl-time {
+      margin-left: auto;
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+
+    .tl-notes {
+      margin: 4px 0 8px;
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+
+    .tl-tasks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-bottom: 6px;
+    }
+
+    .chip {
+      font-size: 11.5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--paper-recess);
+      color: var(--ink-2);
+    }
+
+    .chip em {
+      font-style: normal;
+      font-weight: 700;
+      color: var(--seal-red-deep);
+    }
+
+    .tl-lesson {
+      font-size: 12px;
+      padding: 6px 9px;
+      border-left: 3px solid var(--harvest-gold);
+      background: rgba(200, 140, 34, 0.08);
+      border-radius: 0 6px 6px 0;
+      color: var(--ink-2);
+    }
+
+    /* Lessons Memory Box */
+    .lessons-content {
+      background: var(--paper-base);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      padding: 14px 16px;
+      max-height: 540px;
+      overflow-y: auto;
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+
+    .lesson-h1 {
+      margin: 0 0 10px;
+      font-family: var(--font-serif);
+      font-size: 16px;
+      color: var(--ink-1);
+    }
+
+    .lesson-h2 {
+      margin: 14px 0 6px;
+      font-family: var(--font-serif);
+      font-size: 14.5px;
+      color: var(--seal-red-deep);
+      border-bottom: 1px dashed var(--border-hairline);
+      padding-bottom: 3px;
+    }
+
+    .lesson-h3 {
+      margin: 10px 0 4px;
+      font-size: 13.5px;
+      color: var(--ink-1);
+    }
+
+    .lesson-list {
+      margin: 4px 0 10px;
+      padding-left: 18px;
+    }
+
+    .lesson-list li {
+      margin-bottom: 5px;
+    }
+
+    .lesson-p {
+      margin: 4px 0 8px;
+    }
+
+    .lesson-quote {
+      margin: 8px 0;
+      padding: 6px 10px;
+      border-left: 3px solid var(--seal-red);
+      background: var(--seal-red-soft);
+      border-radius: 0 6px 6px 0;
+      color: var(--ink-2);
+    }
+
+    .lessons-content code, .empty-box code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--paper-recess);
+      color: var(--seal-red-deep);
+    }
+
+    .reflections-block {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border-warm);
+    }
+
+    .reflections-block h4 {
+      margin: 0 0 6px;
+      font-size: 13.5px;
+      color: var(--ink-1);
+    }
+
+    .empty-box {
+      padding: 18px;
+      border-radius: 10px;
+      border: 1px dashed var(--border-warm);
+      background: rgba(239, 228, 206, 0.45);
+      color: var(--ink-3);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    .footer {
+      margin-top: 24px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="hero-brand">
+        <div class="seal-emblem" aria-hidden="true"><span>青</span><span>禾</span><span>演</span><span>进</span></div>
+        <div class="hero-title">
+          <h1>青禾村编年史 · 双环自进化演进看板</h1>
+          <p class="hero-subtitle">Farm Chronicles Dual-Loop Self-Evolution Dashboard — 客观四维评测 × UCB1 探索利用权重自学习</p>
+        </div>
+      </div>
+      <div class="hero-meta">
+        <span class="meta-pill">生成时间 <code>2026-12-27 01:16 UTC</code></span>
+        <span class="meta-pill">基线 Commit <code>77a4556</code></span>
+        <span class="meta-pill">探索比例 <code>25%</code></span>
+        <span class="meta-pill">实拍状态 <code>待实拍审计</code></span>
+      </div>
+    </header>
+
+    <!-- 顶部 KPI 卡片 -->
+    <section class="kpi-grid" aria-label="核心演进指标">
+      <div class="kpi-card">
+        <div class="kpi-label">当前综合总分</div>
+        <div class="kpi-value">81.73</div>
+        <div class="kpi-sub">满分 100 · 四维加权适应度</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">最新一轮变化</div>
+        <div class="kpi-value neutral">—</div>
+        <div class="kpi-sub">护栏：总分 ≥ 0，单维跌幅 ≤ 3</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">累计演进轮次</div>
+        <div class="kpi-value">R0</div>
+        <div class="kpi-sub">历史评测快照 1 次</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">硬门禁通过率</div>
+        <div class="kpi-value ">—</div>
+        <div class="kpi-sub">ACCEPT 0 / REGRESS 0</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-label">任务池待办数</div>
+        <div class="kpi-value">23</div>
+        <div class="kpi-sub">共 23 条（已完成 0 · 探索 5）</div>
+      </div>
+
+      <div class="kpi-card ">
+        <div class="kpi-label">下次人工验收倒计时</div>
+        <div class="kpi-value ">3 轮后</div>
+        <div class="kpi-sub">下次人工验收：第 3 轮（每 3 轮）</div>
+      </div>
+    </section>
+
+    <!-- 四维得分雷达/柱状图 + 历轮折线图 -->
+    <section class="charts-grid">
+      <div class="section">
+        <div class="section-head">
+          <h2>四维适应度雷达与分项明细</h2>
+          <span class="section-desc">按各维度满分归一化绘制</span>
+        </div>
+        <div class="radar-layout">
+          
+    <svg viewBox="0 0 320 300" class="radar-svg" role="img" aria-label="四维适应度雷达图">
+      <polygon points="160.0,122.5 185.5,148.0 160.0,173.5 134.5,148.0" fill="none" stroke="rgba(128,106,74,0.28)" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="160.0,97.0 211.0,148.0 160.0,199.0 109.0,148.0" fill="none" stroke="rgba(128,106,74,0.28)" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="160.0,71.5 236.5,148.0 160.0,224.5 83.5,148.0" fill="none" stroke="rgba(128,106,74,0.28)" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="160.0,46.0 262.0,148.0 160.0,250.0 58.0,148.0" fill="rgba(239,228,206,0.45)" stroke="rgba(128,106,74,0.28)" stroke-width="1.3" stroke-dasharray=""/>
+      <line x1="160" y1="148" x2="160.0" y2="46.0" stroke="rgba(128,106,74,0.34)" stroke-width="1"/>
+<line x1="160" y1="148" x2="262.0" y2="148.0" stroke="rgba(128,106,74,0.34)" stroke-width="1"/>
+<line x1="160" y1="148" x2="160.0" y2="250.0" stroke="rgba(128,106,74,0.34)" stroke-width="1"/>
+<line x1="160" y1="148" x2="58.0" y2="148.0" stroke="rgba(128,106,74,0.34)" stroke-width="1"/>
+      <text x="165" y="101.0" font-size="9.5" fill="#6e5c48">50%</text>
+<text x="165" y="50.0" font-size="9.5" fill="#6e5c48">100%</text>
+      
+      <polygon points="160.0,54.2 233.4,148.0 160.0,227.6 75.0,148.0"
+        fill="rgba(181, 49, 38, 0.20)" stroke="#b53126" stroke-width="2.4" stroke-linejoin="round"/>
+      
+        <circle cx="160.0" cy="54.2" r="4.6" fill="#fbf6ec" stroke="#b53126" stroke-width="2.4">
+          <title>玩法与数值: 27.58 / 30 (91.9%)</title>
+        </circle>
+      
+        <circle cx="233.4" cy="148.0" r="4.6" fill="#fbf6ec" stroke="#1f617a" stroke-width="2.4">
+          <title>工程与性能: 17.99 / 25 (72.0%)</title>
+        </circle>
+      
+        <circle cx="160.0" cy="227.6" r="4.6" fill="#fbf6ec" stroke="#c88c22" stroke-width="2.4">
+          <title>视觉与交互: 19.50 / 25 (78.0%)</title>
+        </circle>
+      
+        <circle cx="75.0" cy="148.0" r="4.6" fill="#fbf6ec" stroke="#2f6a37" stroke-width="2.4">
+          <title>内容与丰度: 16.66 / 20 (83.3%)</title>
+        </circle>
+      
+    
+      
+      <text x="160.0" y="30.0" text-anchor="middle" font-size="11.5" font-weight="600" fill="#231b12">玩法数值</text>
+      <text x="160.0" y="43.0" text-anchor="middle" font-size="10.5" fill="#6e5c48">27.6/30</text>
+    
+
+      <text x="276.0" y="152.0" text-anchor="start" font-size="11.5" font-weight="600" fill="#231b12">工程性能</text>
+      <text x="276.0" y="165.0" text-anchor="start" font-size="10.5" fill="#6e5c48">18.0/25</text>
+    
+
+      <text x="160.0" y="270.0" text-anchor="middle" font-size="11.5" font-weight="600" fill="#231b12">视觉交互</text>
+      <text x="160.0" y="283.0" text-anchor="middle" font-size="10.5" fill="#6e5c48">19.5/25</text>
+    
+
+      <text x="44.0" y="152.0" text-anchor="end" font-size="11.5" font-weight="600" fill="#231b12">内容丰度</text>
+      <text x="44.0" y="165.0" text-anchor="end" font-size="10.5" fill="#6e5c48">16.7/20</text>
+    
+    </svg>
+  
+          <div class="dim-list">
+            
+      <div class="dim-row">
+        <div class="dim-row-head">
+          <span class="dim-dot" style="background:#b53126;"></span>
+          <span class="dim-name">玩法与数值</span>
+          <span class="dim-val"><strong>27.58</strong> / 30 <em>(91.9%)</em></span>
+        </div>
+        <div class="dim-track">
+          <div class="dim-fill" style="width:91.9%; background:#b53126;"></div>
+        </div>
+      </div>
+    
+
+      <div class="dim-row">
+        <div class="dim-row-head">
+          <span class="dim-dot" style="background:#1f617a;"></span>
+          <span class="dim-name">工程与性能</span>
+          <span class="dim-val"><strong>17.99</strong> / 25 <em>(72.0%)</em></span>
+        </div>
+        <div class="dim-track">
+          <div class="dim-fill" style="width:72.0%; background:#1f617a;"></div>
+        </div>
+      </div>
+    
+
+      <div class="dim-row">
+        <div class="dim-row-head">
+          <span class="dim-dot" style="background:#c88c22;"></span>
+          <span class="dim-name">视觉与交互</span>
+          <span class="dim-val"><strong>19.50</strong> / 25 <em>(78.0%)</em></span>
+        </div>
+        <div class="dim-track">
+          <div class="dim-fill" style="width:78.0%; background:#c88c22;"></div>
+        </div>
+      </div>
+    
+
+      <div class="dim-row">
+        <div class="dim-row-head">
+          <span class="dim-dot" style="background:#2f6a37;"></span>
+          <span class="dim-name">内容与丰度</span>
+          <span class="dim-val"><strong>16.66</strong> / 20 <em>(83.3%)</em></span>
+        </div>
+        <div class="dim-track">
+          <div class="dim-fill" style="width:83.3%; background:#2f6a37;"></div>
+        </div>
+      </div>
+    
+          </div>
+        </div>
+        
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <h2>历轮综合分演进曲线</h2>
+          <span class="section-desc">数据源：<code>evolution/metrics-history.jsonl</code>（悬浮圆点查看明细）</span>
+        </div>
+        
+    <svg viewBox="0 0 540 250" class="trend-svg" role="img" aria-label="历轮综合分折线图">
+      <defs>
+        <linearGradient id="evoAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#b53126" stop-opacity="0.26"/>
+          <stop offset="100%" stop-color="#b53126" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+      
+      <line x1="42" y1="212.0" x2="520" y2="212.0" stroke="rgba(128,106,74,0.22)" stroke-dasharray=""/>
+      <text x="34" y="215.5" text-anchor="end" font-size="10.5" fill="#6e5c48">0</text>
+    
+
+      <line x1="42" y1="164.5" x2="520" y2="164.5" stroke="rgba(128,106,74,0.22)" stroke-dasharray="3 3"/>
+      <text x="34" y="168.0" text-anchor="end" font-size="10.5" fill="#6e5c48">25</text>
+    
+
+      <line x1="42" y1="117.0" x2="520" y2="117.0" stroke="rgba(128,106,74,0.22)" stroke-dasharray="3 3"/>
+      <text x="34" y="120.5" text-anchor="end" font-size="10.5" fill="#6e5c48">50</text>
+    
+
+      <line x1="42" y1="69.5" x2="520" y2="69.5" stroke="rgba(128,106,74,0.22)" stroke-dasharray="3 3"/>
+      <text x="34" y="73.0" text-anchor="end" font-size="10.5" fill="#6e5c48">75</text>
+    
+
+      <line x1="42" y1="22.0" x2="520" y2="22.0" stroke="rgba(128,106,74,0.22)" stroke-dasharray="3 3"/>
+      <text x="34" y="25.5" text-anchor="end" font-size="10.5" fill="#6e5c48">100</text>
+    
+      <line x1="42" y1="22" x2="42" y2="212" stroke="rgba(128,106,74,0.45)"/>
+      
+      
+      
+      <g>
+        <circle cx="281.0" cy="56.7" r="9" fill="rgba(181,49,38,0.16)"/>
+        <circle cx="281.0" cy="56.7" r="5" fill="#b53126" stroke="#b53126" stroke-width="2.2">
+          <title>#1 | 总分 81.73 | Commit 77a4556 | 2026-12-27 01:15 UTC</title>
+        </circle>
+        <text x="281.0" y="46.7" text-anchor="middle" font-size="10.5" font-weight="700" fill="#8e2118">81.7</text>
+      </g>
+    
+      <text x="281.0" y="238" text-anchor="middle" font-size="10.5" fill="#6e5c48">#1 12/27</text>
+    </svg>
+  
+      </div>
+    </section>
+
+    <!-- 4 视角 UCB 权重演化与胜率对比卡片 -->
+    <section class="section">
+      <div class="section-head">
+        <h2>4 视角 UCB1 权重演化与胜率对比</h2>
+        <span class="section-desc">探索系数 c = 0.85 · 累计拉动 0 次 · 胜率越高且久未调度者优先竞标</span>
+      </div>
+      <div class="persp-grid">
+        
+      <article class="persp-card" style="--accent: #b53126; --accent-soft: rgba(181, 49, 38, 0.11);">
+        <div class="persp-top">
+          <div>
+            <span class="persp-tag">BALANCE</span>
+            <h3>数值与系统策划</h3>
+          </div>
+          <div class="ucb-pill" title="UCB1 调度综合权重">
+            <span class="rank-badge">#1</span>
+            <strong>1.31</strong>
+          </div>
+        </div>
+        <p class="persp-focus">AI 跑局曲线、资源闭环、加工与自动化利用率</p>
+        <div class="bar-track" aria-label="UCB 相对权重">
+          <div class="bar-fill" style="width:87%; background:#b53126;"></div>
+        </div>
+        <div class="persp-stats">
+          <div><span>EWMA 收益</span><strong>0.60</strong></div>
+          <div><span>探索加权</span><strong>+0.71</strong></div>
+          <div><span>调度次数</span><strong>0</strong></div>
+          <div><span>胜率</span><strong>待首轮</strong></div>
+        </div>
+        <div class="persp-foot">
+          <span>✅ 通过 0</span>
+          <span>↩ 回滚 0</span>
+          <span>⚠ 返工 0</span>
+        </div>
+      </article>
+    
+
+      <article class="persp-card" style="--accent: #2f6a37; --accent-soft: rgba(47, 106, 55, 0.12);">
+        <div class="persp-top">
+          <div>
+            <span class="persp-tag">PLAYER</span>
+            <h3>玩家体验与留存</h3>
+          </div>
+          <div class="ucb-pill" title="UCB1 调度综合权重">
+            <span class="rank-badge">#3</span>
+            <strong>1.31</strong>
+          </div>
+        </div>
+        <p class="persp-focus">前 5 分钟爽感、目标引导、情绪价值与离线循环</p>
+        <div class="bar-track" aria-label="UCB 相对权重">
+          <div class="bar-fill" style="width:87%; background:#2f6a37;"></div>
+        </div>
+        <div class="persp-stats">
+          <div><span>EWMA 收益</span><strong>0.60</strong></div>
+          <div><span>探索加权</span><strong>+0.71</strong></div>
+          <div><span>调度次数</span><strong>0</strong></div>
+          <div><span>胜率</span><strong>待首轮</strong></div>
+        </div>
+        <div class="persp-foot">
+          <span>✅ 通过 0</span>
+          <span>↩ 回滚 0</span>
+          <span>⚠ 返工 0</span>
+        </div>
+      </article>
+    
+
+      <article class="persp-card" style="--accent: #c88c22; --accent-soft: rgba(200, 140, 34, 0.14);">
+        <div class="persp-top">
+          <div>
+            <span class="persp-tag">VISUAL</span>
+            <h3>3D 美术与 UI 手感</h3>
+          </div>
+          <div class="ucb-pill" title="UCB1 调度综合权重">
+            <span class="rank-badge">#4</span>
+            <strong>1.31</strong>
+          </div>
+        </div>
+        <p class="persp-focus">实拍视觉瑕疵、微缩沙盘生活感、弹窗层叠与触控</p>
+        <div class="bar-track" aria-label="UCB 相对权重">
+          <div class="bar-fill" style="width:87%; background:#c88c22;"></div>
+        </div>
+        <div class="persp-stats">
+          <div><span>EWMA 收益</span><strong>0.60</strong></div>
+          <div><span>探索加权</span><strong>+0.71</strong></div>
+          <div><span>调度次数</span><strong>0</strong></div>
+          <div><span>胜率</span><strong>待首轮</strong></div>
+        </div>
+        <div class="persp-foot">
+          <span>✅ 通过 0</span>
+          <span>↩ 回滚 0</span>
+          <span>⚠ 返工 0</span>
+        </div>
+      </article>
+    
+
+      <article class="persp-card" style="--accent: #1f617a; --accent-soft: rgba(31, 97, 122, 0.12);">
+        <div class="persp-top">
+          <div>
+            <span class="persp-tag">PERF</span>
+            <h3>工程性能与首屏</h3>
+          </div>
+          <div class="ucb-pill" title="UCB1 调度综合权重">
+            <span class="rank-badge">#2</span>
+            <strong>1.31</strong>
+          </div>
+        </div>
+        <p class="persp-focus">主包拆包、Draw Call / LOD、构建速度与测试覆盖</p>
+        <div class="bar-track" aria-label="UCB 相对权重">
+          <div class="bar-fill" style="width:87%; background:#1f617a;"></div>
+        </div>
+        <div class="persp-stats">
+          <div><span>EWMA 收益</span><strong>0.60</strong></div>
+          <div><span>探索加权</span><strong>+0.71</strong></div>
+          <div><span>调度次数</span><strong>0</strong></div>
+          <div><span>胜率</span><strong>待首轮</strong></div>
+        </div>
+        <div class="persp-foot">
+          <span>✅ 通过 0</span>
+          <span>↩ 回滚 0</span>
+          <span>⚠ 返工 0</span>
+        </div>
+      </article>
+    
+      </div>
+    </section>
+
+    <!-- 交互式任务池筛选表 -->
+    <section class="section">
+      <div class="section-head">
+        <h2>演进任务池（Backlog）</h2>
+        <span class="section-desc" id="backlog-count-label">共 23 条任务</span>
+      </div>
+
+      <div class="filter-bar" role="region" aria-label="任务筛选器">
+        <div class="filter-group" data-filter-group="perspective">
+          <span class="filter-label">视角</span>
+          <button type="button" class="fbtn active" data-val="all">全部</button>
+          <button type="button" class="fbtn" data-val="balance">数值</button>
+          <button type="button" class="fbtn" data-val="player">玩家</button>
+          <button type="button" class="fbtn" data-val="visual">美术</button>
+          <button type="button" class="fbtn" data-val="perf">性能</button>
+        </div>
+
+        <div class="filter-group" data-filter-group="kind">
+          <span class="filter-label">模式</span>
+          <button type="button" class="fbtn active" data-val="all">全部</button>
+          <button type="button" class="fbtn" data-val="exploit">Exploit 稳健</button>
+          <button type="button" class="fbtn" data-val="explore">Explore 探索</button>
+        </div>
+
+        <div class="filter-group" data-filter-group="statusGroup">
+          <span class="filter-label">状态</span>
+          <button type="button" class="fbtn active" data-val="all">全部</button>
+          <button type="button" class="fbtn" data-val="todo">待办</button>
+          <button type="button" class="fbtn" data-val="in_progress">进行中</button>
+          <button type="button" class="fbtn" data-val="done">已完成</button>
+          <button type="button" class="fbtn" data-val="blocked">阻塞/重试</button>
+        </div>
+
+        <input id="backlog-search" class="search-input" type="search" placeholder="搜索标题、ID 或文件路径..." aria-label="搜索任务" />
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>视角</th>
+              <th>类型</th>
+              <th>任务与说明</th>
+              <th>严重度</th>
+              <th>收益 / 风险</th>
+              <th>共识</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody id="backlog-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 历轮时间线 & lessons.md 反思记忆 -->
+    <section class="bottom-grid">
+      <div class="section">
+        <div class="section-head">
+          <h2>历轮演进时间线</h2>
+          <span class="section-desc">按轮次倒序 · 记录每次 ACCEPT 与回滚反思</span>
+        </div>
+        <div class="timeline">
+          <div class="empty-box">尚无轮次执行日志（<code>evolution/rounds-log.jsonl</code> 为空）。完成首次 <code>npm run evo:commit</code> 后，每轮演进轨迹将在此按时间线呈现。</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <h2>工程防呆护栏与反思记忆</h2>
+          <span class="section-desc">数据源：<code>evolution/lessons.md</code></span>
+        </div>
+        <div class="lessons-content">
+          <h4 class="lesson-h1">青禾村编年史 · 自进化工程反思记忆库（Lessons Learned）</h4>
+<blockquote class="lesson-quote">本文件由双环自进化系统持续维护。每轮启动前（Step 0）必须先阅读本文件并严格遵守所有硬约束；每当发生门禁回滚（<code>REGRESS</code>）、返工或人工验收纠偏时，由 <code>plannerCli.mjs commit-round</code> 自动追加新的教训条目。</blockquote>
+<p class="lesson-p">---</p>
+<h5 class="lesson-h2">一、已验证的工程硬约束（Immutable Guardrails）</h5>
+<ul class="lesson-list">
+<li><strong>Three.js WebGL 严禁使用 <code>transmission</code></strong></li>
+<li>任何 <code>MeshPhysicalMaterial</code> 严禁开启 <code>transmission &gt; 0</code>（会触发额外全屏 FBO 透射 pass，在移动端和无头 Chromium 下极易引发帧率暴跌或离屏黑块）。</li>
+<li>水面、玻璃等半透效果一律使用 <code>transparent: true</code> + <code>opacity</code> + <code>roughness</code> + 季节环境色替代。</li>
+</ul>
+<ul class="lesson-list">
+<li><strong>保留 <code>renderer.shadowMap.autoUpdate = false</code></strong></li>
+<li><code>src/world3d/Engine3D.js</code> 必须维持按需阴影更新（<code>shadowMap.autoUpdate = false</code>），仅在建筑增删、季节/光照切换或地形重绘时置 <code>shadowMap.needsUpdate = true</code>。</li>
+<li>严禁改回每帧自动重绘阴影贴图，防止 10× 地图（300×228m）Draw Call 与阴影渲染开销翻倍。</li>
+</ul>
+<ul class="lesson-list">
+<li>**共享人物材质 <code>sharedVillager*</code> 严禁被单实例清理时释放**</li>
+<li><code>src/world3d/VillagerModels3D.js</code> 中多社员复用的 <code>sharedVillager*</code> 材质与共享几何体属于场景级池化资源。</li>
+<li>销毁或重建单个社员 3D Mesh 时，严禁无差别遍历调用 <code>.dispose()</code> 释放共享材质/贴图，否则会导致其他存活社员瞬间变黑或 WebGL 报错。</li>
+</ul>
+<ul class="lesson-list">
+<li>**旧档迁移顺序：所有 <code>ensure*State</code> 必须在 <code>settleOffline</code> 之前**</li>
+<li>读档初始化（<code>src/ui/app.js</code> / <code>src/data/initialState.js</code>）必须先依次调用 <code>ensureOfflineState</code>、<code>ensureOrdersState</code>、<code>ensureSpecialtyState</code>、<code>ensureProcessingState</code>、<code>ensureAutomationState</code>、<code>ensureVillageScoreState</code>、<code>ensureLegacyState</code>、<code>ensureAlmanacState</code>、<code>ensureStoriesState</code>，<strong>再</strong>调用 <code>settleOffline(state)</code>。</li>
+<li>若顺序颠倒，旧档在离线追赶推进节气时会因缺失 P1/P2 子状态字段抛异常或静默丢失离线收益与故事/农谚结算。</li>
+</ul>
+<ul class="lesson-list">
+<li><strong>浏览器实拍审计必须用 <code>page.goto()</code> 而非 <code>page.reload()</code></strong></li>
+<li>采集新构建或清档重置后的截图时，严禁仅依赖 <code>page.reload()</code>（易受 SPA 内存状态或浏览器缓存干扰拍出旧帧）。</li>
+<li>必须通过 <code>page.goto(url, { waitUntil: &#39;networkidle&#39; })</code> 完整重新导航，并等待 3D 画布首帧渲染稳定后再截屏。</li>
+</ul>
+<ul class="lesson-list">
+<li><strong>多工位并发执行严格按文件隔离</strong></li>
+<li>并发派发工位（最多 4 路）时，必须依据任务的 <code>filesHint</code> 划分独占文件，严禁两个工位同时编辑同一文件。</li>
+<li>涉及高频共享接线文件（如 <code>src/ui/app.js</code>、<code>src/engine/simulation.js</code>、<code>src/ui/hudViews.js</code>、<code>src/styles/main.css</code>）的改动，若存在冲突必须标 <code>sequential: true</code> 串行执行或由 coordinator 统一收口接线。</li>
+</ul>
+<ul class="lesson-list">
+<li><strong>纯 ESM 工程与防递归测试约束</strong></li>
+<li>仓库采用纯 ESM（<code>&quot;type&quot;: &quot;module&quot;</code>），单测命令为 <code>node --test tests/*.test.js</code>；提交任何改动前必须保证 <code>npm test</code> 100% 全绿且 <code>npm run build</code> 成功。</li>
+<li>自进化评测脚本在被单测调用或 CI 验跑时必须支持 <code>--skip-tests</code>，避免 <code>npm test</code> 内部再嵌套触发 <code>npm test</code> 导致死循环。</li>
+</ul>
+<p class="lesson-p">---</p>
+<h5 class="lesson-h2">二、历轮自进化反思记录（Evolution Reflections Log）</h5>
+<blockquote class="lesson-quote">以下条目由 <code>scripts/evolution/plannerCli.mjs commit-round</code> 按轮次自动追加。</blockquote>
+<ul class="lesson-list">
+<li><strong>Round 0（初始化基线）</strong>：双环自进化规划系统初始化完成，载入 4 个评审视角（<code>balance</code> / <code>player</code> / <code>visual</code> / <code>perf</code>）、14 条青禾村真实种子任务与 7 条历史工程硬约束。</li>
+</ul>
+          
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      青禾村编年史（Farm Chronicles）双环自进化系统 · 由 <code>scripts/evolution/reportHtml.mjs</code> 自动生成 · 完全自包含单文件 HTML
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const BACKLOG = [{"id":"evo-perf-01","title":"主 JS 包 1.32 MB 动态拆包（InteriorScenes / villagerPortrait / villagerRoster 懒加载）","perspective":"perf","kind":"exploit","status":"open","statusGroup":"todo","severity":"high","expectedGain":5,"riskCost":1.6,"consensusCount":1,"filesHint":["vite.config.js","src/ui/app.js","src/world3d/InteriorScenes.js","src/ui/villagerPortrait.js","src/data/villagerRoster.js"],"rationale":"当前 dist 主 JS chunk 达 1.32 MB，超出 Vite 500 KB 警戒线，通过 manualChunks 拆分 three  vendor 并按需动态 import 内景、社员立绘与 120 人名录可显著降低首屏解析耗时。","attempts":0},{"id":"evo-perf-02","title":"10× 地图极限拉远性能实拍复验与 Draw Call / LOD 预算审计","perspective":"perf","kind":"exploit","status":"open","statusGroup":"todo","severity":"medium","expectedGain":3,"riskCost":1.4,"consensusCount":1,"filesHint":["src/world3d/Engine3D.js","src/world3d/TerrainAndFoliage.js","src/world3d/VillagerModels3D.js"],"rationale":"300×228m 10× 全景地图在极限拉远视角下需持续核验 Draw Call、InstancedMesh 批处理与社员 LOD 切换阈值，确保中低端设备帧率平稳且保持 shadowMap.autoUpdate = false。","attempts":0},{"id":"evo-visual-01","title":"修复抽屉打开时底层 3D 悬浮标签探出弹窗上缘的层级遮挡问题","perspective":"visual","kind":"exploit","status":"open","statusGroup":"todo","severity":"high","expectedGain":4.2,"riskCost":1.1,"consensusCount":1,"filesHint":["src/styles/hud.css","src/styles/sheets.css","src/ui/app.js"],"rationale":"当公社任务、工坊村务、风物志或建筑详情抽屉打开时，底层 3D 世界坐标投影标签偶发探出弹窗上缘或穿透遮罩层，需统一 z-index 层级并在抽屉打开态隐藏/压暗场景悬浮标签。","attempts":0},{"id":"evo-visual-02","title":"修复 FI11 附近纯色圆球树冠质感，升级为分层多簇手绘树叶与季节变色纹理","perspective":"visual","kind":"exploit","status":"open","statusGroup":"todo","severity":"medium","expectedGain":3.4,"riskCost":1.3,"consensusCount":1,"filesHint":["src/world3d/TerrainAndFoliage.js","src/world3d/TextureFactory.js"],"rationale":"实拍中 FI11 地块周边少量阔叶树仍呈偏平滑的纯色球体树冠，缺少笔触层次与受光变化；升级为多簇错落树冠与宣纸水彩噪点贴图可显著提升大世界手绘感。","attempts":0},{"id":"evo-visual-03","title":"社员沿村内 1×1 道路在民房↔农田/工坊之间动态通勤走动","perspective":"visual","kind":"explore","status":"open","statusGroup":"todo","severity":"medium","expectedGain":4.4,"riskCost":2.2,"consensusCount":1,"filesHint":["src/world3d/VillagerAnimator.js","src/world3d/Engine3D.js","src/engine/gridSystem.js"],"rationale":"当前社员主要在岗位建筑旁原地劳作，若结合村内 1×1 道路格网实现上工/收工/送粮沿路走动，能大幅增强 1960–70 年代村庄的鲜活生活感与铺路正反馈。","attempts":0},{"id":"evo-visual-04","title":"季节服饰与天气装扮升级（冬季棉袄与雨天蓑衣/斗笠/油纸伞）","perspective":"visual","kind":"explore","status":"open","statusGroup":"todo","severity":"medium","expectedGain":3.8,"riskCost":2,"consensusCount":1,"filesHint":["src/world3d/VillagerModels3D.js","src/world3d/TextureFactory.js"],"rationale":"结合二十四节气与雨雪天气为社员增加冬季厚棉袄配饰与雨天蓑衣/油纸伞切换，强化四季流转的视觉叙事与情绪温度。","attempts":0},{"id":"evo-visual-05","title":"农事劳作微反馈增强——挥锄扬土与浇水飞沫 3D 粒子效果","perspective":"visual","kind":"explore","status":"open","statusGroup":"todo","severity":"low","expectedGain":2.8,"riskCost":1.8,"consensusCount":1,"filesHint":["src/world3d/VillagerAnimator.js","src/world3d/Engine3D.js"],"rationale":"在社员挥锄触地与泼水关键帧触发轻量对象池粒子（扬土尘粒/水花），提升近景观察劳作时的解压手感，同时用 InstancedMesh 控制零 GC 抖动。","attempts":0},{"id":"evo-visual-06","title":"3D 场景点击社员直接弹出人物卡片与悬停名牌","perspective":"visual","kind":"explore","status":"open","statusGroup":"todo","severity":"medium","expectedGain":4,"riskCost":2,"consensusCount":1,"filesHint":["src/world3d/Engine3D.js","src/ui/app.js","src/ui/hudViews.js"],"rationale":"120 位具名社员已有独特立绘、特长与小故事，在 3D 村子里直接点击或悬停社员即可弹出轻量名牌与人物卡片，可打通场景与人物情感羁绊。","attempts":0},{"id":"evo-balance-01","title":"加工品（面粉/菜油/竹编箩筐）深度接入公社任务板高奖订单","perspective":"balance","kind":"exploit","status":"open","statusGroup":"todo","severity":"high","expectedGain":4.8,"riskCost":1.4,"consensusCount":1,"filesHint":["src/data/orders.js","src/engine/orders.js","src/engine/processing.js"],"rationale":"P1 加工链已产出面粉、菜油与竹编箩筐，将其深度接入公社高星级订单并给予溢价工分与声望奖励，可打通「种粮→加工→交单→升声望→扩村」核心经济闭环。","attempts":0},{"id":"evo-balance-02","title":"AI 多策略跑局数值平衡校准（加工产出、自动化门槛与节气收益曲线）","perspective":"balance","kind":"exploit","status":"open","statusGroup":"todo","severity":"high","expectedGain":4.6,"riskCost":1.7,"consensusCount":1,"filesHint":["src/data/processing.js","src/engine/automation.js","src/engine/simulation.js","src/data/crops.js"],"rationale":"依据稳健流/扩建流/挂机流三类无头 AI 基线跑局数据，微调加工转化率、自动化委任解锁节奏与丰歉年节气倍率，避免前期卡死或后期工分通货膨胀。","attempts":0},{"id":"evo-player-01","title":"新手前 5 分钟阶梯引导强化（自然引出任务板、工坊村务与风物志）","perspective":"player","kind":"exploit","status":"open","statusGroup":"todo","severity":"high","expectedGain":4.3,"riskCost":1.4,"consensusCount":1,"filesHint":["src/ui/hudViews.js","src/ui/app.js","src/styles/hud.css"],"rationale":"目前系统入口较丰富，新玩家开局易忽略公社任务板、P1 工坊村务与 P2 风物志；通过渐进式角落老支书目标提示按阶段解锁高亮，提升前 5 分钟目标感与爽感。","attempts":0},{"id":"evo-player-02","title":"农谚收集与社员小故事触发节奏优化（平衡前后期触达与红点反馈）","perspective":"player","kind":"exploit","status":"open","statusGroup":"todo","severity":"medium","expectedGain":3.3,"riskCost":1.2,"consensusCount":1,"filesHint":["src/engine/solarFestivals.js","src/engine/villagerStories.js","src/ui/p2Views.js"],"rationale":"微调 22 篇社员小故事与节气农谚的触发保底间隔和冷却上限，防止前 1 年零故事或离线归来一次性堆满待读卡片，确保持续的情绪价值供给。","attempts":0},{"id":"evo-player-03","title":"S2（1979–1992 联产承包与自由市集）玩法原型与跨时代数据结构预研","perspective":"player","kind":"explore","status":"open","statusGroup":"todo","severity":"medium","expectedGain":4.2,"riskCost":2.4,"consensusCount":1,"filesHint":["docs/02-跨时代科技树与历史里程碑.md","docs/03-经济循环与数值框架.md","src/data/tech.js"],"rationale":"随着第一阶段（1965–1978 集体公社）闭环趋于完善，需提前预研 S2 联产承包责任制、现金货币与自由赶集的数据结构及平滑时代迁移接口，为中长期内容演进铺路。","attempts":0},{"id":"evo-player-04","title":"移动端微信竖屏/横屏顶部 3 按钮紧凑排版与安全区防遮挡优化","perspective":"player","kind":"exploit","status":"open","statusGroup":"todo","severity":"high","expectedGain":3.9,"riskCost":1.3,"consensusCount":1,"filesHint":["src/styles/hud.css","src/styles/p1.css","src/styles/p2.css","src/ui/hudViews.js"],"rationale":"在 375px–414px 微信内置浏览器竖屏与刘海横屏下，顶部栏挂载任务板、工坊村务、风物志 3 枚徽章按钮易发生挤压换行或触及顶部安全区，需精细化紧凑排版与触控热区。","attempts":0},{"id":"perf_oversized_js_chunk","title":"主 JS 单包体积超 500 KB 阈值（最大 1289.02 KB，总 gzip 398.91 KB）","perspective":"perf","kind":"exploit","status":"open","statusGroup":"todo","severity":"high","expectedGain":3.63,"riskCost":1.5,"consensusCount":1,"filesHint":["vite.config.js","src/world3d/InteriorScenes.js","src/ui/villagerPortrait.js","src/data/villagerRoster.js"],"rationale":"检测到 1 个超过 500 KB 的 JS chunk（index-RCZ8RNo8.js 1289.02KB），建议通过 Vite manualChunks 拆分 three.js 供应商包并动态导入室内场景/立绘/长名录。","attempts":0},{"id":"balance_victory_too_early","title":"S1 通关节奏偏快（平均 1965.67 年即达成全部里程碑）","perspective":"balance","kind":"exploit","status":"open","statusGroup":"todo","severity":"high","expectedGain":2.33,"riskCost":1.5,"consensusCount":1,"filesHint":["src/data/tech.js","src/engine/simulation.js","src/engine/orders.js"],"rationale":"当前 3 策略平均在 1965.67 年即通关，早于理想区间 1968–1977 年（主因：三系杂交水稻等后期良种与公社订单工分推进偏快，压缩了 1965–1978 十四年时代跨度体验）。","attempts":0},{"id":"visual_live_audit_missing","title":"尚未执行真实浏览器实拍视觉审计（缺少 evolution/visual-audit.json）","perspective":"visual","kind":"exploit","status":"open","statusGroup":"todo","severity":"medium","expectedGain":2.5,"riskCost":1.5,"consensusCount":1,"filesHint":["evolution/visual-audit.json","src/world3d/Engine3D.js","src/world3d/TerrainAndFoliage.js"],"rationale":"当前视觉交互分仅基于静态代码健检，建议运行一次无头浏览器实拍截图与多角度视觉审查并写入 evolution/visual-audit.json。","attempts":0},{"id":"visual_drawer_label_occlusion","title":"抽屉或弹窗打开时未收敛底层 3D 悬浮标签","perspective":"visual","kind":"exploit","status":"open","statusGroup":"todo","severity":"medium","expectedGain":2,"riskCost":1.5,"consensusCount":1,"filesHint":["src/styles/hud.css","src/ui/app.js"],"rationale":"未检测到抽屉/弹窗展开状态对 #world-labels 的隐藏或淡化规则，高层建筑的 3D 悬浮标签易从抽屉上缘探出干扰阅读。","attempts":0},{"id":"balance_processed_goods_orders","title":"公社订单模板尚未纳入加工成品（面粉/菜籽油/竹箩筐）","perspective":"balance","kind":"exploit","status":"open","statusGroup":"todo","severity":"medium","expectedGain":1.5,"riskCost":1.5,"consensusCount":1,"filesHint":["src/data/orders.js","src/engine/orders.js"],"rationale":"当前 15 条订单模板中涉及加工成品的数量为 0，将精面粉/菜籽油/竹箩筐接入高奖任务单可强化加工链与声望系统的闭环。","attempts":0},{"id":"balance_order_inflation","title":"公社订单前期刷新与完工频次偏高（单局均 56.5 单）","perspective":"balance","kind":"exploit","status":"open","statusGroup":"todo","severity":"medium","expectedGain":1.2,"riskCost":1.5,"consensusCount":1,"filesHint":["src/data/orders.js","src/engine/orders.js"],"rationale":"短时间内连续交付数十单使工分与声望快速封顶（100），削弱了中后期加工品高奖订单的稀缺价值。","attempts":0},{"id":"perf_large_source_modules","title":"存在 6 个超大单文件模块（\u003e85 KB 或 \u003e1800 行）","perspective":"perf","kind":"exploit","status":"open","statusGroup":"todo","severity":"low","expectedGain":2,"riskCost":1.5,"consensusCount":1,"filesHint":["src/world3d/BuildingModels.js","src/world3d/Engine3D.js","src/world3d/TerrainAndFoliage.js"],"rationale":"大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (91.58KB/2595行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (66.8KB/2091行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。","attempts":0},{"id":"player_content_expansion_s2","title":"作物（5 种）与科技树（6 项）具备向 S2 时代延展空间","perspective":"player","kind":"exploit","status":"open","statusGroup":"todo","severity":"low","expectedGain":1.42,"riskCost":1.5,"consensusCount":1,"filesHint":["src/data/crops.js","src/data/tech.js","src/data/events.js"],"rationale":"当前内容已覆盖 1965–1978 完整闭环，可预研 1979–1992 联产承包新经济作物、新科技与新突发事件。","attempts":0},{"id":"perf_css_size","title":"样式表产物总计 169.13 KB，可精简冗余规则","perspective":"perf","kind":"exploit","status":"open","statusGroup":"todo","severity":"low","expectedGain":0.39,"riskCost":1.5,"consensusCount":1,"filesHint":["src/styles/sheets.css","src/styles/hud.css"],"rationale":"dist/assets/*.css 合计 169.13 KB（\u003e150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。","attempts":0}];
+      const PERSP_LABEL = { balance: '数值', player: '玩家', visual: '美术', perf: '性能' };
+      const STATUS_LABEL = { todo: '待办', in_progress: '进行中', done: '已完成', blocked: '阻塞/重试' };
+      const SEV_LABEL = { high: '高', medium: '中', low: '低' };
+
+      const state = {
+        perspective: 'all',
+        kind: 'all',
+        statusGroup: 'all',
+        query: '',
+      };
+
+      const tbody = document.getElementById('backlog-tbody');
+      const countLabel = document.getElementById('backlog-count-label');
+      const searchInput = document.getElementById('backlog-search');
+
+      function esc(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function renderTable() {
+        const q = state.query.trim().toLowerCase();
+        const filtered = BACKLOG.filter((item) => {
+          if (state.perspective !== 'all' && item.perspective !== state.perspective) return false;
+          if (state.kind !== 'all' && item.kind !== state.kind) return false;
+          if (state.statusGroup !== 'all' && item.statusGroup !== state.statusGroup) return false;
+          if (q) {
+            const hay = [item.id, item.title, item.rationale, ...(item.filesHint || [])].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        countLabel.textContent = '显示 ' + filtered.length + ' / 共 ' + BACKLOG.length + ' 条任务';
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:24px; color:#6e5c48;">' +
+            (BACKLOG.length === 0
+              ? '任务池为空。运行 <code>npm run evo:bid</code> 或手动编辑 <code>evolution/backlog.json</code> 添加演进任务。'
+              : '当前筛选条件下没有匹配的任务。') +
+            '</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = filtered.map((item) => {
+          const filesHtml = (item.filesHint || []).slice(0, 4).map((f) =>
+            '<span class="file-chip">' + esc(f) + '</span>'
+          ).join('');
+          const gainStr = item.expectedGain != null ? '+' + item.expectedGain : '—';
+          const riskStr = item.riskCost != null ? String(item.riskCost) : '—';
+          const statusText = STATUS_LABEL[item.statusGroup] || item.status;
+
+          return '<tr>' +
+            '<td class="task-id">' + esc(item.id) + '</td>' +
+            '<td><span class="badge badge-' + esc(item.perspective) + '">' + esc(PERSP_LABEL[item.perspective] || item.perspective) + '</span></td>' +
+            '<td><span class="badge badge-' + esc(item.kind) + '">' + (item.kind === 'explore' ? 'Explore' : 'Exploit') + '</span></td>' +
+            '<td>' +
+              '<div class="task-title">' + esc(item.title) + '</div>' +
+              (item.rationale ? '<div class="task-rationale">' + esc(item.rationale) + '</div>' : '') +
+              (filesHtml ? '<div class="file-chips">' + filesHtml + '</div>' : '') +
+            '</td>' +
+            '<td><span class="sev-' + esc(item.severity) + '-text">' + esc(SEV_LABEL[item.severity] || item.severity) + '</span></td>' +
+            '<td style="white-space:nowrap;">' + esc(gainStr) + ' / ' + esc(riskStr) + '</td>' +
+            '<td style="text-align:center;">' + esc(item.consensusCount) + '</td>' +
+            '<td><span class="badge badge-' + esc(item.statusGroup) + '">' + esc(statusText) + '</span></td>' +
+          '</tr>';
+        }).join('');
+      }
+
+      document.querySelectorAll('.filter-group').forEach((group) => {
+        const key = group.getAttribute('data-filter-group');
+        group.addEventListener('click', (ev) => {
+          const btn = ev.target.closest('.fbtn');
+          if (!btn) return;
+          state[key] = btn.getAttribute('data-val');
+          group.querySelectorAll('.fbtn').forEach((b) => b.classList.toggle('active', b === btn));
+          renderTable();
+        });
+      });
+
+      if (searchInput) {
+        searchInput.addEventListener('input', (ev) => {
+          state.query = ev.target.value || '';
+          renderTable();
+        });
+      }
+
+      renderTable();
+    })();
+  </script>
+</body>
+</html>

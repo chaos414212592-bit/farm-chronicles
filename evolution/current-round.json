@@ -1,0 +1,299 @@
+{
+  "roundNumber": 1,
+  "plannedAt": "2026-12-27T01:16:04.181Z",
+  "mode": "balanced",
+  "requiresHumanReview": false,
+  "humanCheckpointEvery": 3,
+  "budget": {
+    "batchSize": 3,
+    "exploreRatio": 0.25,
+    "exploreQuota": 1,
+    "exploitQuota": 2
+  },
+  "autoEvalFindingsMerged": {
+    "addedCount": 9,
+    "mergedCount": 0
+  },
+  "selected": [
+    {
+      "id": "evo-visual-01",
+      "title": "修复抽屉打开时底层 3D 悬浮标签探出弹窗上缘的层级遮挡问题",
+      "perspective": "visual",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.2,
+      "riskCost": 1.1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:visual"
+      ],
+      "filesHint": [
+        "src/styles/hud.css",
+        "src/styles/sheets.css",
+        "src/ui/app.js"
+      ],
+      "rationale": "当公社任务、工坊村务、风物志或建筑详情抽屉打开时，底层 3D 世界坐标投影标签偶发探出弹窗上缘或穿透遮罩层，需统一 z-index 层级并在抽屉打开态隐藏/压暗场景悬浮标签。",
+      "acceptanceCriteria": [
+        "打开任意底部抽屉或居中弹窗时，3D 建筑/社员悬浮标签不探出弹窗边缘",
+        "关闭抽屉后悬浮标签平滑恢复，无闪烁"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed",
+      "score": 6.8804,
+      "scoreBreakdown": {
+        "ucbWeight": 1.3077,
+        "expectedGain": 4.2,
+        "riskCost": 1.1,
+        "valueRatio": 3.8182,
+        "severityMult": 1.3,
+        "stalenessBoost": 1.06,
+        "antiRepeatFactor": 1,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-1-visual",
+      "executionMode": "parallel"
+    },
+    {
+      "id": "evo-balance-01",
+      "title": "加工品（面粉/菜油/竹编箩筐）深度接入公社任务板高奖订单",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.8,
+      "riskCost": 1.4,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:balance"
+      ],
+      "filesHint": [
+        "src/data/orders.js",
+        "src/engine/orders.js",
+        "src/engine/processing.js"
+      ],
+      "rationale": "P1 加工链已产出面粉、菜油与竹编箩筐，将其深度接入公社高星级订单并给予溢价工分与声望奖励，可打通「种粮→加工→交单→升声望→扩村」核心经济闭环。",
+      "acceptanceCriteria": [
+        "加工工坊建成后订单板稳定刷出对应加工品高奖订单并支持直接扣库存交付",
+        "orders.test.js 与 p1Systems.test.js 扩展断言并全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed",
+      "score": 6.1784,
+      "scoreBreakdown": {
+        "ucbWeight": 1.3077,
+        "expectedGain": 4.8,
+        "riskCost": 1.4,
+        "valueRatio": 3.4286,
+        "severityMult": 1.3,
+        "stalenessBoost": 1.06,
+        "antiRepeatFactor": 1,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-2-balance",
+      "executionMode": "parallel"
+    },
+    {
+      "id": "evo-visual-03",
+      "title": "社员沿村内 1×1 道路在民房↔农田/工坊之间动态通勤走动",
+      "perspective": "visual",
+      "kind": "explore",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 4.4,
+      "riskCost": 2.2,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:visual"
+      ],
+      "filesHint": [
+        "src/world3d/VillagerAnimator.js",
+        "src/world3d/Engine3D.js",
+        "src/engine/gridSystem.js"
+      ],
+      "rationale": "当前社员主要在岗位建筑旁原地劳作，若结合村内 1×1 道路格网实现上工/收工/送粮沿路走动，能大幅增强 1960–70 年代村庄的鲜活生活感与铺路正反馈。",
+      "acceptanceCriteria": [
+        "社员在民房与被派工农田/工坊间沿连通道路自然行走并面向行进方向",
+        "无道路时优雅降级为直线短途往返，不穿模水渠"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed",
+      "score": 2.7723,
+      "scoreBreakdown": {
+        "ucbWeight": 1.3077,
+        "expectedGain": 4.4,
+        "riskCost": 2.2,
+        "valueRatio": 2,
+        "severityMult": 1,
+        "stalenessBoost": 1.06,
+        "antiRepeatFactor": 1,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-3-visual",
+      "executionMode": "parallel"
+    }
+  ],
+  "deferredTop5": [
+    {
+      "id": "evo-perf-01",
+      "title": "主 JS 包 1.32 MB 动态拆包（InteriorScenes / villagerPortrait / villagerRoster 懒加载）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "score": 5.6313,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-player-01",
+      "title": "新手前 5 分钟阶梯引导强化（自然引出任务板、工坊村务与风物志）",
+      "perspective": "player",
+      "kind": "exploit",
+      "score": 5.5347,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-player-04",
+      "title": "移动端微信竖屏/横屏顶部 3 按钮紧凑排版与安全区防遮挡优化",
+      "perspective": "player",
+      "kind": "exploit",
+      "score": 5.406,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-balance-02",
+      "title": "AI 多策略跑局数值平衡校准（加工产出、自动化门槛与节气收益曲线）",
+      "perspective": "balance",
+      "kind": "exploit",
+      "score": 4.8761,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "perf_oversized_js_chunk",
+      "title": "主 JS 单包体积超 500 KB 阈值（最大 1289.02 KB，总 gzip 398.91 KB）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "score": 4.3609,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    }
+  ],
+  "perspectiveSnapshot": {
+    "balance": {
+      "id": "balance",
+      "name": "数值与系统策划",
+      "focus": "AI 跑局曲线、资源闭环、系统利用率",
+      "baseWeight": 1,
+      "pulls": 0,
+      "ewmaReward": 0.6,
+      "reworkCount": 0,
+      "acceptedCount": 0,
+      "revertedCount": 0,
+      "lastPulledRound": null,
+      "explorationBonus": 0.7077,
+      "reworkPenalty": 0,
+      "rawUcb": 1.3077,
+      "ucbScore": 1.3077,
+      "acceptRate": null,
+      "rank": 1
+    },
+    "perf": {
+      "id": "perf",
+      "name": "工程性能与首屏加载",
+      "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
+      "baseWeight": 1,
+      "pulls": 0,
+      "ewmaReward": 0.6,
+      "reworkCount": 0,
+      "acceptedCount": 0,
+      "revertedCount": 0,
+      "lastPulledRound": null,
+      "explorationBonus": 0.7077,
+      "reworkPenalty": 0,
+      "rawUcb": 1.3077,
+      "ucbScore": 1.3077,
+      "acceptRate": null,
+      "rank": 2
+    },
+    "player": {
+      "id": "player",
+      "name": "休闲玩家体验与留存",
+      "focus": "前 5 分钟爽感、目标引导、情绪价值、离线与日常循环",
+      "baseWeight": 1,
+      "pulls": 0,
+      "ewmaReward": 0.6,
+      "reworkCount": 0,
+      "acceptedCount": 0,
+      "revertedCount": 0,
+      "lastPulledRound": null,
+      "explorationBonus": 0.7077,
+      "reworkPenalty": 0,
+      "rawUcb": 1.3077,
+      "ucbScore": 1.3077,
+      "acceptRate": null,
+      "rank": 3
+    },
+    "visual": {
+      "id": "visual",
+      "name": "3D 美术、动画与 UI 手感",
+      "focus": "实拍视觉瑕疵、场景生活感、弹窗遮挡、触控流畅度",
+      "baseWeight": 1,
+      "pulls": 0,
+      "ewmaReward": 0.6,
+      "reworkCount": 0,
+      "acceptedCount": 0,
+      "revertedCount": 0,
+      "lastPulledRound": null,
+      "explorationBonus": 0.7077,
+      "reworkPenalty": 0,
+      "rawUcb": 1.3077,
+      "ucbScore": 1.3077,
+      "acceptRate": null,
+      "rank": 4
+    }
+  },
+  "committed": false
+}

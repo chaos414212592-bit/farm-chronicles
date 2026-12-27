@@ -1,0 +1,760 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-27T01:16:04.163Z",
+  "items": [
+    {
+      "id": "evo-perf-01",
+      "title": "主 JS 包 1.32 MB 动态拆包（InteriorScenes / villagerPortrait / villagerRoster 懒加载）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 5,
+      "riskCost": 1.6,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:perf"
+      ],
+      "filesHint": [
+        "vite.config.js",
+        "src/ui/app.js",
+        "src/world3d/InteriorScenes.js",
+        "src/ui/villagerPortrait.js",
+        "src/data/villagerRoster.js"
+      ],
+      "rationale": "当前 dist 主 JS chunk 达 1.32 MB，超出 Vite 500 KB 警戒线，通过 manualChunks 拆分 three  vendor 并按需动态 import 内景、社员立绘与 120 人名录可显著降低首屏解析耗时。",
+      "acceptanceCriteria": [
+        "npm run build 产物单业务 chunk 体积显著下降且首屏可正常进村",
+        "内景切换与社员名录抽屉按需加载无白屏与报错",
+        "npm test 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-perf-02",
+      "title": "10× 地图极限拉远性能实拍复验与 Draw Call / LOD 预算审计",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3,
+      "riskCost": 1.4,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:perf"
+      ],
+      "filesHint": [
+        "src/world3d/Engine3D.js",
+        "src/world3d/TerrainAndFoliage.js",
+        "src/world3d/VillagerModels3D.js"
+      ],
+      "rationale": "300×228m 10× 全景地图在极限拉远视角下需持续核验 Draw Call、InstancedMesh 批处理与社员 LOD 切换阈值，确保中低端设备帧率平稳且保持 shadowMap.autoUpdate = false。",
+      "acceptanceCriteria": [
+        "记录极限拉远与近景两档 renderer.info.render.calls 与 triangles 指标",
+        "未破坏 shadowMap.autoUpdate = false 与共享材质防释放约束"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-visual-01",
+      "title": "修复抽屉打开时底层 3D 悬浮标签探出弹窗上缘的层级遮挡问题",
+      "perspective": "visual",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.2,
+      "riskCost": 1.1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:visual"
+      ],
+      "filesHint": [
+        "src/styles/hud.css",
+        "src/styles/sheets.css",
+        "src/ui/app.js"
+      ],
+      "rationale": "当公社任务、工坊村务、风物志或建筑详情抽屉打开时，底层 3D 世界坐标投影标签偶发探出弹窗上缘或穿透遮罩层，需统一 z-index 层级并在抽屉打开态隐藏/压暗场景悬浮标签。",
+      "acceptanceCriteria": [
+        "打开任意底部抽屉或居中弹窗时，3D 建筑/社员悬浮标签不探出弹窗边缘",
+        "关闭抽屉后悬浮标签平滑恢复，无闪烁"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-visual-02",
+      "title": "修复 FI11 附近纯色圆球树冠质感，升级为分层多簇手绘树叶与季节变色纹理",
+      "perspective": "visual",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.4,
+      "riskCost": 1.3,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:visual"
+      ],
+      "filesHint": [
+        "src/world3d/TerrainAndFoliage.js",
+        "src/world3d/TextureFactory.js"
+      ],
+      "rationale": "实拍中 FI11 地块周边少量阔叶树仍呈偏平滑的纯色球体树冠，缺少笔触层次与受光变化；升级为多簇错落树冠与宣纸水彩噪点贴图可显著提升大世界手绘感。",
+      "acceptanceCriteria": [
+        "FI11 周边林木树冠具备多簇剪影与季节色差，无明显塑胶纯色球体感",
+        "不显著增加 Draw Call（保持实例化或几何合并）"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-visual-03",
+      "title": "社员沿村内 1×1 道路在民房↔农田/工坊之间动态通勤走动",
+      "perspective": "visual",
+      "kind": "explore",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 4.4,
+      "riskCost": 2.2,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:visual"
+      ],
+      "filesHint": [
+        "src/world3d/VillagerAnimator.js",
+        "src/world3d/Engine3D.js",
+        "src/engine/gridSystem.js"
+      ],
+      "rationale": "当前社员主要在岗位建筑旁原地劳作，若结合村内 1×1 道路格网实现上工/收工/送粮沿路走动，能大幅增强 1960–70 年代村庄的鲜活生活感与铺路正反馈。",
+      "acceptanceCriteria": [
+        "社员在民房与被派工农田/工坊间沿连通道路自然行走并面向行进方向",
+        "无道路时优雅降级为直线短途往返，不穿模水渠"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-visual-04",
+      "title": "季节服饰与天气装扮升级（冬季棉袄与雨天蓑衣/斗笠/油纸伞）",
+      "perspective": "visual",
+      "kind": "explore",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.8,
+      "riskCost": 2,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:visual"
+      ],
+      "filesHint": [
+        "src/world3d/VillagerModels3D.js",
+        "src/world3d/TextureFactory.js"
+      ],
+      "rationale": "结合二十四节气与雨雪天气为社员增加冬季厚棉袄配饰与雨天蓑衣/油纸伞切换，强化四季流转的视觉叙事与情绪温度。",
+      "acceptanceCriteria": [
+        "冬季节气与降雨天气下社员外观正确切换，复用共享材质不触发重复 dispose",
+        "villagerAnimator 相关单测保持全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-visual-05",
+      "title": "农事劳作微反馈增强——挥锄扬土与浇水飞沫 3D 粒子效果",
+      "perspective": "visual",
+      "kind": "explore",
+      "status": "open",
+      "severity": "low",
+      "expectedGain": 2.8,
+      "riskCost": 1.8,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:visual"
+      ],
+      "filesHint": [
+        "src/world3d/VillagerAnimator.js",
+        "src/world3d/Engine3D.js"
+      ],
+      "rationale": "在社员挥锄触地与泼水关键帧触发轻量对象池粒子（扬土尘粒/水花），提升近景观察劳作时的解压手感，同时用 InstancedMesh 控制零 GC 抖动。",
+      "acceptanceCriteria": [
+        "近景 LOD 下可见挥锄扬土粒子，远景自动降级关闭以节省性能",
+        "粒子复用固定对象池，无每帧新建 Geometry/Material"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-visual-06",
+      "title": "3D 场景点击社员直接弹出人物卡片与悬停名牌",
+      "perspective": "visual",
+      "kind": "explore",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 4,
+      "riskCost": 2,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:visual"
+      ],
+      "filesHint": [
+        "src/world3d/Engine3D.js",
+        "src/ui/app.js",
+        "src/ui/hudViews.js"
+      ],
+      "rationale": "120 位具名社员已有独特立绘、特长与小故事，在 3D 村子里直接点击或悬停社员即可弹出轻量名牌与人物卡片，可打通场景与人物情感羁绊。",
+      "acceptanceCriteria": [
+        "Raycast 命中社员后展示含姓名、特长星级、体力与当前岗位的卡片",
+        "与建筑点击/相机拖拽互不冲突"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-balance-01",
+      "title": "加工品（面粉/菜油/竹编箩筐）深度接入公社任务板高奖订单",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.8,
+      "riskCost": 1.4,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:balance"
+      ],
+      "filesHint": [
+        "src/data/orders.js",
+        "src/engine/orders.js",
+        "src/engine/processing.js"
+      ],
+      "rationale": "P1 加工链已产出面粉、菜油与竹编箩筐，将其深度接入公社高星级订单并给予溢价工分与声望奖励，可打通「种粮→加工→交单→升声望→扩村」核心经济闭环。",
+      "acceptanceCriteria": [
+        "加工工坊建成后订单板稳定刷出对应加工品高奖订单并支持直接扣库存交付",
+        "orders.test.js 与 p1Systems.test.js 扩展断言并全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-balance-02",
+      "title": "AI 多策略跑局数值平衡校准（加工产出、自动化门槛与节气收益曲线）",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.6,
+      "riskCost": 1.7,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:balance"
+      ],
+      "filesHint": [
+        "src/data/processing.js",
+        "src/engine/automation.js",
+        "src/engine/simulation.js",
+        "src/data/crops.js"
+      ],
+      "rationale": "依据稳健流/扩建流/挂机流三类无头 AI 基线跑局数据，微调加工转化率、自动化委任解锁节奏与丰歉年节气倍率，避免前期卡死或后期工分通货膨胀。",
+      "acceptanceCriteria": [
+        "三策略在 1968–1977 理想通关区间表现均衡且返销粮率受控",
+        "加工、自动化、订单与节气系统实际激活率较基线提升"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-player-01",
+      "title": "新手前 5 分钟阶梯引导强化（自然引出任务板、工坊村务与风物志）",
+      "perspective": "player",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.3,
+      "riskCost": 1.4,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:player"
+      ],
+      "filesHint": [
+        "src/ui/hudViews.js",
+        "src/ui/app.js",
+        "src/styles/hud.css"
+      ],
+      "rationale": "目前系统入口较丰富，新玩家开局易忽略公社任务板、P1 工坊村务与 P2 风物志；通过渐进式角落老支书目标提示按阶段解锁高亮，提升前 5 分钟目标感与爽感。",
+      "acceptanceCriteria": [
+        "开局至首收期间按阶段自然引导点击任务板、查看工坊与领取首张农谚卡",
+        "不新增阻断性全屏模态弹窗，保留老玩家零打扰体验"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-player-02",
+      "title": "农谚收集与社员小故事触发节奏优化（平衡前后期触达与红点反馈）",
+      "perspective": "player",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.3,
+      "riskCost": 1.2,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:player"
+      ],
+      "filesHint": [
+        "src/engine/solarFestivals.js",
+        "src/engine/villagerStories.js",
+        "src/ui/p2Views.js"
+      ],
+      "rationale": "微调 22 篇社员小故事与节气农谚的触发保底间隔和冷却上限，防止前 1 年零故事或离线归来一次性堆满待读卡片，确保持续的情绪价值供给。",
+      "acceptanceCriteria": [
+        "首年稳定触发至少 1–2 篇具名社员小故事，离线追赶时待读队列有合理上限",
+        "p2Systems.test.js 覆盖节奏边界并全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-player-03",
+      "title": "S2（1979–1992 联产承包与自由市集）玩法原型与跨时代数据结构预研",
+      "perspective": "player",
+      "kind": "explore",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 4.2,
+      "riskCost": 2.4,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:player"
+      ],
+      "filesHint": [
+        "docs/02-跨时代科技树与历史里程碑.md",
+        "docs/03-经济循环与数值框架.md",
+        "src/data/tech.js"
+      ],
+      "rationale": "随着第一阶段（1965–1978 集体公社）闭环趋于完善，需提前预研 S2 联产承包责任制、现金货币与自由赶集的数据结构及平滑时代迁移接口，为中长期内容演进铺路。",
+      "acceptanceCriteria": [
+        "产出 S2 时代切换状态机与兼容 S1 旧档的数据字段设计方案",
+        "零破坏现有 S1 科技树与通关判定单测"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "evo-player-04",
+      "title": "移动端微信竖屏/横屏顶部 3 按钮紧凑排版与安全区防遮挡优化",
+      "perspective": "player",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 3.9,
+      "riskCost": 1.3,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:player"
+      ],
+      "filesHint": [
+        "src/styles/hud.css",
+        "src/styles/p1.css",
+        "src/styles/p2.css",
+        "src/ui/hudViews.js"
+      ],
+      "rationale": "在 375px–414px 微信内置浏览器竖屏与刘海横屏下，顶部栏挂载任务板、工坊村务、风物志 3 枚徽章按钮易发生挤压换行或触及顶部安全区，需精细化紧凑排版与触控热区。",
+      "acceptanceCriteria": [
+        "390×844 竖屏与 844×390 横屏顶部 3 按钮单行对齐无换行、无裁切、徽章清晰",
+        "所有按钮触控热区 >= 36px 且不遮挡节气/口粮核心读数"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed"
+    },
+    {
+      "id": "perf_oversized_js_chunk",
+      "title": "主 JS 单包体积超 500 KB 阈值（最大 1289.02 KB，总 gzip 398.91 KB）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 3.63,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:perf"
+      ],
+      "filesHint": [
+        "vite.config.js",
+        "src/world3d/InteriorScenes.js",
+        "src/ui/villagerPortrait.js",
+        "src/data/villagerRoster.js"
+      ],
+      "rationale": "检测到 1 个超过 500 KB 的 JS chunk（index-RCZ8RNo8.js 1289.02KB），建议通过 Vite manualChunks 拆分 three.js 供应商包并动态导入室内场景/立绘/长名录。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "balance_victory_too_early",
+      "title": "S1 通关节奏偏快（平均 1965.67 年即达成全部里程碑）",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 2.33,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:balance"
+      ],
+      "filesHint": [
+        "src/data/tech.js",
+        "src/engine/simulation.js",
+        "src/engine/orders.js"
+      ],
+      "rationale": "当前 3 策略平均在 1965.67 年即通关，早于理想区间 1968–1977 年（主因：三系杂交水稻等后期良种与公社订单工分推进偏快，压缩了 1965–1978 十四年时代跨度体验）。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "visual_live_audit_missing",
+      "title": "尚未执行真实浏览器实拍视觉审计（缺少 evolution/visual-audit.json）",
+      "perspective": "visual",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 2.5,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:visual"
+      ],
+      "filesHint": [
+        "evolution/visual-audit.json",
+        "src/world3d/Engine3D.js",
+        "src/world3d/TerrainAndFoliage.js"
+      ],
+      "rationale": "当前视觉交互分仅基于静态代码健检，建议运行一次无头浏览器实拍截图与多角度视觉审查并写入 evolution/visual-audit.json。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "visual_drawer_label_occlusion",
+      "title": "抽屉或弹窗打开时未收敛底层 3D 悬浮标签",
+      "perspective": "visual",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 2,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:visual"
+      ],
+      "filesHint": [
+        "src/styles/hud.css",
+        "src/ui/app.js"
+      ],
+      "rationale": "未检测到抽屉/弹窗展开状态对 #world-labels 的隐藏或淡化规则，高层建筑的 3D 悬浮标签易从抽屉上缘探出干扰阅读。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "balance_processed_goods_orders",
+      "title": "公社订单模板尚未纳入加工成品（面粉/菜籽油/竹箩筐）",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 1.5,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:balance"
+      ],
+      "filesHint": [
+        "src/data/orders.js",
+        "src/engine/orders.js"
+      ],
+      "rationale": "当前 15 条订单模板中涉及加工成品的数量为 0，将精面粉/菜籽油/竹箩筐接入高奖任务单可强化加工链与声望系统的闭环。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "balance_order_inflation",
+      "title": "公社订单前期刷新与完工频次偏高（单局均 56.5 单）",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 1.2,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:balance"
+      ],
+      "filesHint": [
+        "src/data/orders.js",
+        "src/engine/orders.js"
+      ],
+      "rationale": "短时间内连续交付数十单使工分与声望快速封顶（100），削弱了中后期加工品高奖订单的稀缺价值。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "perf_large_source_modules",
+      "title": "存在 6 个超大单文件模块（>85 KB 或 >1800 行）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "low",
+      "expectedGain": 2,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:perf"
+      ],
+      "filesHint": [
+        "src/world3d/BuildingModels.js",
+        "src/world3d/Engine3D.js",
+        "src/world3d/TerrainAndFoliage.js"
+      ],
+      "rationale": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (91.58KB/2595行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (66.8KB/2091行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "player_content_expansion_s2",
+      "title": "作物（5 种）与科技树（6 项）具备向 S2 时代延展空间",
+      "perspective": "player",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "low",
+      "expectedGain": 1.42,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:player"
+      ],
+      "filesHint": [
+        "src/data/crops.js",
+        "src/data/tech.js",
+        "src/data/events.js"
+      ],
+      "rationale": "当前内容已覆盖 1965–1978 完整闭环，可预研 1979–1992 联产承包新经济作物、新科技与新突发事件。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "perf_css_size",
+      "title": "样式表产物总计 169.13 KB，可精简冗余规则",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "low",
+      "expectedGain": 0.39,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:perf"
+      ],
+      "filesHint": [
+        "src/styles/sheets.css",
+        "src/styles/hud.css"
+      ],
+      "rationale": "dist/assets/*.css 合计 169.13 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    }
+  ]
+}

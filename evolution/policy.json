@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "round": 0,
+  "humanCheckpointEvery": 3,
+  "exploreRatio": 0.25,
+  "ucbC": 0.85,
+  "ewmaAlpha": 0.35,
+  "guardrails": {
+    "maxDimensionDrop": 3.0,
+    "minTotalDelta": 0,
+    "requireAllTestsPass": true
+  },
+  "perspectives": {
+    "balance": {
+      "id": "balance",
+      "name": "数值与系统策划",
+      "focus": "AI 跑局曲线、资源闭环、系统利用率",
+      "baseWeight": 1.0,
+      "pulls": 0,
+      "ewmaReward": 0.6,
+      "reworkCount": 0,
+      "acceptedCount": 0,
+      "revertedCount": 0,
+      "lastPulledRound": null
+    },
+    "player": {
+      "id": "player",
+      "name": "休闲玩家体验与留存",
+      "focus": "前 5 分钟爽感、目标引导、情绪价值、离线与日常循环",
+      "baseWeight": 1.0,
+      "pulls": 0,
+      "ewmaReward": 0.6,
+      "reworkCount": 0,
+      "acceptedCount": 0,
+      "revertedCount": 0,
+      "lastPulledRound": null
+    },
+    "visual": {
+      "id": "visual",
+      "name": "3D 美术、动画与 UI 手感",
+      "focus": "实拍视觉瑕疵、场景生活感、弹窗遮挡、触控流畅度",
+      "baseWeight": 1.0,
+      "pulls": 0,
+      "ewmaReward": 0.6,
+      "reworkCount": 0,
+      "acceptedCount": 0,
+      "revertedCount": 0,
+      "lastPulledRound": null
+    },
+    "perf": {
+      "id": "perf",
+      "name": "工程性能与首屏加载",
+      "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
+      "baseWeight": 1.0,
+      "pulls": 0,
+      "ewmaReward": 0.6,
+      "reworkCount": 0,
+      "acceptedCount": 0,
+      "revertedCount": 0,
+      "lastPulledRound": null
+    }
+  },
+  "recentReflections": [],
+  "updatedAt": "2026-12-27T01:05:00.000Z"
+}

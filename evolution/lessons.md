@@ -1,0 +1,43 @@
+# 青禾村编年史 · 自进化工程反思记忆库（Lessons Learned）
+
+> 本文件由双环自进化系统持续维护。每轮启动前（Step 0）必须先阅读本文件并严格遵守所有硬约束；每当发生门禁回滚（`REGRESS`）、返工或人工验收纠偏时，由 `plannerCli.mjs commit-round` 自动追加新的教训条目。
+
+---
+
+## 一、已验证的工程硬约束（Immutable Guardrails）
+
+1. **Three.js WebGL 严禁使用 `transmission`**
+   - 任何 `MeshPhysicalMaterial` 严禁开启 `transmission > 0`（会触发额外全屏 FBO 透射 pass，在移动端和无头 Chromium 下极易引发帧率暴跌或离屏黑块）。
+   - 水面、玻璃等半透效果一律使用 `transparent: true` + `opacity` + `roughness` + 季节环境色替代。
+
+2. **保留 `renderer.shadowMap.autoUpdate = false`**
+   - `src/world3d/Engine3D.js` 必须维持按需阴影更新（`shadowMap.autoUpdate = false`），仅在建筑增删、季节/光照切换或地形重绘时置 `shadowMap.needsUpdate = true`。
+   - 严禁改回每帧自动重绘阴影贴图，防止 10× 地图（300×228m）Draw Call 与阴影渲染开销翻倍。
+
+3. **共享人物材质 `sharedVillager*` 严禁被单实例清理时释放**
+   - `src/world3d/VillagerModels3D.js` 中多社员复用的 `sharedVillager*` 材质与共享几何体属于场景级池化资源。
+   - 销毁或重建单个社员 3D Mesh 时，严禁无差别遍历调用 `.dispose()` 释放共享材质/贴图，否则会导致其他存活社员瞬间变黑或 WebGL 报错。
+
+4. **旧档迁移顺序：所有 `ensure*State` 必须在 `settleOffline` 之前**
+   - 读档初始化（`src/ui/app.js` / `src/data/initialState.js`）必须先依次调用 `ensureOfflineState`、`ensureOrdersState`、`ensureSpecialtyState`、`ensureProcessingState`、`ensureAutomationState`、`ensureVillageScoreState`、`ensureLegacyState`、`ensureAlmanacState`、`ensureStoriesState`，**再**调用 `settleOffline(state)`。
+   - 若顺序颠倒，旧档在离线追赶推进节气时会因缺失 P1/P2 子状态字段抛异常或静默丢失离线收益与故事/农谚结算。
+
+5. **浏览器实拍审计必须用 `page.goto()` 而非 `page.reload()`**
+   - 采集新构建或清档重置后的截图时，严禁仅依赖 `page.reload()`（易受 SPA 内存状态或浏览器缓存干扰拍出旧帧）。
+   - 必须通过 `page.goto(url, { waitUntil: 'networkidle' })` 完整重新导航，并等待 3D 画布首帧渲染稳定后再截屏。
+
+6. **多工位并发执行严格按文件隔离**
+   - 并发派发工位（最多 4 路）时，必须依据任务的 `filesHint` 划分独占文件，严禁两个工位同时编辑同一文件。
+   - 涉及高频共享接线文件（如 `src/ui/app.js`、`src/engine/simulation.js`、`src/ui/hudViews.js`、`src/styles/main.css`）的改动，若存在冲突必须标 `sequential: true` 串行执行或由 coordinator 统一收口接线。
+
+7. **纯 ESM 工程与防递归测试约束**
+   - 仓库采用纯 ESM（`"type": "module"`），单测命令为 `node --test tests/*.test.js`；提交任何改动前必须保证 `npm test` 100% 全绿且 `npm run build` 成功。
+   - 自进化评测脚本在被单测调用或 CI 验跑时必须支持 `--skip-tests`，避免 `npm test` 内部再嵌套触发 `npm test` 导致死循环。
+
+---
+
+## 二、历轮自进化反思记录（Evolution Reflections Log）
+
+> 以下条目由 `scripts/evolution/plannerCli.mjs commit-round` 按轮次自动追加。
+
+- **Round 0（初始化基线）**：双环自进化规划系统初始化完成，载入 4 个评审视角（`balance` / `player` / `visual` / `perf`）、14 条青禾村真实种子任务与 7 条历史工程硬约束。

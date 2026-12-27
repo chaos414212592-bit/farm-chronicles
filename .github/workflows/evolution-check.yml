@@ -1,0 +1,154 @@
+name: Evolution Health Check
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+  schedule:
+    # 每周一 UTC 02:00 定时心跳巡检
+    - cron: '0 2 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evolution-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evolution-fitness:
+    name: Four-Dimension Fitness Evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Run four-dimension fitness evaluation
+        id: evo_eval
+        run: |
+          node scripts/evolution/run-eval.mjs --skip-tests --json > /tmp/evo-eval-raw.txt
+          node -e '
+            const fs = require("node:fs");
+            const raw = fs.readFileSync("/tmp/evo-eval-raw.txt", "utf8").trim();
+            let data = null;
+            try {
+              data = JSON.parse(raw);
+            } catch {
+              const firstBrace = raw.indexOf("{");
+              const lastBrace = raw.lastIndexOf("}");
+              if (firstBrace !== -1 && lastBrace > firstBrace) {
+                data = JSON.parse(raw.slice(firstBrace, lastBrace + 1));
+              }
+            }
+            if (!data && fs.existsSync("evolution/latest-eval.json")) {
+              data = JSON.parse(fs.readFileSync("evolution/latest-eval.json", "utf8"));
+            }
+            if (!data) {
+              console.error("Failed to parse evaluation JSON output.");
+              console.error(raw);
+              process.exit(1);
+            }
+
+            const dimSpecs = [
+              { key: "gameplay_balance", label: "玩法与数值平衡 (gameplay_balance)", max: 30 },
+              { key: "engineering_perf", label: "工程与性能健康 (engineering_perf)", max: 25 },
+              { key: "visual_ux", label: "视觉与交互体验 (visual_ux)", max: 25 },
+              { key: "content_depth", label: "内容深度与丰度 (content_depth)", max: 20 }
+            ];
+
+            const getScore = (dimVal, fallbackMax) => {
+              if (typeof dimVal === "number") return { score: dimVal, max: fallbackMax };
+              if (dimVal && typeof dimVal === "object") {
+                const score = Number(dimVal.score ?? dimVal.value ?? 0);
+                const max = Number(dimVal.max ?? dimVal.maxScore ?? fallbackMax);
+                return { score, max };
+              }
+              return { score: 0, max: fallbackMax };
+            };
+
+            const total = Number(data.totalScore ?? 0);
+            const commit = data.gitCommit || process.env.GITHUB_SHA?.slice(0, 7) || "unknown";
+            const ts = data.timestamp || new Date().toISOString();
+            const hardFail = Boolean(data.hardFail);
+
+            const lines = [];
+            lines.push("## 🌾 青禾村编年史 · 四维适应度心跳体检报告");
+            lines.push("");
+            lines.push(`- **综合总分**：\`${total.toFixed(2)} / 100\` ${hardFail ? "❌ **HARD FAIL**" : "✅ 健康通过"}`);
+            lines.push(`- **Commit**：\`${commit}\` | **时间**：\`${ts}\``);
+            lines.push("");
+            lines.push("### 四维得分明细");
+            lines.push("");
+            lines.push("| 维度 | 得分 | 满分 | 达成率 |");
+            lines.push("| :--- | ---: | ---: | ---: |");
+
+            const dims = data.dimensions || {};
+            for (const spec of dimSpecs) {
+              const { score, max } = getScore(dims[spec.key], spec.max);
+              const pct = max > 0 ? ((score / max) * 100).toFixed(1) : "0.0";
+              lines.push(`| ${spec.label} | ${score.toFixed(2)} | ${max} | ${pct}% |`);
+            }
+
+            const bots = data.botSummary;
+            if (bots && typeof bots === "object") {
+              const entries = Array.isArray(bots) ? bots : Object.entries(bots).map(([k, v]) => ({ strategy: k, ...v }));
+              if (entries.length > 0) {
+                lines.push("");
+                lines.push("### 无头 AI 策略跑局概览");
+                lines.push("");
+                lines.push("| 策略 | 通关率 | 平均通关年 | 平均返销粮 | 平均村容分 |");
+                lines.push("| :--- | ---: | ---: | ---: | ---: |");
+                for (const b of entries) {
+                  const name = b.strategy || b.name || "unknown";
+                  const winRate = b.victoryRate != null
+                    ? `${(Number(b.victoryRate) * (Number(b.victoryRate) <= 1 ? 100 : 1)).toFixed(0)}%`
+                    : (b.victories != null && b.runs ? `${((b.victories / b.runs) * 100).toFixed(0)}%` : "—");
+                  const avgYear = b.avgVictoryYear != null ? Number(b.avgVictoryYear).toFixed(1) : "—";
+                  const avgRescue = b.avgRescueCount != null ? Number(b.avgRescueCount).toFixed(1) : "—";
+                  const avgVillage = b.avgVillageScore != null ? Number(b.avgVillageScore).toFixed(1) : "—";
+                  lines.push(`| \`${name}\` | ${winRate} | ${avgYear} | ${avgRescue} | ${avgVillage} |`);
+                }
+              }
+            }
+
+            const findings = Array.isArray(data.findings) ? data.findings : [];
+            if (findings.length > 0) {
+              lines.push("");
+              lines.push(`### 自动诊断改进机会（Top ${Math.min(5, findings.length)} / 共 ${findings.length} 条）`);
+              lines.push("");
+              for (const f of findings.slice(0, 5)) {
+                const sev = (f.severity || "medium").toUpperCase();
+                const persp = f.perspective || "general";
+                const gain = f.estimatedGain != null ? ` · 预计 +${f.estimatedGain}` : "";
+                lines.push(`- **[${sev}] [${persp}]** ${f.title || f.id}${gain}${f.reason ? ` — ${f.reason}` : ""}`);
+              }
+            }
+
+            const summary = lines.join("\n") + "\n";
+            console.log(summary);
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary, "utf8");
+            }
+            if (hardFail) {
+              console.error("Evaluation reported hardFail=true");
+              process.exit(1);
+            }
+          '

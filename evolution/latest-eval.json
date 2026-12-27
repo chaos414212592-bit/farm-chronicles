@@ -1,0 +1,496 @@
+{
+  "timestamp": "2026-12-27T01:15:58.541Z",
+  "gitCommit": "77a4556",
+  "totalScore": 81.73,
+  "hardFail": false,
+  "hardFailReasons": [],
+  "dimensions": {
+    "gameplay_balance": {
+      "score": 27.58,
+      "max": 30,
+      "breakdown": {
+        "victoryRate": 6.5,
+        "victoryPacing": 1.17,
+        "rescueHealth": 3,
+        "economyGrowth": 2.97,
+        "systemActivation": 13.94,
+        "systems": {
+          "processing": 2,
+          "orders": 2,
+          "automation": 2,
+          "villageScore": 1.94,
+          "stories": 2,
+          "almanac": 2,
+          "specialtyStars": 2
+        }
+      },
+      "metrics": {
+        "runCount": 6,
+        "avgVictoryYear": 1965.67,
+        "activeWinRate": 1,
+        "casualWinRate": 1,
+        "avgRescue": 0.5,
+        "avgStarveTicks": 11.33,
+        "avgGoodsProduced": 665.5,
+        "avgOrdersCompleted": 56.5,
+        "avgAutomationUnlocked": 2.67,
+        "avgVillageScore": 61.33,
+        "avgStoriesResolved": 6.33,
+        "avgAlmanacCollected": 20.67,
+        "avgMaxSpecialtyStars": 4
+      }
+    },
+    "engineering_perf": {
+      "score": 17.99,
+      "max": 25,
+      "hardFail": false,
+      "hardFailReasons": [],
+      "breakdown": {
+        "unitTests": 10,
+        "bundleSize": 3.99,
+        "moduleHealth": 4
+      },
+      "metrics": {
+        "testsStatus": "passed",
+        "testFileCount": 9,
+        "testsTotal": 85,
+        "testsPassed": 85,
+        "testsFailed": 0,
+        "buildStatus": "existing",
+        "distExists": true,
+        "jsChunkCount": 1,
+        "maxJsChunkKb": 1289.02,
+        "totalJsKb": 1289.02,
+        "totalCssKb": 169.13,
+        "totalGzipKb": 398.91,
+        "oversizedChunks": [
+          {
+            "name": "index-RCZ8RNo8.js",
+            "kb": 1289.02
+          }
+        ],
+        "srcJsCount": 43,
+        "totalSrcLines": 31348,
+        "largeModules": [
+          {
+            "file": "src/world3d/BuildingModels.js",
+            "lines": 2263,
+            "kb": 98.06
+          },
+          {
+            "file": "src/world3d/Engine3D.js",
+            "lines": 2595,
+            "kb": 91.58
+          },
+          {
+            "file": "src/world3d/TerrainAndFoliage.js",
+            "lines": 2123,
+            "kb": 76.74
+          },
+          {
+            "file": "src/world3d/VillagerModels3D.js",
+            "lines": 2648,
+            "kb": 92.86
+          },
+          {
+            "file": "src/ui/app.js",
+            "lines": 2091,
+            "kb": 66.8
+          },
+          {
+            "file": "src/engine/simulation.js",
+            "lines": 1911,
+            "kb": 73.58
+          }
+        ]
+      }
+    },
+    "visual_ux": {
+      "score": 19.5,
+      "max": 25,
+      "liveAuditAvailable": false,
+      "breakdown": {
+        "shadowMapGuard": 3,
+        "noTransmissionMaterial": 3,
+        "villagerModels3d": 3,
+        "villagerAnimator": 3,
+        "mobileOverscroll": 2,
+        "modalLabelLayering": 2,
+        "liveVisualAudit": 3.5
+      },
+      "metrics": {
+        "hasShadowAutoUpdateFalse": true,
+        "noTransmission": true,
+        "transmissionViolations": [],
+        "hasSkinnedMesh": true,
+        "hasContactShadow": true,
+        "hasLod": true,
+        "hasAnimatorFile": true,
+        "hasOverscrollNone": true,
+        "zIndexes": {
+          "worldLabels": 15,
+          "hudRoot": 20,
+          "drawer": 28,
+          "modal": 100
+        },
+        "zOrderOk": true,
+        "hasDrawerLabelSuppression": false,
+        "liveAuditAvailable": false,
+        "liveAudit": null
+      }
+    },
+    "content_depth": {
+      "score": 16.66,
+      "max": 20,
+      "breakdown": {
+        "buildings": 2.13,
+        "crops": 1.25,
+        "orders": 1.5,
+        "specialties": 2,
+        "villagerRoster": 2,
+        "stories": 2.29,
+        "almanacAndFestivals": 2.25,
+        "techs": 1.33,
+        "legacyPerks": 1.31,
+        "events": 0.6
+      },
+      "metrics": {
+        "buildingsTotal": 19,
+        "buildableBlueprints": 17,
+        "crops": 5,
+        "orderTemplates": 15,
+        "specialties": 10,
+        "villagerRoster": 120,
+        "storyTemplates": 22,
+        "almanacCards": 24,
+        "festivals": 6,
+        "techs": 6,
+        "legacyPerks": 7,
+        "events": 6,
+        "processedOrderTemplates": 0
+      }
+    }
+  },
+  "botSummary": {
+    "seeds": [
+      101,
+      202
+    ],
+    "totalElapsedMs": 895.5,
+    "byStrategy": {
+      "steady": {
+        "runs": 2,
+        "victoryRate": 1,
+        "avgVictoryYear": 1965,
+        "avgFinalYear": 1965,
+        "avgFinalGrain": 848,
+        "avgFinalWorkpoints": 906,
+        "avgFinalPop": 14,
+        "avgFinalReputation": 100,
+        "avgRescueCount": 0,
+        "avgOrdersCompleted": 43,
+        "avgGoodsProduced": 222,
+        "avgAutomationUnlocked": 3,
+        "avgVillageScore": 53.5,
+        "avgStoriesResolved": 5,
+        "avgAlmanacCollected": 14,
+        "avgMaxSpecialtyStars": 3,
+        "avgPeakGrain": 1108,
+        "avgStarveTicks": 0.5,
+        "avgElapsedMs": 145.66
+      },
+      "expander": {
+        "runs": 2,
+        "victoryRate": 1,
+        "avgVictoryYear": 1966,
+        "avgFinalYear": 1966,
+        "avgFinalGrain": 1185,
+        "avgFinalWorkpoints": 4937,
+        "avgFinalPop": 16,
+        "avgFinalReputation": 100,
+        "avgRescueCount": 1.5,
+        "avgOrdersCompleted": 72.5,
+        "avgGoodsProduced": 1762.5,
+        "avgAutomationUnlocked": 3,
+        "avgVillageScore": 81.5,
+        "avgStoriesResolved": 8,
+        "avgAlmanacCollected": 24,
+        "avgMaxSpecialtyStars": 4,
+        "avgPeakGrain": 1438.5,
+        "avgStarveTicks": 33.5,
+        "avgElapsedMs": 187.05
+      },
+      "casual": {
+        "runs": 2,
+        "victoryRate": 1,
+        "avgVictoryYear": 1966,
+        "avgFinalYear": 1966,
+        "avgFinalGrain": 1990,
+        "avgFinalWorkpoints": 2494,
+        "avgFinalPop": 10,
+        "avgFinalReputation": 100,
+        "avgRescueCount": 0,
+        "avgOrdersCompleted": 54,
+        "avgGoodsProduced": 12,
+        "avgAutomationUnlocked": 2,
+        "avgVillageScore": 49,
+        "avgStoriesResolved": 6,
+        "avgAlmanacCollected": 24,
+        "avgMaxSpecialtyStars": 5,
+        "avgPeakGrain": 1997,
+        "avgStarveTicks": 0,
+        "avgElapsedMs": 113.45
+      }
+    },
+    "runs": [
+      {
+        "strategy": "steady",
+        "seed": 101,
+        "victory": true,
+        "victoryYear": 1965,
+        "finalYear": 1965,
+        "finalGrain": 965,
+        "finalWorkpoints": 756,
+        "finalPop": 14,
+        "finalReputation": 100,
+        "rescueCount": 0,
+        "ordersCompleted": 44,
+        "goodsProduced": 209,
+        "automationUnlocked": 3,
+        "villageScore": 54,
+        "storiesResolved": 4,
+        "almanacCollected": 14,
+        "maxSpecialtyStars": 3,
+        "peakGrain": 965,
+        "starveTicks": 1,
+        "elapsedMs": 129.76
+      },
+      {
+        "strategy": "steady",
+        "seed": 202,
+        "victory": true,
+        "victoryYear": 1965,
+        "finalYear": 1965,
+        "finalGrain": 731,
+        "finalWorkpoints": 1056,
+        "finalPop": 14,
+        "finalReputation": 100,
+        "rescueCount": 0,
+        "ordersCompleted": 42,
+        "goodsProduced": 235,
+        "automationUnlocked": 3,
+        "villageScore": 53,
+        "storiesResolved": 6,
+        "almanacCollected": 14,
+        "maxSpecialtyStars": 3,
+        "peakGrain": 1251,
+        "starveTicks": 0,
+        "elapsedMs": 161.56
+      },
+      {
+        "strategy": "expander",
+        "seed": 101,
+        "victory": true,
+        "victoryYear": 1966,
+        "finalYear": 1966,
+        "finalGrain": 1118,
+        "finalWorkpoints": 5742,
+        "finalPop": 15,
+        "finalReputation": 100,
+        "rescueCount": 3,
+        "ordersCompleted": 76,
+        "goodsProduced": 2040,
+        "automationUnlocked": 3,
+        "villageScore": 80,
+        "storiesResolved": 6,
+        "almanacCollected": 24,
+        "maxSpecialtyStars": 4,
+        "peakGrain": 1485,
+        "starveTicks": 66,
+        "elapsedMs": 193.82
+      },
+      {
+        "strategy": "expander",
+        "seed": 202,
+        "victory": true,
+        "victoryYear": 1966,
+        "finalYear": 1966,
+        "finalGrain": 1252,
+        "finalWorkpoints": 4132,
+        "finalPop": 17,
+        "finalReputation": 100,
+        "rescueCount": 0,
+        "ordersCompleted": 69,
+        "goodsProduced": 1485,
+        "automationUnlocked": 3,
+        "villageScore": 83,
+        "storiesResolved": 10,
+        "almanacCollected": 24,
+        "maxSpecialtyStars": 4,
+        "peakGrain": 1392,
+        "starveTicks": 1,
+        "elapsedMs": 180.28
+      },
+      {
+        "strategy": "casual",
+        "seed": 101,
+        "victory": true,
+        "victoryYear": 1966,
+        "finalYear": 1966,
+        "finalGrain": 1980,
+        "finalWorkpoints": 2310,
+        "finalPop": 10,
+        "finalReputation": 100,
+        "rescueCount": 0,
+        "ordersCompleted": 56,
+        "goodsProduced": 0,
+        "automationUnlocked": 2,
+        "villageScore": 49,
+        "storiesResolved": 6,
+        "almanacCollected": 24,
+        "maxSpecialtyStars": 5,
+        "peakGrain": 1994,
+        "starveTicks": 0,
+        "elapsedMs": 128.1
+      },
+      {
+        "strategy": "casual",
+        "seed": 202,
+        "victory": true,
+        "victoryYear": 1966,
+        "finalYear": 1966,
+        "finalGrain": 2000,
+        "finalWorkpoints": 2678,
+        "finalPop": 10,
+        "finalReputation": 100,
+        "rescueCount": 0,
+        "ordersCompleted": 52,
+        "goodsProduced": 24,
+        "automationUnlocked": 2,
+        "villageScore": 49,
+        "storiesResolved": 6,
+        "almanacCollected": 24,
+        "maxSpecialtyStars": 5,
+        "peakGrain": 2000,
+        "starveTicks": 0,
+        "elapsedMs": 98.8
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "perf_oversized_js_chunk",
+      "perspective": "perf",
+      "title": "主 JS 单包体积超 500 KB 阈值（最大 1289.02 KB，总 gzip 398.91 KB）",
+      "reason": "检测到 1 个超过 500 KB 的 JS chunk（index-RCZ8RNo8.js 1289.02KB），建议通过 Vite manualChunks 拆分 three.js 供应商包并动态导入室内场景/立绘/长名录。",
+      "severity": "high",
+      "estimatedGain": 3.63,
+      "suggestedFiles": [
+        "vite.config.js",
+        "src/world3d/InteriorScenes.js",
+        "src/ui/villagerPortrait.js",
+        "src/data/villagerRoster.js"
+      ]
+    },
+    {
+      "id": "balance_victory_too_early",
+      "perspective": "balance",
+      "title": "S1 通关节奏偏快（平均 1965.67 年即达成全部里程碑）",
+      "reason": "当前 3 策略平均在 1965.67 年即通关，早于理想区间 1968–1977 年（主因：三系杂交水稻等后期良种与公社订单工分推进偏快，压缩了 1965–1978 十四年时代跨度体验）。",
+      "severity": "high",
+      "estimatedGain": 2.33,
+      "suggestedFiles": [
+        "src/data/tech.js",
+        "src/engine/simulation.js",
+        "src/engine/orders.js"
+      ]
+    },
+    {
+      "id": "visual_live_audit_missing",
+      "perspective": "visual",
+      "title": "尚未执行真实浏览器实拍视觉审计（缺少 evolution/visual-audit.json）",
+      "reason": "当前视觉交互分仅基于静态代码健检，建议运行一次无头浏览器实拍截图与多角度视觉审查并写入 evolution/visual-audit.json。",
+      "severity": "medium",
+      "estimatedGain": 2.5,
+      "suggestedFiles": [
+        "evolution/visual-audit.json",
+        "src/world3d/Engine3D.js",
+        "src/world3d/TerrainAndFoliage.js"
+      ]
+    },
+    {
+      "id": "visual_drawer_label_occlusion",
+      "perspective": "visual",
+      "title": "抽屉或弹窗打开时未收敛底层 3D 悬浮标签",
+      "reason": "未检测到抽屉/弹窗展开状态对 #world-labels 的隐藏或淡化规则，高层建筑的 3D 悬浮标签易从抽屉上缘探出干扰阅读。",
+      "severity": "medium",
+      "estimatedGain": 2,
+      "suggestedFiles": [
+        "src/styles/hud.css",
+        "src/ui/app.js"
+      ]
+    },
+    {
+      "id": "balance_processed_goods_orders",
+      "perspective": "balance",
+      "title": "公社订单模板尚未纳入加工成品（面粉/菜籽油/竹箩筐）",
+      "reason": "当前 15 条订单模板中涉及加工成品的数量为 0，将精面粉/菜籽油/竹箩筐接入高奖任务单可强化加工链与声望系统的闭环。",
+      "severity": "medium",
+      "estimatedGain": 1.5,
+      "suggestedFiles": [
+        "src/data/orders.js",
+        "src/engine/orders.js"
+      ]
+    },
+    {
+      "id": "balance_order_inflation",
+      "perspective": "balance",
+      "title": "公社订单前期刷新与完工频次偏高（单局均 56.5 单）",
+      "reason": "短时间内连续交付数十单使工分与声望快速封顶（100），削弱了中后期加工品高奖订单的稀缺价值。",
+      "severity": "medium",
+      "estimatedGain": 1.2,
+      "suggestedFiles": [
+        "src/data/orders.js",
+        "src/engine/orders.js"
+      ]
+    },
+    {
+      "id": "perf_large_source_modules",
+      "perspective": "perf",
+      "title": "存在 6 个超大单文件模块（>85 KB 或 >1800 行）",
+      "reason": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (91.58KB/2595行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (66.8KB/2091行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
+      "severity": "low",
+      "estimatedGain": 2,
+      "suggestedFiles": [
+        "src/world3d/BuildingModels.js",
+        "src/world3d/Engine3D.js",
+        "src/world3d/TerrainAndFoliage.js"
+      ]
+    },
+    {
+      "id": "player_content_expansion_s2",
+      "perspective": "player",
+      "title": "作物（5 种）与科技树（6 项）具备向 S2 时代延展空间",
+      "reason": "当前内容已覆盖 1965–1978 完整闭环，可预研 1979–1992 联产承包新经济作物、新科技与新突发事件。",
+      "severity": "low",
+      "estimatedGain": 1.42,
+      "suggestedFiles": [
+        "src/data/crops.js",
+        "src/data/tech.js",
+        "src/data/events.js"
+      ]
+    },
+    {
+      "id": "perf_css_size",
+      "perspective": "perf",
+      "title": "样式表产物总计 169.13 KB，可精简冗余规则",
+      "reason": "dist/assets/*.css 合计 169.13 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。",
+      "severity": "low",
+      "estimatedGain": 0.39,
+      "suggestedFiles": [
+        "src/styles/sheets.css",
+        "src/styles/hud.css"
+      ]
+    }
+  ]
+}
