@@ -270,6 +270,34 @@ export function tickProcessingDay(state) {
   return { produced, activeWorkshops, pausedWorkshops };
 }
 
+/** 计算供销社直接统购加工成品的基础工分与声望（供 sellProcessedGood 与公社高奖订单溢价复用） */
+export function getProcessedGoodSellQuote(goodId, amount) {
+  const good = getGoodDef(goodId);
+  const qty = Math.floor(Number(amount));
+  if (!good || !Number.isFinite(qty) || qty <= 0) {
+    return {
+      good: good || null,
+      amount: 0,
+      workpoints: 0,
+      reputation: 0,
+      exactReputation: 0
+    };
+  }
+  const workpoints = Math.max(1, Math.round(qty * good.sellWorkpointsPerUnit));
+  const batchSize = good.sellBatchSize || 10;
+  const exactReputation = good.sellReputationPerBatch > 0
+    ? (qty * good.sellReputationPerBatch) / batchSize
+    : 0;
+  const reputation = Math.floor(exactReputation);
+  return {
+    good,
+    amount: qty,
+    workpoints,
+    reputation,
+    exactReputation
+  };
+}
+
 /** 供销社统购：售卖加工成品换取集体工分与声望 */
 export function sellProcessedGood(state, goodId, amount) {
   ensureProcessingState(state);
@@ -292,10 +320,9 @@ export function sellProcessedGood(state, goodId, amount) {
   state.goods[goodId] = owned - qty;
   state.processing.soldTotal[goodId] = (state.processing.soldTotal[goodId] || 0) + qty;
 
-  const wpGain = Math.max(1, Math.round(qty * good.sellWorkpointsPerUnit));
-  const repGain = good.sellReputationPerBatch > 0
-    ? Math.floor((qty * good.sellReputationPerBatch) / (good.sellBatchSize || 10))
-    : 0;
+  const quote = getProcessedGoodSellQuote(goodId, qty);
+  const wpGain = quote.workpoints;
+  const repGain = quote.reputation;
 
   state.workpoints = (state.workpoints || 0) + wpGain;
   state.seasonWorkpoints = (state.seasonWorkpoints || 0) + wpGain;

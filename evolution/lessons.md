@@ -41,3 +41,6 @@
 > 以下条目由 `scripts/evolution/plannerCli.mjs commit-round` 按轮次自动追加。
 
 - **Round 0（初始化基线）**：双环自进化规划系统初始化完成，载入 4 个评审视角（`balance` / `player` / `visual` / `perf`）、14 条青禾村真实种子任务与 7 条历史工程硬约束。
+
+- **Round 1 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+3.93`，涉及任务：`evo-visual-01`(visual)、`evo-balance-01`(balance)、`evo-visual-03`(visual)）
+  - Round 1 经验：浏览器 1280×720 实拍能第一时间抓到静态规则检不出的顶栏横向挤压问题；新增顶部功能按钮时须同步检查 1180–1400px 断点的 flex-shrink 与内边距；动态任务池单测应断言 >= 初始种子数而非写死等于 14。

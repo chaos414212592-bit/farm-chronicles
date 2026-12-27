@@ -24,9 +24,13 @@ import {
   createEmptyPose,
   blendPose,
   evalWorkStrikeCycle,
+  evalWalkTargetPose,
   evaluateActionTargetPose,
   applyProceduralMicroMotion
 } from '../src/world3d/VillagerAnimator.js';
+import { findRoadCommutePath } from '../src/engine/gridSystem.js';
+import { getTerrainZone, GRID_CELL } from '../src/data/terrainMath.js';
+import { createInitialState } from '../src/data/initialState.js';
 
 /**
  * 构造完整契约测试用 3D 社员 rig（不依赖 DOM/Canvas）
@@ -605,3 +609,242 @@ test('VillagerAnimator: null-safe compatibility with legacy minimal rig (no seco
   assert.ok(Number.isFinite(legacy.rig.rightArm.rotation.x));
   assert.ok(Number.isFinite(legacy.rig.headGroup.rotation.y));
 });
+
+// ============================================================================
+// 7. 1×1 道路网格 BFS 寻路、无路避渠降级、步行步态与通勤 Crossfade
+// ============================================================================
+
+test('findRoadCommutePath: follows connected 1x1 road network via 4-neighbor BFS and respects node guard', () => {
+  // 1. 初始村庄布局：A1（大队部）↔ B1/B2（熟田）已有连通初始土路
+  const initState = createInitialState();
+  const hq = initState.tiles.find((t) => t.id === 'A1');
+  const fieldB1 = initState.tiles.find((t) => t.id === 'B1');
+  const fieldB2 = initState.tiles.find((t) => t.id === 'B2');
+
+  const roadKeySet = new Set(initState.roads.map((r) => `${r.gx},${r.gz}`));
+  const pathA1B1 = findRoadCommutePath(initState, hq, fieldB1);
+  assert.ok(pathA1B1.length >= 4, `A1->B1 uses starter road cells (len=${pathA1B1.length})`);
+  assert.ok(Math.hypot(pathA1B1[0].x - hq.worldX, pathA1B1[0].z - hq.worldZ) < 0.01);
+  assert.ok(Math.hypot(pathA1B1[pathA1B1.length - 1].x - fieldB1.worldX, pathA1B1[pathA1B1.length - 1].z - fieldB1.worldZ) < 0.01);
+
+  // 中间所有路格节点均严格落在 1×1 道路中心线上
+  for (let i = 1; i < pathA1B1.length - 1; i++) {
+    const gx = Math.round(pathA1B1[i].x / GRID_CELL - 0.5);
+    const gz = Math.round(pathA1B1[i].z / GRID_CELL - 0.5);
+    assert.ok(roadKeySet.has(`${gx},${gz}`), `waypoint ${i} (${gx},${gz}) lies on starter road`);
+  }
+
+  const pathA1B2 = findRoadCommutePath(initState, hq, fieldB2);
+  assert.ok(pathA1B2.length >= 4, `A1->B2 uses starter road cells (len=${pathA1B2.length})`);
+
+  // 2. 自定义 L 形 1×1 路网：必须沿 L 形道路拐弯而非直线斜穿
+  const lRoads = [
+    { gx: -20, gz: -2, kind: 'dirt' },
+    { gx: -19, gz: -2, kind: 'dirt' },
+    { gx: -18, gz: -2, kind: 'dirt' },
+    { gx: -17, gz: -2, kind: 'dirt' },
+    { gx: -17, gz: -1, kind: 'dirt' },
+    { gx: -17, gz: 0, kind: 'dirt' },
+    { gx: -17, gz: 1, kind: 'dirt' },
+    { gx: -17, gz: 2, kind: 'dirt' }
+  ];
+  const fromTile = { id: 'T1', kind: 'dorm', gx: -23, gz: -3, w: 3, d: 3, rotStep: 0 };
+  const toTile = { id: 'T2', kind: 'field', gx: -16, gz: 1, w: 4, d: 4, rotStep: 0 };
+  const lPath = findRoadCommutePath({ roads: lRoads }, fromTile, toTile);
+  assert.ok(lPath.length >= 6, `L-road path traverses corner (${lPath.length} points)`);
+  // 拐角路格 (-17, -2) -> (-33, -3) 必须在路径上
+  const cornerWorldX = (-17 + 0.5) * GRID_CELL;
+  const cornerWorldZ = (-2 + 0.5) * GRID_CELL;
+  assert.ok(
+    lPath.some((p) => Math.abs(p.x - cornerWorldX) < 0.01 && Math.abs(p.z - cornerWorldZ) < 0.01),
+    'BFS route passes through the L-corner road centerline'
+  );
+
+  // 3. 节点上限保护：maxBfsNodes 极小时安全降级不卡死
+  const capped = findRoadCommutePath({ roads: lRoads }, fromTile, toTile, { maxBfsNodes: 2 });
+  assert.ok(Array.isArray(capped) && capped.length >= 2, 'node limit falls back safely');
+});
+
+test('findRoadCommutePath: degrades gracefully without roads and detours around canal when unbridged', () => {
+  // 1. 平坦无路且不碰水渠：直接返回 2 点直线短途路径
+  const flatA = { x: -24, z: 2 };
+  const flatB = { x: -16, z: 6 };
+  const direct = findRoadCommutePath({ roads: [] }, flatA, flatB);
+  assert.equal(direct.length, 2, 'open flat land returns direct 2-point path');
+  assert.deepEqual(direct[0], flatA);
+  assert.deepEqual(direct[1], flatB);
+
+  // 2. 中点落入古渠且未通桥：必须侧偏绕行，绝不让中点/绕行点落入 canal
+  // 古渠主干经过 (9, 2)，取 (3, -2) -> (15, 6)，中点 (9, 2) 严格为 'canal'
+  const westPt = { x: 3, z: -2 };
+  const eastPt = { x: 15, z: 6 };
+  const rawMid = { x: (westPt.x + eastPt.x) * 0.5, z: (westPt.z + eastPt.z) * 0.5 };
+  assert.equal(getTerrainZone(rawMid.x, rawMid.z), 'canal', 'sanity: raw midpoint is inside canal');
+
+  const detoured = findRoadCommutePath({ roads: [] }, westPt, eastPt);
+  assert.equal(detoured.length, 3, 'canal-obstructed path inserts lateral detour waypoint');
+  assert.notEqual(
+    getTerrainZone(detoured[1].x, detoured[1].z),
+    'canal',
+    `detour waypoint (${detoured[1].x.toFixed(2)}, ${detoured[1].z.toFixed(2)}) stays outside canal`
+  );
+
+  // 3. 同侧微弯贴渠弦：侧偏绕行后整条折线零穿模水渠
+  const sameSideA = { x: 0, z: 3 };
+  const sameSideB = { x: 11, z: -6 };
+  const sameSidePath = findRoadCommutePath({ roads: [] }, sameSideA, sameSideB);
+  assert.ok(sameSidePath.length >= 2);
+  for (let i = 0; i < sameSidePath.length - 1; i++) {
+    const a = sameSidePath[i];
+    const b = sameSidePath[i + 1];
+    for (let s = 1; s < 6; s++) {
+      const t = s / 6;
+      const z = getTerrainZone(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+      assert.notEqual(z, 'canal', 'same-side detour keeps entire path out of canal');
+    }
+  }
+});
+
+test('VillagerAnimator: evalWalkTargetPose produces natural contralateral gait, knee flex, forward lean, and pelvis bob', () => {
+  const pers = createVillagerPersonality('v_walker', 0.2);
+
+  // 采样 1/4 周期（sin(ph) ≈ +1：左腿前迈、右臂前摆）与 3/4 周期（sin(ph) ≈ -1：右腿前迈、左臂前摆）
+  const omega = 6.4 * pers.tempo;
+  const tLeftFwd = (Math.PI * 0.5) / omega;
+  const tRightFwd = (Math.PI * 1.5) / omega;
+  const tMidStance = 0;
+
+  const r1 = evalWalkTargetPose(tLeftFwd, pers);
+  const r2 = evalWalkTargetPose(tRightFwd, pers);
+  const rMid = evalWalkTargetPose(tMidStance, pers);
+
+  // 对侧摆腿与摆臂（hipRx < 0 / arm.x < 0 为前摆）
+  assert.ok(r1.pose.leftLeg.x < -0.25 && r1.pose.rightLeg.x > 0.25, 'left leg forward, right leg back at t1');
+  assert.ok(r1.pose.rightArm.x < r1.pose.leftArm.x - 0.35, 'contralateral right arm forward at t1');
+  assert.ok(r2.pose.rightLeg.x < -0.25 && r2.pose.leftLeg.x > 0.25, 'right leg forward, left leg back at t2');
+  assert.ok(r2.pose.leftArm.x < r2.pose.rightArm.x - 0.35, 'contralateral left arm forward at t2');
+
+  // 躯干轻微前倾 + 骨盆双倍步频起伏（中立支撑位高于跨步伸展位）
+  assert.ok(r1.pose.torsoPivot.x > 0.03, `walking torso leans slightly forward (${r1.pose.torsoPivot.x})`);
+  assert.ok(rMid.pose.bodyY > r1.pose.bodyY + 0.02, `pelvis bobs upward at mid-stance (${rMid.pose.bodyY} > ${r1.pose.bodyY})`);
+
+  // 全周期膝盖只向后自然弯曲（kneeRx > 0），且空性格参数安全兼容
+  for (let i = 0; i < 40; i++) {
+    const res = evalWalkTargetPose(i * 0.05, i === 0 ? undefined : pers);
+    assert.ok(res.pose.leftKnee.x > 0.02, 'left knee flexes naturally (>0)');
+    assert.ok(res.pose.rightKnee.x > 0.02, 'right knee flexes naturally (>0)');
+    assert.ok(Number.isFinite(res.pose.torsoPivot.y) && Number.isFinite(res.pose.bodyY));
+  }
+});
+
+test('VillagerAnimator: commute walks along rotated-parent road path, follows terrain, turns smoothly, and crossfades to work on arrival', () => {
+  clearPoseCache();
+  const animator = new VillagerAnimator();
+
+  // 模拟带旋转与偏移的建筑父节点 Group（验证世界↔局部坐标换算）
+  const parentGroup = new THREE.Group();
+  parentGroup.position.set(10, 0.5, -4);
+  parentGroup.rotation.y = Math.PI / 2;
+
+  const { fig, rig } = createMockVillagerFig({
+    id: 'v_commute_1',
+    mode: 'work',
+    tool: 'sickle',
+    x: 1.5,
+    y: 0.32,
+    z: -0.5,
+    rotY: 0.4,
+    phase: 0.2
+  });
+  parentGroup.add(fig);
+  parentGroup.updateMatrixWorld(true);
+
+  // 计算工位精确世界坐标（parentRotY = pi/2: wx = 10 + (-0.5) = 9.5, wz = -4 - 1.5 = -5.5）
+  const workWorld = new THREE.Vector3();
+  fig.getWorldPosition(workWorld);
+
+  // L 形通勤路径：先向 +X 走 2.5m，再向 -Z 走 2.5m 抵达工位（总长 5.0m）
+  const cornerPt = { x: workWorld.x, z: workWorld.z + 2.5 };
+  const homePt = { x: cornerPt.x - 2.5, z: cornerPt.z };
+  const commutePath = [homePt, cornerPt, { x: workWorld.x, z: workWorld.z }];
+
+  fig.userData.commute = {
+    path: commutePath,
+    speed: 2.0,
+    cycleDuration: 20,
+    homeDwell: 2.0,
+    initialPhase: 'inbound',
+    initialProgress: 0,
+    parentWorld: {
+      x: parentGroup.position.x,
+      y: parentGroup.position.y,
+      z: parentGroup.position.z,
+      rotY: parentGroup.rotation.y
+    }
+  };
+
+  // 斜坡地形函数：验证行走过程中严格贴合 getTerrainHeight(wx, wz)
+  const slopeTerrain = (wx, wz) => 0.4 + wx * 0.04 - wz * 0.02;
+
+  const cam = new THREE.PerspectiveCamera(45, 1.6, 0.4, 400);
+  cam.position.set(10, 12, 14);
+  cam.lookAt(workWorld.x, 1.0, workWorld.z);
+  cam.updateMatrixWorld(true);
+  cam.updateProjectionMatrix();
+
+  let t = 0;
+  const dt = 0.05;
+  const worldPos = new THREE.Vector3();
+  let maxSingleStepYawDelta = 0;
+  let prevRotY = null;
+  let seenWalkLegSwing = false;
+  let arrivedTime = null;
+  let torsoOnArrival = null;
+
+  for (let step = 0; step < 90; step++) {
+    t += dt;
+    animator.update([fig], t, dt, cam, slopeTerrain);
+    fig.getWorldPosition(worldPos);
+
+    if (prevRotY !== null) {
+      let dyaw = fig.rotation.y - prevRotY;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      maxSingleStepYawDelta = Math.max(maxSingleStepYawDelta, Math.abs(dyaw));
+    }
+    prevRotY = fig.rotation.y;
+
+    const distToWork = Math.hypot(worldPos.x - workWorld.x, worldPos.z - workWorld.z);
+    if (distToWork > 1.5) {
+      // 行走中应紧贴地形高程，且双腿明显摆动
+      const expectedY = slopeTerrain(worldPos.x, worldPos.z) + 0.04;
+      assert.ok(
+        Math.abs(worldPos.y - expectedY) < 0.12,
+        `walking villager hugs terrain height (got ${worldPos.y.toFixed(3)}, expected ~${expectedY.toFixed(3)})`
+      );
+      if (Math.abs(rig.leftLeg.rotation.x - rig.rightLeg.rotation.x) > 0.3) {
+        seenWalkLegSwing = true;
+      }
+      // 次级动作弹簧不超限幅
+      for (const item of rig.secondary) {
+        const rr = item.pivot.userData.restRot;
+        assert.ok(Math.abs(item.pivot.rotation.x - rr.x) <= item.maxAngle + 1e-6);
+        assert.ok(Math.abs(item.pivot.rotation.z - rr.z) <= item.maxAngle + 1e-6);
+      }
+    } else if (arrivedTime === null && distToWork < 0.02) {
+      arrivedTime = t;
+      torsoOnArrival = rig.torsoPivot.rotation.x;
+    }
+  }
+
+  assert.ok(seenWalkLegSwing, 'villager swings legs naturally while walking');
+  assert.ok(arrivedTime !== null, 'villager reaches workstation along road path');
+  // 拐过 90° 弯道时每帧转向平滑，不瞬切
+  assert.ok(maxSingleStepYawDelta < 0.75, `smooth corner turning without snap (maxStep=${maxSingleStepYawDelta.toFixed(3)})`);
+  // 到岗首帧经 0.35s Crossfade 从步行微倾 (~0.09) 平滑过渡到割麦大前倾 (~0.34+)，绝不瞬切
+  assert.ok(torsoOnArrival < 0.24, `crossfades smoothly on arrival instead of snapping (${torsoOnArrival})`);
+  assert.ok(rig.torsoPivot.rotation.x > 0.26, `settles into sickle working posture after crossfade (${rig.torsoPivot.rotation.x})`);
+  // 最终严格落回工位局部坐标，零漂移
+  assert.ok(Math.abs(fig.position.x - 1.5) < 1e-6 && Math.abs(fig.position.z - (-0.5)) < 1e-6);
+});
+

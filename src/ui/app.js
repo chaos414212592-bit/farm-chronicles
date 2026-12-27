@@ -457,6 +457,46 @@ function handleSimAction(res, { onOk, burstTileId, burstKind, popupTileId, popup
   return true;
 }
 
+let lastLabelOverlayKey = '';
+
+function syncWorldLabelVisibility() {
+  const wrap = document.getElementById('world-labels');
+  if (!wrap) return;
+  const mobile = isMobileViewport();
+  const inMode = world3d ? world3d.mode : 'outdoor';
+  const placementActive = Boolean(placementInfo);
+  const drawerOpen = !placementActive && Boolean(openDrawer);
+  const modalOpen = Boolean(state.activeModal) || isOfflineReportOpen();
+  const mobileDetailOpen = Boolean(
+    mobile &&
+    !placementActive &&
+    inMode !== 'interior' &&
+    panelMode === 'detail' &&
+    getTileById(state.selectedTileId)
+  );
+  const obscured = drawerOpen || modalOpen || mobileDetailOpen;
+  const nextKey = `${drawerOpen ? 1 : 0}|${modalOpen ? 1 : 0}|${obscured ? 1 : 0}`;
+  if (nextKey === lastLabelOverlayKey) return;
+  lastLabelOverlayKey = nextKey;
+
+  wrap.classList.toggle('drawer-open', drawerOpen);
+  wrap.classList.toggle('modal-open', modalOpen);
+  if (obscured) {
+    wrap.dataset.obscured = 'true';
+    wrap.setAttribute('aria-hidden', 'true');
+  } else {
+    delete wrap.dataset.obscured;
+    wrap.removeAttribute('aria-hidden');
+  }
+
+  if (mounts && mounts.root) {
+    mounts.root.classList.toggle('drawer-open', drawerOpen);
+    mounts.root.classList.toggle('modal-open', modalOpen);
+    if (obscured) mounts.root.dataset.obscured = 'true';
+    else delete mounts.root.dataset.obscured;
+  }
+}
+
 function scheduleMeasureBounds() {
   if (boundsRaf) return;
   boundsRaf = requestAnimationFrame(() => {
@@ -479,9 +519,10 @@ function scheduleMeasureBounds() {
     }
 
     const bb = document.getElementById('build-bar');
+    const drawer = document.querySelector('.hud-drawer');
     const qb = document.getElementById('quick-bar');
     const dock = document.querySelector('.hud-dock');
-    const anchor = bb || qb || dock;
+    const anchor = bb || drawer || qb || dock;
     if (anchor) {
       const r = anchor.getBoundingClientRect();
       cachedBottomSafeY = Math.max(cachedTopSafeY + 60, Math.floor(r.top) - 10);
@@ -716,6 +757,7 @@ function bindWorldLabelDragPassthrough() {
   if (!wrap) return;
 
   wrap.addEventListener('pointerdown', (e) => {
+    if (wrap.dataset.obscured === 'true') return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const pid = e.pointerId;
     const ptype = e.pointerType;
@@ -840,6 +882,8 @@ function updateFloatingLabels() {
   if (!world3d) return;
   const wrap = document.getElementById('world-labels');
   if (!wrap) return;
+
+  syncWorldLabelVisibility();
 
   // 建造/搬迁/拆路模式下暂时隐藏建筑名牌，确保拖拽虚影与网格选址完全无干扰
   if (world3d.mode === 'build' || world3d.mode === 'move' || world3d.mode === 'road_erase') {
@@ -1286,6 +1330,8 @@ function renderHud() {
     mountKeys.modal = modalKey;
     mounts.modal.innerHTML = renderModalHtml({ state });
   }
+
+  syncWorldLabelVisibility();
 
   if (boundsChanged) scheduleMeasureBounds();
 }
@@ -2021,9 +2067,11 @@ function presentOfflineReport() {
       showToast(res.msg);
       saveState();
       renderHud();
+      queueMicrotask(syncWorldLabelVisibility);
       return res;
     }
   });
+  syncWorldLabelVisibility();
 }
 presentOfflineReport();
 

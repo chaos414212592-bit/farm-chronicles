@@ -352,3 +352,367 @@ export function findNearestValidSpot(state, typeId, prefWorldX = 0, prefWorldZ =
 
   return { gx: startGx, gz: startGz, rotStep, ...v0 };
 }
+
+// ============================================================================
+// 1×1 道路网格轻量 BFS 寻路（社员通勤路径 + 无路避渠优雅降级）
+// ============================================================================
+
+const ROAD_BFS_DIRS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1]
+];
+
+const DETOUR_ANGLES = [
+  0,
+  Math.PI * 0.25,
+  Math.PI * 0.5,
+  Math.PI * 0.75,
+  Math.PI,
+  -Math.PI * 0.75,
+  -Math.PI * 0.5,
+  -Math.PI * 0.25
+];
+
+function resolveCommuteAnchor(tile) {
+  if (!tile || typeof tile !== 'object') return null;
+  if (
+    typeof tile.x === 'number' &&
+    typeof tile.z === 'number' &&
+    tile.gx === undefined &&
+    tile.worldX === undefined
+  ) {
+    return { x: tile.x, z: tile.z, halfW: 0, halfD: 0 };
+  }
+  const pos = getTileWorldXY(tile);
+  if (!Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return null;
+  const cat = BUILDING_CATALOG[tile.type || tile.kind];
+  const fp = getOrientedFootprint(
+    tile.w || cat?.w || 3,
+    tile.d || cat?.d || 3,
+    tile.rotStep || 0
+  );
+  return {
+    x: pos.x,
+    z: pos.z,
+    halfW: fp.w * GRID_CELL * 0.5,
+    halfD: fp.d * GRID_CELL * 0.5
+  };
+}
+
+function normalizeRoadCells(roads) {
+  const list = [];
+  const map = new Map();
+  if (!roads) return { list, map };
+
+  const pushCell = (gx, gz) => {
+    if (!Number.isFinite(gx) || !Number.isFinite(gz)) return;
+    const igx = Math.round(gx);
+    const igz = Math.round(gz);
+    const key = `${igx},${igz}`;
+    if (map.has(key)) return;
+    const x = (igx + 0.5) * GRID_CELL;
+    const z = (igz + 0.5) * GRID_CELL;
+    const zone = getTerrainZone(x, z);
+    if (zone === 'canal' || zone === 'cliff') return;
+    const cell = { gx: igx, gz: igz, key, x, z };
+    map.set(key, cell);
+    list.push(cell);
+  };
+
+  if (Array.isArray(roads)) {
+    for (let i = 0; i < roads.length; i++) {
+      const r = roads[i];
+      if (!r) continue;
+      pushCell(r.gx, r.gz);
+    }
+  } else if (typeof roads === 'object') {
+    const keys = Object.keys(roads);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const v = roads[k];
+      if (v && typeof v === 'object' && typeof v.gx === 'number' && typeof v.gz === 'number') {
+        pushCell(v.gx, v.gz);
+      } else {
+        const parts = k.split(',');
+        if (parts.length === 2) {
+          pushCell(Number(parts[0]), Number(parts[1]));
+        }
+      }
+    }
+  }
+  return { list, map };
+}
+
+function distPointToAnchorEdge(px, pz, anchor) {
+  const dx = Math.max(0, Math.abs(px - anchor.x) - anchor.halfW);
+  const dz = Math.max(0, Math.abs(pz - anchor.z) - anchor.halfD);
+  return Math.hypot(dx, dz);
+}
+
+function countSegmentCanalSamples(ax, az, bx, bz, samples = 8) {
+  let hits = 0;
+  for (let i = 1; i < samples; i++) {
+    const t = i / samples;
+    const sx = ax + (bx - ax) * t;
+    const sz = az + (bz - az) * t;
+    if (getTerrainZone(sx, sz) === 'canal') {
+      hits++;
+    }
+  }
+  return hits;
+}
+
+function hasBridgeNear(state, x, z, options) {
+  if (options?.hasBridge === true) return true;
+  const bridges = options?.bridges || state?.bridges;
+  if (!Array.isArray(bridges) || bridges.length === 0) return false;
+  for (let i = 0; i < bridges.length; i++) {
+    const b = bridges[i];
+    if (!b) continue;
+    const bx = Array.isArray(b) ? b[0] : b.x;
+    const bz = Array.isArray(b) ? b[1] : b.z;
+    if (Number.isFinite(bx) && Number.isFinite(bz) && Math.hypot(x - bx, z - bz) <= 5.2) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function dedupePolyline(points) {
+  if (points.length <= 1) return points;
+  const out = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const prev = out[out.length - 1];
+    const cur = points[i];
+    if (Math.hypot(cur.x - prev.x, cur.z - prev.z) >= 0.05) {
+      out.push(cur);
+    } else if (i === points.length - 1 && out.length > 1) {
+      out[out.length - 1] = cur;
+    }
+  }
+  return out;
+}
+
+function buildFallbackCommutePath(state, startPt, endPt, options) {
+  const mx = (startPt.x + endPt.x) * 0.5;
+  const mz = (startPt.z + endPt.z) * 0.5;
+  const midInCanal = getTerrainZone(mx, mz) === 'canal';
+  const directHits = countSegmentCanalSamples(startPt.x, startPt.z, endPt.x, endPt.z, 8);
+
+  if (!midInCanal && directHits === 0) {
+    return [startPt, endPt];
+  }
+  if (hasBridgeNear(state, mx, mz, options)) {
+    return [startPt, endPt];
+  }
+
+  // 查找落入水渠的阻塞基准点（优先取中点）
+  let blockX = mx;
+  let blockZ = mz;
+  if (!midInCanal) {
+    for (let i = 1; i < 8; i++) {
+      const t = i / 8;
+      const sx = startPt.x + (endPt.x - startPt.x) * t;
+      const sz = startPt.z + (endPt.z - startPt.z) * t;
+      if (getTerrainZone(sx, sz) === 'canal') {
+        blockX = sx;
+        blockZ = sz;
+        break;
+      }
+    }
+  }
+
+  const dx = endPt.x - startPt.x;
+  const dz = endPt.z - startPt.z;
+  const segLen = Math.hypot(dx, dz) || 1;
+  const perpX = -dz / segLen;
+  const perpZ = dx / segLen;
+
+  let best = null;
+  let bestHits = Infinity;
+  let bestPathLen = Infinity;
+
+  const evalCandidate = (cx, cz) => {
+    const zone = getTerrainZone(cx, cz);
+    if (zone === 'canal' || zone === 'cliff') return;
+    if (distToCanal2D(cx, cz) < 4.4) return;
+    const hits =
+      countSegmentCanalSamples(startPt.x, startPt.z, cx, cz, 6) +
+      countSegmentCanalSamples(cx, cz, endPt.x, endPt.z, 6);
+    const pathLen =
+      Math.hypot(cx - startPt.x, cz - startPt.z) +
+      Math.hypot(endPt.x - cx, endPt.z - cz);
+    if (hits < bestHits || (hits === bestHits && pathLen < bestPathLen)) {
+      bestHits = hits;
+      bestPathLen = pathLen;
+      best = { x: cx, z: cz };
+    }
+  };
+
+  // 先尝试垂直侧偏，再辅以 8 向径向搜索（确保斜向穿渠时也能找到干地绕行点）
+  const perpDists = [5.5, 8.0, 11.0, 14.5, 18.0];
+  for (let i = 0; i < perpDists.length; i++) {
+    const d = perpDists[i];
+    evalCandidate(blockX + perpX * d, blockZ + perpZ * d);
+    evalCandidate(blockX - perpX * d, blockZ - perpZ * d);
+  }
+  const radialDists = [6.0, 9.5, 13.5, 18.0];
+  for (let r = 0; r < radialDists.length; r++) {
+    const rad = radialDists[r];
+    for (let a = 0; a < DETOUR_ANGLES.length; a++) {
+      const ang = DETOUR_ANGLES[a];
+      evalCandidate(blockX + Math.cos(ang) * rad, blockZ + Math.sin(ang) * rad);
+    }
+  }
+
+  if (best) {
+    return [startPt, best, endPt];
+  }
+  return [startPt, endPt];
+}
+
+/**
+ * 轻量级 1×1 道路网格 BFS 通勤寻路纯函数：
+ * - 若 state.roads 存在距起/终点边缘 ≤ 4m 的连通 1×1 道路，返回「起点 → 入口路格 → 道路中心线 → 出口路格 → 终点」
+ * - 若无连通道路，优雅降级为直线或避开水渠（getTerrainZone === 'canal'）的侧偏绕行短途路径
+ * @param {object} state
+ * @param {object} fromTile
+ * @param {object} toTile
+ * @param {object} [options]
+ * @returns {Array<{x: number, z: number}>}
+ */
+export function findRoadCommutePath(state, fromTile, toTile, options = {}) {
+  const fromAnchor = resolveCommuteAnchor(fromTile);
+  const toAnchor = resolveCommuteAnchor(toTile);
+  if (!fromAnchor || !toAnchor) return [];
+
+  const startPt = options.fromPoint && Number.isFinite(options.fromPoint.x) && Number.isFinite(options.fromPoint.z)
+    ? { x: options.fromPoint.x, z: options.fromPoint.z }
+    : { x: fromAnchor.x, z: fromAnchor.z };
+  const endPt = options.toPoint && Number.isFinite(options.toPoint.x) && Number.isFinite(options.toPoint.z)
+    ? { x: options.toPoint.x, z: options.toPoint.z }
+    : { x: toAnchor.x, z: toAnchor.z };
+
+  if (Math.hypot(endPt.x - startPt.x, endPt.z - startPt.z) < 0.05) {
+    return [startPt];
+  }
+
+  const maxEntryDist = Number.isFinite(options.maxEntryDist) ? options.maxEntryDist : 4.0;
+  const maxBfsNodes = Math.max(16, Number.isFinite(options.maxBfsNodes) ? Math.floor(options.maxBfsNodes) : 512);
+  const { list: roadList, map: roadMap } = normalizeRoadCells(state?.roads);
+
+  if (roadList.length > 0) {
+    const startCandidates = [];
+    const goalMap = new Map();
+
+    for (let i = 0; i < roadList.length; i++) {
+      const cell = roadList[i];
+      const sEdge = distPointToAnchorEdge(cell.x, cell.z, fromAnchor);
+      if (sEdge <= maxEntryDist + 1e-6) {
+        const connectorBlocked =
+          countSegmentCanalSamples(startPt.x, startPt.z, cell.x, cell.z, 4) > 0 &&
+          !hasBridgeNear(state, (startPt.x + cell.x) * 0.5, (startPt.z + cell.z) * 0.5, options);
+        if (!connectorBlocked) {
+          startCandidates.push({
+            cell,
+            edgeDist: sEdge,
+            centerDist: Math.hypot(cell.x - startPt.x, cell.z - startPt.z)
+          });
+        }
+      }
+
+      const gEdge = distPointToAnchorEdge(cell.x, cell.z, toAnchor);
+      if (gEdge <= maxEntryDist + 1e-6) {
+        const connectorBlocked =
+          countSegmentCanalSamples(cell.x, cell.z, endPt.x, endPt.z, 4) > 0 &&
+          !hasBridgeNear(state, (cell.x + endPt.x) * 0.5, (cell.z + endPt.z) * 0.5, options);
+        if (!connectorBlocked) {
+          goalMap.set(cell.key, {
+            cell,
+            edgeDist: gEdge,
+            centerDist: Math.hypot(cell.x - endPt.x, cell.z - endPt.z)
+          });
+        }
+      }
+    }
+
+    if (startCandidates.length > 0 && goalMap.size > 0) {
+      startCandidates.sort((a, b) => (a.edgeDist - b.edgeDist) || (a.centerDist - b.centerDist));
+      const goalCandidates = Array.from(goalMap.values()).sort(
+        (a, b) => (a.edgeDist - b.edgeDist) || (a.centerDist - b.centerDist)
+      );
+
+      const runSingleSourceBfs = (startCell, targetKeySet) => {
+        const queue = [startCell];
+        const dist = new Map([[startCell.key, 0]]);
+        const parent = new Map([[startCell.key, null]]);
+        const reached = new Map();
+        let head = 0;
+        let visited = 0;
+
+        while (head < queue.length && visited < maxBfsNodes) {
+          const curr = queue[head++];
+          const hops = dist.get(curr.key);
+          visited++;
+
+          if (targetKeySet.has(curr.key)) {
+            reached.set(curr.key, hops);
+            if (reached.size === targetKeySet.size) break;
+          }
+
+          for (let d = 0; d < 4; d++) {
+            const ngx = curr.gx + ROAD_BFS_DIRS[d][0];
+            const ngz = curr.gz + ROAD_BFS_DIRS[d][1];
+            const nKey = `${ngx},${ngz}`;
+            if (dist.has(nKey)) continue;
+            const nextCell = roadMap.get(nKey);
+            if (!nextCell) continue;
+            dist.set(nKey, hops + 1);
+            parent.set(nKey, curr.key);
+            queue.push(nextCell);
+          }
+        }
+        return { reached, parent };
+      };
+
+      // 从距起点边缘最近的入口路格出发，寻找距终点边缘最近的连通出口路格（贴合路网而非斜穿草地）
+      const triedStarts = Math.min(startCandidates.length, 4);
+      let bestChoice = null;
+      for (let sIdx = 0; sIdx < triedStarts; sIdx++) {
+        const sc = startCandidates[sIdx];
+        const { reached, parent } = runSingleSourceBfs(sc.cell, goalMap);
+        if (reached.size === 0) continue;
+
+        for (let gIdx = 0; gIdx < goalCandidates.length; gIdx++) {
+          const gc = goalCandidates[gIdx];
+          if (!reached.has(gc.cell.key)) continue;
+          const hops = reached.get(gc.cell.key);
+          // 优先最小化离路起止边距离（贴近建筑门口进出路网），再以路格跳数作次级比较
+          const score = (sc.edgeDist + gc.edgeDist) * 10 + hops * 0.35 + (sc.centerDist + gc.centerDist) * 0.05;
+          if (!bestChoice || score < bestChoice.score) {
+            bestChoice = { goalKey: gc.cell.key, parent, score };
+          }
+        }
+        // 首选最近入口已连通时，若其与最近出口距离接近最优即可提前结束
+        if (bestChoice && sc.edgeDist <= 1.5) break;
+      }
+
+      if (bestChoice) {
+        const roadWaypoints = [];
+        let traceKey = bestChoice.goalKey;
+        while (traceKey !== null && traceKey !== undefined) {
+          const cell = roadMap.get(traceKey);
+          if (cell) roadWaypoints.push({ x: cell.x, z: cell.z });
+          traceKey = bestChoice.parent.get(traceKey) ?? null;
+        }
+        roadWaypoints.reverse();
+        return dedupePolyline([startPt, ...roadWaypoints, endPt]);
+      }
+    }
+  }
+
+  return dedupePolyline(buildFallbackCommutePath(state, startPt, endPt, options));
+}
+

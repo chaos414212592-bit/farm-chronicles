@@ -60,6 +60,22 @@
   pointer-events: none;
   overflow: hidden;
   z-index: 5;
+  opacity: 1;
+  transition: opacity 160ms ease;
+}
+
+#world-labels.drawer-open,
+#world-labels.modal-open,
+#world-labels[data-obscured="true"] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+#world-labels.drawer-open .world-tag,
+#world-labels.modal-open .world-tag,
+#world-labels[data-obscured="true"] .world-tag {
+  pointer-events: none;
 }
 
 .world-tag {
@@ -550,7 +566,7 @@
   pointer-events: none;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1180px) {
   .hud-top {
     flex-wrap: nowrap;
   }
@@ -593,6 +609,7 @@
 .brand-txt {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   min-width: 0;
 }
 
@@ -616,6 +633,7 @@
 .term-box {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   min-width: 112px;
 }
 
@@ -929,7 +947,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  max-width: 340px;
+  max-width: 360px;
   pointer-events: none;
 }
 
@@ -1044,6 +1062,7 @@
   font-size: 12px;
   color: var(--ink-2, #4f4030);
   line-height: 1.45;
+  text-wrap: pretty;
 }
 
 .guide-chip.collapsed .guide-msg {
@@ -2114,6 +2133,77 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ==================== 紧凑桌面视口（1121px–1400px，含 1280×720）防顶栏挤压重叠 ==================== */
+@media (min-width: 1121px) and (max-width: 1400px) {
+  .hud-top {
+    gap: 6px;
+  }
+
+  .hud-brand-pill {
+    padding: 5px 9px;
+    gap: 6px;
+  }
+
+  .seal-mini {
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+  }
+
+  .hud-title {
+    font-size: 14px;
+  }
+
+  .hud-sub {
+    font-size: 10px;
+  }
+
+  .term-box {
+    min-width: 0;
+  }
+
+  .term-line {
+    font-size: 12.5px;
+    gap: 4px;
+  }
+
+  .speed-btn {
+    min-width: 28px;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+
+  .hud-brand-pill .orders-hud-btn,
+  .hud-brand-pill .p1-hud-btn,
+  .hud-brand-pill .p2-hud-btn {
+    height: 30px;
+    padding: 0 7px;
+    gap: 4px;
+    font-size: 11.5px;
+  }
+
+  .mute-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .res-group {
+    padding: 5px 6px;
+  }
+
+  .res-item {
+    padding: 2px 7px;
+  }
+
+  .res-k {
+    font-size: 10.5px;
+  }
+
+  .res-val {
+    font-size: 13px;
+  }
 }
 
 /* ==================== iPad / 平板端自适应 HUD 布局（769px–1120px）==================== */

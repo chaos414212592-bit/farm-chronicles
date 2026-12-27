@@ -1,5 +1,6 @@
 // 公社任务板 UI：顶部 HUD「任务板」按钮（可交付角标）+ 红头文件风格抽屉
 import { icon } from './icons.js';
+import { getGoodDef } from '../data/processing.js';
 import {
   getOrderBoardSummary,
   getDeliverableOrderCount,
@@ -11,6 +12,7 @@ import {
 const KIND_ICON = {
   grain: 'grain',
   crop: 'wheat',
+  good: 'grain',
   manure: 'manure',
   workpoints: 'workpoints',
   field_yield: 'red-flag',
@@ -23,6 +25,11 @@ function cropIconFor(order) {
   if (ids.some((id) => id === 'rice' || id === 'hybrid_rice')) return 'rice';
   if (ids.includes('soybean')) return 'crop-soybean';
   return 'wheat';
+}
+
+function goodIconFor(order) {
+  const def = order && order.req ? getGoodDef(order.req.goodId) : null;
+  return (def && def.icon) || 'grain';
 }
 
 function esc(s) {
@@ -55,6 +62,7 @@ export function renderOrdersHudButtonHtml({ state, mobile = false } = {}) {
 export function getOrdersPanelKey(state, mobile = false) {
   if (!state || !state.orderBoard) return 'drawer|orders|none';
   const b = state.orderBoard;
+  const g = state.goods || {};
   return [
     'drawer|orders',
     mobile,
@@ -62,6 +70,7 @@ export function getOrdersPanelKey(state, mobile = false) {
     Math.floor(state.grain || 0),
     Math.floor(state.workpoints || 0),
     state.manure,
+    `${Math.floor(g.flour || 0)}:${Math.floor(g.oil || 0)}:${Math.floor(g.baskets || 0)}`,
     state.totalTermsElapsed,
     b.lastRerollTerm,
     b.completedCount,
@@ -84,12 +93,27 @@ function renderRewardPills(reward) {
 function renderOrderCard(entry, canReroll, idx) {
   const { order, progress, remainingTerms, requirementText, template } = entry;
   const urgent = remainingTerms <= 1;
-  const ico = order.req.kind === 'crop' ? cropIconFor(order) : KIND_ICON[order.req.kind] || 'detail';
+  const isGoodOrder = order.req && order.req.kind === 'good';
+  const ico = order.req.kind === 'crop'
+    ? cropIconFor(order)
+    : isGoodOrder
+      ? goodIconFor(order)
+      : KIND_ICON[order.req.kind] || 'detail';
   const pct = Math.round(progress.ratio * 100);
   const unit = progress.unit;
-  const consumes = ['grain', 'crop', 'manure', 'workpoints'].includes(order.req.kind);
+  const consumes = ['grain', 'crop', 'good', 'manure', 'workpoints'].includes(order.req.kind);
+  const goodDef = isGoodOrder ? getGoodDef(order.req.goodId) : null;
+  const premiumPct = isGoodOrder && template && template.reward && typeof template.reward.premium === 'number'
+    ? Math.round((template.reward.premium - 1) * 100)
+    : 0;
+  const goodBadgeHtml = isGoodOrder
+    ? `<div class="order-good-tags" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:-2px 0 1px">` +
+      `<span class="order-good-badge order-reward-pill wp">${icon('milestone', { size: 11 })}${esc((template && template.featuredTag) || '精加工高奖单')}${premiumPct > 0 ? ` · 较统购 +${premiumPct}%` : ''}</span>` +
+      `${goodDef ? `<span class="order-term-chip" style="font-size:10.5px">${esc(goodDef.name)}（${esc(goodDef.unit)}）</span>` : ''}` +
+      `</div>`
+    : '';
   return `
-    <article class="order-card ${progress.deliverable ? 'ready' : ''} ${urgent ? 'urgent' : ''}" style="--order-i:${idx}">
+    <article class="order-card ${isGoodOrder ? 'order-good' : ''} ${progress.deliverable ? 'ready' : ''} ${urgent ? 'urgent' : ''}" style="--order-i:${idx}${isGoodOrder && !progress.deliverable && !urgent ? ';border-top-color:var(--harvest-gold, #c88c22)' : ''}">
       ${progress.deliverable ? '<div class="order-ready-stamp" aria-hidden="true">可交付</div>' : ''}
       <header class="order-card-head">
         <span class="order-no tabular">第${String(idx + 1).padStart(2, '0')}号</span>
@@ -97,6 +121,7 @@ function renderOrderCard(entry, canReroll, idx) {
         <span class="order-term-chip tabular ${urgent ? 'urgent' : ''}" title="到期后扣少量声望，不罚资源">${urgent ? '本节气到期' : `剩 ${remainingTerms} 节气`}</span>
       </header>
       <h3 class="order-title">${esc(order.title)}</h3>
+      ${goodBadgeHtml}
       ${template && template.text ? `<p class="order-text">${esc(template.text)}</p>` : ''}
       <div class="order-req">
         <span class="order-req-ico">${icon(ico, { size: 14 })}</span>

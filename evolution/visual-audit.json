@@ -1,0 +1,38 @@
+{
+  "timestamp": "2026-12-27T01:48:33Z",
+  "round": 1,
+  "viewport": "1280x720",
+  "consoleErrors": 0,
+  "score": 92,
+  "maxScore": 100,
+  "summary": "Post-Round-1 live browser verification: 1280x720 top-left .hud-brand-pill overlap resolved, #world-labels cleanly hidden when drawers open (0 peeking tags), skinned 3D villagers visibly walking/working, 0 console errors.",
+  "checks": {
+    "canvasRendered": true,
+    "skinnedVillagersVisible": true,
+    "drawersFunctional": true,
+    "zeroConsoleErrors": true,
+    "topHudClean1280": true,
+    "drawerLabelFade": true
+  },
+  "issues": [
+    {
+      "id": "visual_audit_drawer_backdrop_scrim",
+      "title": "抽屉展开态可补一层极浅半透明背景遮罩以增强前景层次感",
+      "reason": "隐藏 #world-labels 已彻底消除边缘探出，若给展开中的底部抽屉补一层轻微半透明暗化遮罩，前景抽屉与明亮 3D 地形的对比层次会更舒适。",
+      "severity": "low",
+      "estimatedGain": 0.7,
+      "suggestedFiles": ["src/styles/sheets.css", "src/ui/app.js"]
+    },
+    {
+      "id": "visual_audit_wp_badge_spacing",
+      "title": "右上资源栏「工分」旁红色「派」角标间距略紧",
+      "reason": "1280×720 视口下资源栏高亮相邻角标「派」与「工分」紧贴，适当增加 2–3px 间距会更舒展。",
+      "severity": "low",
+      "estimatedGain": 0.4,
+      "suggestedFiles": ["src/styles/hud.css"]
+    }
+  ],
+  "screenshots": [
+    "browser_evidence/ac8bf28e78c1cc5dcd1268c69b9bb6db/final_step_20.png"
+  ]
+}

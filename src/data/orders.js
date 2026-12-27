@@ -3,6 +3,7 @@
 // 需求类型 req.kind：
 //   grain        —— 从集体粮仓直接交付 N 斤口粮（交付时扣库存）
 //   crop         —— 自挂单起收获指定作物累计 N 斤，且粮仓有 N 斤可交（交付时扣库存）
+//   good         —— 交付集体工坊加工成品（精面粉/菜籽油/竹编箩筐，交付时扣 state.goods[goodId]，享 15%–30% 高奖溢价）
 //   manure       —— 交付 N 份农家肥（扣库存）
 //   workpoints   —— 出义务工，折合 N 工分（扣集体工分）
 //   field_yield  —— 劳动竞赛指标：自挂单起任意一块田单季收获 ≥ N 斤（不扣库存）
@@ -171,12 +172,76 @@ export const ORDER_TEMPLATES = [
     reward: { workpoints: 24, reputation: 4 },
     duration: [3, 6],
     weight: 2
+  },
+  // ===== 集体工坊精加工高奖任务单（需先落成对应工坊，较直接供销社统购享 20%–28% 溢价） =====
+  {
+    id: 'county_coop_flour',
+    title: '县供销社调拨 · 精面粉',
+    issuer: '县供销合作社',
+    text: '县城粮店调拨石磨头道精白面粉，供销社按精加工优价结算，工分与声望均高于常规统购。',
+    req: { kind: 'good', goodId: 'flour', base: 25, perPop: 1.5, step: 5, yearRate: 0.04 },
+    requiresKind: 'mill',
+    reward: { premium: 1.24, repPremium: 1.24 },
+    featuredTag: '精加工高奖单',
+    duration: [3, 5],
+    weight: 2.5
+  },
+  {
+    id: 'commune_canteen_flour',
+    title: '公社食堂细粮供应 · 精面粉',
+    issuer: '红星公社机关食堂',
+    text: '农忙会战期间公社食堂加餐蒸白面馒头，特向磨坊队定购精面粉并按高奖单记功。',
+    req: { kind: 'good', goodId: 'flour', base: 20, perPop: 1.5, step: 5, yearRate: 0.04 },
+    requiresKind: 'mill',
+    reward: { premium: 1.2, repPremium: 1.22 },
+    featuredTag: '精加工高奖单',
+    terms: [4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 16, 17],
+    duration: [3, 5],
+    weight: 2.2
+  },
+  {
+    id: 'coop_rapeseed_oil',
+    title: '供销社统购急单 · 菜籽油',
+    issuer: '公社供销合作社',
+    text: '土法木榨浓香菜籽油供不应求，供销社下达优价急购指标，按高奖标准核发工分与红旗声望。',
+    req: { kind: 'good', goodId: 'oil', base: 15, perPop: 1, step: 5, yearRate: 0.04 },
+    requiresKind: 'oil_press',
+    reward: { premium: 1.22, repPremium: 1.22 },
+    featuredTag: '精加工高奖单',
+    duration: [3, 6],
+    weight: 2.5
+  },
+  {
+    id: 'festival_oil_supply',
+    title: '节庆保供 · 食用菜籽油',
+    issuer: '县商业局副食品科',
+    text: '秋收庆丰与迎春保供双节临近，商业局点名向榨油坊调运浓香菜籽油，奖额较统购大幅上浮。',
+    req: { kind: 'good', goodId: 'oil', base: 10, perPop: 1, step: 5, yearRate: 0.04 },
+    requiresKind: 'oil_press',
+    reward: { premium: 1.28, repPremium: 1.26 },
+    featuredTag: '精加工高奖单',
+    terms: [14, 15, 16, 17, 18, 20, 21, 22, 23, 0, 1],
+    duration: [3, 5],
+    weight: 2.4
+  },
+  {
+    id: 'harvest_bamboo_baskets',
+    title: '夏收秋抢急调 · 竹编箩筐',
+    issuer: '红星大队农机农具站',
+    text: '挑粮抢收、积肥送肥都离不得结实青竹箩筐！大队急调一批箩筐支援兄弟队，按高奖单记功。',
+    req: { kind: 'good', goodId: 'baskets', base: 6, perPop: 0.5, step: 2, yearRate: 0.04 },
+    requiresKind: 'bamboo_shop',
+    reward: { premium: 1.25, repPremium: 1.25 },
+    featuredTag: '精加工高奖单',
+    duration: [2, 4],
+    weight: 2.5
   }
 ];
 
 export const ORDER_KIND_LABELS = {
   grain: '口粮',
   crop: '作物',
+  good: '加工成品',
   manure: '农家肥',
   workpoints: '义务工',
   field_yield: '单田产量',

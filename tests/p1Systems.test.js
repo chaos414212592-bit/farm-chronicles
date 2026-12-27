@@ -502,3 +502,88 @@ test('BuildingModels builds 3D node groups and ghost groups cleanly for all 4 ne
     }
   }
 });
+
+test('P1 processing workshops integrate with high-reward commune good orders and keeper auto-delivery', async () => {
+  const { getOrderTemplate } = await import('../src/data/orders.js');
+  const { isTemplateEligible, createOrderFromTemplate, describeOrderRequirement } = await import('../src/engine/orders.js');
+  const { getProcessedGoodSellQuote } = await import('../src/engine/processing.js');
+
+  const s = createInitialState();
+  s.grain = 600;
+  s.manure = 6;
+  s.workpoints = 200;
+  s.reputation = 55;
+
+  const millTpl = getOrderTemplate('county_coop_flour');
+  const oilTpl = getOrderTemplate('coop_rapeseed_oil');
+  const basketTpl = getOrderTemplate('harvest_bamboo_baskets');
+  assert.ok(millTpl && oilTpl && basketTpl);
+
+  // 未建工坊时不刷出
+  assert.equal(isTemplateEligible(s, millTpl), false);
+  assert.equal(isTemplateEligible(s, oilTpl), false);
+  assert.equal(isTemplateEligible(s, basketTpl), false);
+
+  // 建成 3 座工坊后全部允许刷出
+  const mill = addUnlockedTile(s, { id: 'M1', type: 'mill', kind: 'mill', worldX: -20, worldZ: 10 });
+  const press = addUnlockedTile(s, { id: 'O1', type: 'oil_press', kind: 'oil_press', worldX: -28, worldZ: 10 });
+  const bamboo = addUnlockedTile(s, { id: 'BS1', type: 'bamboo_shop', kind: 'bamboo_shop', worldX: -36, worldZ: 10 });
+  assert.equal(isTemplateEligible(s, millTpl), true);
+  assert.equal(isTemplateEligible(s, oilTpl), true);
+  assert.equal(isTemplateEligible(s, basketTpl), true);
+
+  // 派工并运行若干天产出精面粉/菜籽油/竹编箩筐
+  assignVillager(s, 'v3', mill.id);
+  assignVillager(s, 'v4', mill.id);
+  assignVillager(s, 'v6', press.id);
+  assignVillager(s, 'v7', press.id);
+  assignVillager(s, 'v8', bamboo.id);
+  assignVillager(s, 'v9', bamboo.id);
+  for (let d = 0; d < 8; d++) tickProcessingDay(s);
+
+  const oFlour = createOrderFromTemplate(s, millTpl, () => 0.5);
+  const oOil = createOrderFromTemplate(s, oilTpl, () => 0.5);
+  const oBasket = createOrderFromTemplate(s, basketTpl, () => 0.5);
+  assert.match(describeOrderRequirement(oFlour), /精面粉 \d+ 斤/);
+  assert.match(describeOrderRequirement(oOil), /菜籽油 \d+ 斤/);
+  assert.match(describeOrderRequirement(oBasket), /竹编箩筐 \d+ 只/);
+
+  // 检验高奖单工分溢价在 15%-30% 区间，且声望高于直接统购
+  for (const ord of [oFlour, oOil, oBasket]) {
+    const direct = getProcessedGoodSellQuote(ord.req.goodId, ord.req.amount);
+    const ratio = ord.reward.workpoints / direct.workpoints;
+    assert.ok(ratio >= 1.15 && ratio <= 1.3, `${ord.templateId} wp premium ${ratio} should be within 1.15..1.30`);
+    assert.ok(ord.reward.reputation > direct.reputation, `${ord.templateId} rep ${ord.reward.reputation} should exceed direct ${direct.reputation}`);
+  }
+
+  // 交付菜籽油高奖单：扣 state.goods.oil 并记录 spent.goods
+  s.orderBoard.orders = [oOil, oFlour, oBasket];
+  const oilBefore = s.goods.oil;
+  const wpBefore = s.workpoints;
+  const repBefore = s.reputation;
+  const res = deliverOrder(s, oOil.id);
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.spent.goods, { oil: oOil.req.amount });
+  assert.equal(s.goods.oil, oilBefore - oOil.req.amount);
+  assert.equal(s.workpoints, wpBefore + oOil.reward.workpoints);
+  assert.equal(s.reputation, repBefore + oOil.reward.reputation);
+
+  // 保管员开启自动交付后也能在离线安静模式下正常交付加工品订单且不污染 lastToast
+  addUnlockedTile(s, { id: 'F3', type: 'field', kind: 'field', gx: -22, gz: 4, worldX: -40, worldZ: 12 });
+  s.workpoints = 500;
+  unlockAutomationRole(s, 'keeper');
+  toggleAutomationOption(s, 'keeper', 'autoDeliverOrders', true);
+  s.goods.baskets = oBasket.req.amount + 2;
+  s.orderBoard.orders = [oBasket];
+  s.offlineQuiet = true;
+  s.lastToast = 'KEEP_QUIET_GOOD_ORDER';
+  const autoRes = runAutomationOnTermAdvance(s, {
+    deliverOrder,
+    isOrderDeliverable: (st, o) => getOrderProgress(st, o).deliverable
+  });
+  delete s.offlineQuiet;
+  assert.equal(s.lastToast, 'KEEP_QUIET_GOOD_ORDER');
+  assert.equal(autoRes.keeper.deliveredOrders.some((d) => d.id === oBasket.id), true);
+  assert.equal(s.goods.baskets, 2);
+});
+

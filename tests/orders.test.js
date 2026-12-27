@@ -21,6 +21,8 @@ import {
   getOrderSlots,
   isTemplateEligible,
   createOrderFromTemplate,
+  generateOrder,
+  describeOrderRequirement,
   getOrderProgress,
   getDeliverableOrderCount,
   deliverOrder,
@@ -33,6 +35,7 @@ import {
   getReputationBonuses,
   applyRecruitCostDiscount
 } from '../src/engine/orders.js';
+import { getProcessedGoodSellQuote } from '../src/engine/processing.js';
 import {
   renderOrdersHudButtonHtml,
   renderOrdersDrawerHtml,
@@ -294,3 +297,133 @@ test('ensureOrdersState normalizes legacy saves missing orderBoard or reputation
   assert.ok(getDeliverableOrderCount(legacy) >= Math.max(1, readyBefore));
   assert.ok(renderOrdersHudButtonHtml({ state: legacy }).includes('orders-hud-badge'));
 });
+
+test('processed-good orders: 20 total templates (5 good), workshop gating, 15%-30% premium, delivery, legacy cleanup, and UI', () => {
+  assert.equal(ORDER_TEMPLATES.length, 20, `expected 20 order templates, got ${ORDER_TEMPLATES.length}`);
+  const goodTemplates = ORDER_TEMPLATES.filter((t) => t.req && t.req.kind === 'good');
+  assert.equal(goodTemplates.length, 5, `expected 5 processed-good templates, got ${goodTemplates.length}`);
+
+  const goodIds = new Set(goodTemplates.map((t) => t.req.goodId));
+  assert.deepEqual([...goodIds].sort(), ['baskets', 'flour', 'oil']);
+
+  const state = createInitialState();
+  state.reputation = 55; // 普通生产队 (1.0x)
+
+  // 未建工坊或仅在施工中（fog === 'preview'）时，所有加工品订单模板均不可刷出
+  for (const tpl of goodTemplates) {
+    assert.ok(['mill', 'oil_press', 'bamboo_shop'].includes(tpl.requiresKind));
+    assert.equal(isTemplateEligible(state, tpl), false, `${tpl.id} must be ineligible before workshop is built`);
+  }
+  state.tiles.push({ id: 'M_PRE', type: 'mill', kind: 'mill', fog: 'preview' });
+  state.tiles.push({ id: 'O_PRE', type: 'oil_press', kind: 'oil_press', fog: 'preview' });
+  state.tiles.push({ id: 'B_PRE', type: 'bamboo_shop', kind: 'bamboo_shop', fog: 'preview' });
+  for (const tpl of goodTemplates) {
+    assert.equal(isTemplateEligible(state, tpl), false, `${tpl.id} must stay ineligible while workshop is preview`);
+  }
+
+  // 解锁对应工坊后（含节气匹配），所有 5 条模板均可刷出
+  state.tiles.find((t) => t.id === 'M_PRE').fog = 'unlocked';
+  state.tiles.find((t) => t.id === 'O_PRE').fog = 'unlocked';
+  state.tiles.find((t) => t.id === 'B_PRE').fog = 'unlocked';
+  state.termIndex = 15; // 覆盖春夏秋农忙与秋收保供节气
+  for (const tpl of goodTemplates) {
+    assert.equal(isTemplateEligible(state, tpl), true, `${tpl.id} should be eligible once workshop is unlocked`);
+  }
+
+  // 生成订单、检查 req.goodId / 展示文案 / 15%-30% 工分溢价 & 声望溢价 / 随人口增长
+  const popBefore = state.villagers.length;
+  for (const tpl of goodTemplates) {
+    const order = createOrderFromTemplate(state, tpl, () => 0.5);
+    assert.equal(order.req.kind, 'good');
+    assert.equal(order.req.goodId, tpl.req.goodId);
+    assert.ok(order.req.amount >= tpl.req.base);
+
+    const desc = describeOrderRequirement(order);
+    if (tpl.req.goodId === 'flour') assert.equal(desc, `交付精面粉 ${order.req.amount} 斤`);
+    if (tpl.req.goodId === 'oil') assert.equal(desc, `交付菜籽油 ${order.req.amount} 斤`);
+    if (tpl.req.goodId === 'baskets') assert.equal(desc, `交付竹编箩筐 ${order.req.amount} 只`);
+
+    const direct = getProcessedGoodSellQuote(order.req.goodId, order.req.amount);
+    const wpRatio = order.reward.workpoints / direct.workpoints;
+    assert.ok(
+      wpRatio >= 1.15 && wpRatio <= 1.3,
+      `${tpl.id} workpoints ratio ${wpRatio.toFixed(3)} (${order.reward.workpoints}/${direct.workpoints}) must be in [1.15, 1.30]`
+    );
+    assert.ok(
+      order.reward.reputation > direct.reputation,
+      `${tpl.id} reputation ${order.reward.reputation} must exceed direct sell ${direct.reputation}`
+    );
+  }
+
+  // 确认 generateOrder 能在工坊建成后真实抽中加工品订单
+  const nonGoodIds = ORDER_TEMPLATES.filter((t) => t.req.kind !== 'good').map((t) => t.id);
+  const picked = generateOrder(state, () => 0.25, nonGoodIds);
+  assert.ok(picked && picked.req.kind === 'good' && Boolean(picked.req.goodId));
+
+  // 人口与年份增长会带动 perPop 加工品订单数量上浮
+  const flourTpl = getOrderTemplate('county_coop_flour');
+  const earlyFlour = createOrderFromTemplate(state, flourTpl, () => 0.5);
+  state.year = 1974;
+  for (let i = 0; i < 8; i++) {
+    state.villagers.push({ ...state.villagers[0], id: `vg${i}`, name: `工坊社员${i}` });
+  }
+  assert.equal(state.villagers.length, popBefore + 8);
+  const lateFlour = createOrderFromTemplate(state, flourTpl, () => 0.5);
+  assert.ok(lateFlour.req.amount > earlyFlour.req.amount);
+
+  // 进度计算（含缺口提示与旧档缺少 state.goods 安全读取）与交付扣减 state.goods + spent.goods
+  const sDeliv = createInitialState();
+  sDeliv.tiles.push({ id: 'M1', type: 'mill', kind: 'mill', fog: 'unlocked' });
+  sDeliv.tiles.push({ id: 'O1', type: 'oil_press', kind: 'oil_press', fog: 'unlocked' });
+  sDeliv.tiles.push({ id: 'B1_SHOP', type: 'bamboo_shop', kind: 'bamboo_shop', fog: 'unlocked' });
+  const oFlour = createOrderFromTemplate(sDeliv, flourTpl, () => 0.5);
+  const oOil = createOrderFromTemplate(sDeliv, getOrderTemplate('coop_rapeseed_oil'), () => 0.5);
+  const oBasket = createOrderFromTemplate(sDeliv, getOrderTemplate('harvest_bamboo_baskets'), () => 0.5);
+  sDeliv.orderBoard.orders = [oFlour, oOil, oBasket];
+
+  delete sDeliv.goods;
+  const progMissingGoods = getOrderProgress(sDeliv, oFlour);
+  assert.equal(progMissingGoods.current, 0);
+  assert.equal(progMissingGoods.unit, '斤');
+  assert.equal(progMissingGoods.deliverable, false);
+  assert.match(progMissingGoods.reason, /精面粉/);
+
+  sDeliv.goods = { flour: 10, oil: 5, baskets: 6 };
+  const progPartial = getOrderProgress(sDeliv, oFlour);
+  assert.equal(progPartial.current, 10);
+  assert.equal(progPartial.deliverable, false);
+  assert.equal(progPartial.reason, `工坊库存还差 ${oFlour.req.amount - 10} 斤精面粉`);
+  assert.equal(deliverOrder(sDeliv, oFlour.id).ok, false);
+
+  const panelKeyBefore = getOrdersPanelKey(sDeliv, false);
+  sDeliv.goods.flour = oFlour.req.amount + 5;
+  const panelKeyAfter = getOrdersPanelKey(sDeliv, false);
+  assert.notEqual(panelKeyBefore, panelKeyAfter, 'getOrdersPanelKey must invalidate when state.goods changes');
+
+  const drawerHtml = renderOrdersDrawerHtml({ state: sDeliv });
+  assert.match(drawerHtml, /精加工高奖单/);
+  assert.match(drawerHtml, /精面粉/);
+  assert.match(drawerHtml, /菜籽油/);
+  assert.match(drawerHtml, /竹编箩筐/);
+  assert.match(drawerHtml, /只 \/ \d+只/);
+  assert.equal(drawerHtml.includes('不扣库存'), false, 'good orders must not display non-consuming note');
+
+  const wpBefore = sDeliv.workpoints;
+  const repBefore = sDeliv.reputation;
+  const res = deliverOrder(sDeliv, oFlour.id);
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.spent.goods, { flour: oFlour.req.amount });
+  assert.equal(sDeliv.goods.flour, 5);
+  assert.equal(sDeliv.workpoints, wpBefore + oFlour.reward.workpoints);
+  assert.equal(sDeliv.reputation, repBefore + oFlour.reward.reputation);
+
+  // ensureOrdersState 兼容旧档并自动清理损坏的 good 订单
+  sDeliv.orderBoard.orders.push(
+    { id: 'bad_good_1', templateId: 'county_coop_flour', req: { kind: 'good', amount: 20 } },
+    { id: 'bad_good_2', templateId: 'county_coop_flour', req: { kind: 'good', goodId: 'nonexistent_good', amount: 20 } },
+    { id: 'bad_good_3', templateId: 'county_coop_flour', req: { kind: 'good', goodId: 'flour', amount: 0 } }
+  );
+  ensureOrdersState(sDeliv);
+  assert.equal(sDeliv.orderBoard.orders.some((o) => o.id.startsWith('bad_good_')), false);
+});
+

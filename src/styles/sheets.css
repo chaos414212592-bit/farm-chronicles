@@ -1125,7 +1125,7 @@
   max-height: min(54vh, 440px);
   border-radius: 16px;
   border-top: 2.5px solid var(--seal-red);
-  z-index: 28;
+  z-index: 30;
 }
 
 .hud-drawer.enter-anim {
@@ -3737,7 +3737,7 @@
     border-radius: 18px 18px 12px 12px;
     border-left: none;
     border-right: none;
-    z-index: 28;
+    z-index: 30;
   }
 
   .hud-drawer.drawer-ledger,
@@ -4100,7 +4100,7 @@
     border-radius: 14px;
     border: 1px solid var(--border-warm);
     border-top: 2.5px solid var(--seal-red);
-    z-index: 28;
+    z-index: 30;
   }
 
   .hud-drawer.drawer-ledger,

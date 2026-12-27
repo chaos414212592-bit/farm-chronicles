@@ -5,12 +5,13 @@ import {
   GRID_CELL,
   GRID_BOUNDS,
   getTerrainHeight,
+  getTerrainZone,
   gridToWorld,
   worldToGrid,
   getOrientedFootprint
 } from '../data/terrainMath.js';
 import { BUILDING_CATALOG } from '../data/buildingCatalog.js';
-import { validatePlacement, findNearestValidSpot } from '../engine/gridSystem.js';
+import { validatePlacement, findNearestValidSpot, findRoadCommutePath } from '../engine/gridSystem.js';
 import {
   buildWorldTerrainAndFoliage,
   buildRoadsGroup,
@@ -1852,6 +1853,9 @@ export class FarmWorld3D {
     });
     this.hitRoot.updateMatrixWorld(true);
 
+    // 仅在场景重建时一次性为社员挂载通勤路径元数据（渲染循环零寻路开销）
+    this._attachVillagerCommutes(state);
+
     // 同步持久 3D 选中环状态（建造/搬迁/拆路模式下自动隐藏）
     this.setSelectedTile(hasSelection && this.mode === 'outdoor' ? state.selectedTileId : null);
 
@@ -1867,6 +1871,162 @@ export class FarmWorld3D {
 
     this._applyWeatherLighting(state);
     this._updateShadowCenter(this.outdoorCam.tx, this.outdoorCam.tz, true);
+  }
+
+  _getTileDoorwayWorld(tile) {
+    const pos = this.entityPosMap.get(tile.id) || getEntityWorldPos(tile);
+    const cat = BUILDING_CATALOG[tile.type || tile.kind];
+    const d = tile.d || cat?.d || 3;
+    const rotY = pos.rotY || 0;
+    const frontOffset = d * GRID_CELL * 0.5 + 0.55;
+    const wx = pos.x + Math.sin(rotY) * frontOffset;
+    const wz = pos.z + Math.cos(rotY) * frontOffset;
+    const zone = getTerrainZone(wx, wz);
+    if (zone === 'canal' || zone === 'cliff') {
+      return { x: pos.x, z: pos.z };
+    }
+    return { x: wx, z: wz };
+  }
+
+  _isCommutePathDry(path) {
+    if (!Array.isArray(path) || path.length < 2) return false;
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i];
+      const b = path[i + 1];
+      const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+      const steps = Math.max(3, Math.ceil(segLen / 1.8));
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps;
+        const zone = getTerrainZone(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+        if (zone === 'canal' || zone === 'cliff') return false;
+      }
+    }
+    return true;
+  }
+
+  _measureCommutePathLen(path) {
+    let total = 0;
+    for (let i = 1; i < path.length; i++) {
+      total += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
+    }
+    return total;
+  }
+
+  _attachVillagerCommutes(state) {
+    const villagers = this.animRefs && this.animRefs.villagers;
+    if (!Array.isArray(villagers) || villagers.length === 0) return;
+    const tiles = Array.isArray(state && state.tiles) ? state.tiles : [];
+    if (tiles.length < 2) return;
+
+    const tileById = new Map();
+    const homeTiles = [];
+    const strollTargets = [];
+    const strollKinds = new Set([
+      'hq', 'dorm', 'granary', 'threshing', 'canteen',
+      'field', 'livestock', 'research', 'mill', 'oil_press', 'bamboo_shop'
+    ]);
+
+    for (let i = 0; i < tiles.length; i++) {
+      const t = tiles[i];
+      if (!t || !t.id) continue;
+      tileById.set(t.id, t);
+      if (t.fog !== 'unlocked') continue;
+      if (t.kind === 'dorm' || t.kind === 'hq') {
+        homeTiles.push(t);
+      }
+      if (strollKinds.has(t.kind)) {
+        strollTargets.push(t);
+      }
+    }
+
+    if (homeTiles.length === 0 && strollTargets.length === 0) return;
+
+    const pairPathCache = new Map();
+    const getTilePairPath = (originTile, hostTile) => {
+      const key = `${originTile.id}->${hostTile.id}`;
+      if (pairPathCache.has(key)) return pairPathCache.get(key);
+      const doorPt = this._getTileDoorwayWorld(originTile);
+      const hostPos = this.entityPosMap.get(hostTile.id) || getEntityWorldPos(hostTile);
+      const path = findRoadCommutePath(state, originTile, hostTile, {
+        fromPoint: doorPt,
+        toPoint: { x: hostPos.x, z: hostPos.z }
+      });
+      const valid = Array.isArray(path) && path.length >= 2 && this._isCommutePathDry(path);
+      const len = valid ? this._measureCommutePathLen(path) : Infinity;
+      const entry = {
+        path: valid ? path : null,
+        len,
+        usesRoad: valid && path.length >= 3
+      };
+      pairPathCache.set(key, entry);
+      return entry;
+    };
+
+    for (let i = 0; i < villagers.length; i++) {
+      const fig = villagers[i];
+      if (!fig || !fig.userData || !fig.userData.rig || !fig.parent) continue;
+      const rig = fig.userData.rig;
+      const hostTile = tileById.get(fig.userData.tileId);
+      if (!hostTile) continue;
+
+      const isIdle = rig.mode === 'idle';
+      // 保留约一半闲聊社员在院落原地交谈（维持 4m 同伴注视互动），其余错峰沿村道散步串门
+      if (isIdle && (i % 2 === 1)) continue;
+
+      const pool = isIdle ? strollTargets : homeTiles;
+      if (pool.length === 0) continue;
+
+      const parentWorld = {
+        x: fig.parent.position.x,
+        y: fig.parent.position.y,
+        z: fig.parent.position.z,
+        rotY: fig.parent.rotation.y || 0
+      };
+      const bx = fig.userData.baseX ?? fig.position.x;
+      const bz = fig.userData.baseZ ?? fig.position.z;
+      const cosP = Math.cos(parentWorld.rotY);
+      const sinP = Math.sin(parentWorld.rotY);
+      const workWorld = {
+        x: parentWorld.x + cosP * bx + sinP * bz,
+        z: parentWorld.z - sinP * bx + cosP * bz
+      };
+
+      const candidates = [];
+      for (let j = 0; j < pool.length; j++) {
+        const origin = pool[j];
+        if (!origin || origin.id === hostTile.id) continue;
+        const cached = getTilePairPath(origin, hostTile);
+        if (!cached.path || cached.len < 2.5 || cached.len > 95) continue;
+
+        // 优先选择有 1×1 道路串联的路径；同为有路/无路时民房略优于大队部
+        const roadBonus = cached.usesRoad ? -26 : 0;
+        const dormBonus = !isIdle && origin.kind === 'dorm' ? -3.5 : 0;
+        const score = cached.len + roadBonus + dormBonus;
+        candidates.push({ origin, cached, score });
+      }
+
+      if (candidates.length === 0) continue;
+      candidates.sort((a, b) => a.score - b.score);
+
+      // 当存在多个相近的优质起点（如西院/东院民房或大队部）时，按社员序号自然分流
+      const pickIdx = (candidates.length >= 2 && candidates[1].score - candidates[0].score < 14)
+        ? (i % 2)
+        : 0;
+      const picked = candidates[pickIdx];
+      const basePath = picked.cached.path;
+
+      const finalPath = basePath.slice(0, basePath.length - 1).map((pt) => ({ x: pt.x, z: pt.z }));
+      finalPath.push(workWorld);
+      if (finalPath.length < 2 || !this._isCommutePathDry(finalPath)) continue;
+
+      fig.userData.commute = {
+        path: finalPath,
+        speed: isIdle ? 1.15 : 1.35,
+        cycleDuration: isIdle ? (26 + (i % 5) * 3) : undefined,
+        homeDwell: isIdle ? 3.5 : undefined,
+        parentWorld
+      };
+    }
   }
 
   _updateShadowCenter(cx, cz, force = false) {
@@ -2497,7 +2657,8 @@ export class FarmWorld3D {
         timeSec,
         safeDt,
         this.camera,
-        getTerrainHeight
+        getTerrainHeight,
+        this._lastState
       );
 
       if (this.animRefs.animals && this.animRefs.animals.length) {

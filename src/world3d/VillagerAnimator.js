@@ -42,9 +42,16 @@ export const GAZE_MAX_YAW = 0.58;
 export const GAZE_MAX_PITCH = 0.28;
 export const IK_SAMPLE_INTERVAL = 0.5;
 export const MAX_SPRING_DT = 0.05;
+export const DEFAULT_WALK_SPEED = 1.35;
+export const COMMUTE_MIN_CYCLE = 18;
+export const COMMUTE_MAX_CYCLE = 32;
+export const COMMUTE_TURN_RATE = 10.0;
+export const COMMUTE_CACHE_TTL = 6.0;
 
 // 模块级姿态缓存：跨场景节点重建保留最近 ~2.5s 姿态用于 0.35s Crossfade
 const _poseCache = new Map();
+// 模块级通勤进度缓存：跨场景重建保留社员沿路行走进度，杜绝重建瞬移回原点
+const _commuteCache = new Map();
 
 export function getPoseCache() {
   return _poseCache;
@@ -52,6 +59,7 @@ export function getPoseCache() {
 
 export function clearPoseCache() {
   _poseCache.clear();
+  _commuteCache.clear();
 }
 
 export function clamp(v, min, max) {
@@ -797,11 +805,85 @@ export function evalStrikeTargetPose(timeSec, phaseOffset, personality, tool, ou
   };
 }
 
+const DEFAULT_WALK_PERSONALITY = {
+  tempo: 1.0,
+  amplitude: 1.0,
+  postureTiltX: 0,
+  postureTiltZ: 0,
+  noiseSeed: 0
+};
+
+/**
+ * 程序化行走步态目标姿态：
+ * - 自然对侧摆臂（左腿前迈时右臂前摆，右腿前迈时左臂前摆）
+ * - 迈步腿屈膝提腿 + 支撑腿微屈缓冲（kneeRx 始终 ≥ 0.04，绝不反弯）
+ * - 躯干轻微前倾 + 骨盆/肩部反相微扭转 + 双倍步频骨盆起伏（脚踏实地感）
+ * - 自然驱动既有重叠弹簧与次级弹簧（辫子/衣摆/领巾/提桶随步伐惯性摆动）
+ */
+export function evalWalkTargetPose(timeSec, personality = DEFAULT_WALK_PERSONALITY, phaseOffset = 0, outPose = createEmptyPose()) {
+  const pers = personality || DEFAULT_WALK_PERSONALITY;
+  const tempo = Number.isFinite(pers.tempo) ? pers.tempo : 1.0;
+  const amp = Number.isFinite(pers.amplitude) ? pers.amplitude : 1.0;
+  const seed = Number.isFinite(pers.noiseSeed) ? pers.noiseSeed : 0;
+  const tiltX = Number.isFinite(pers.postureTiltX) ? pers.postureTiltX : 0;
+  const tiltZ = Number.isFinite(pers.postureTiltZ) ? pers.postureTiltZ : 0;
+
+  // ~6.4 rad/s 对应 ~1.02 完整双步周期/秒（~2.04 步/秒 × ~0.66m 步幅 ≈ 1.35 m/s，防滑冰）
+  const ph = timeSec * 6.4 * tempo + phaseOffset;
+  const s = Math.sin(ph);
+  const c2 = Math.cos(2 * ph);
+
+  // 摆动腿在迈步通过中点时达到最大屈膝，支撑腿保留轻微缓冲屈膝
+  const leftSwingKnee = Math.max(0, Math.cos(ph - 0.35));
+  const rightSwingKnee = Math.max(0, -Math.cos(ph - 0.35));
+
+  outPose.bodyX = 0;
+  // 双倍步频骨盆起伏：跨步最低、单腿支撑中点略抬，整体略下沉确保双脚贴地
+  outPose.bodyY = -0.018 + c2 * 0.026 * amp;
+  outPose.torsoScaleY = 1;
+
+  setJ(outPose, 'bodyRoot', 0, s * 0.085 * amp, -s * 0.032 * amp);
+  setJ(
+    outPose,
+    'torsoPivot',
+    0.085 + 0.018 * c2 + tiltX * 0.5,
+    -s * 0.11 * amp,
+    s * 0.036 * amp + tiltZ * 0.4
+  );
+
+  // 双腿交替摆动（hipRx < 0 前抬，kneeRx > 0 后屈）
+  setJ(outPose, 'leftLeg', -0.44 * amp * s - 0.03, 0, 0);
+  setJ(outPose, 'rightLeg', 0.44 * amp * s - 0.03, 0, 0);
+  setJ(outPose, 'leftKnee', 0.06 + leftSwingKnee * 0.56 * amp, 0, 0);
+  setJ(outPose, 'rightKnee', 0.06 + rightSwingKnee * 0.56 * amp, 0, 0);
+
+  // 对侧自然摆臂（s > 0 左腿前迈 -> 右臂前摆 rightArm.x < 0、左臂后摆 leftArm.x > 0）
+  setJ(outPose, 'rightArm', -0.08 - 0.38 * amp * s, 0, -0.13);
+  setJ(outPose, 'rightElbow', -0.26 - Math.max(0, s) * 0.32 * amp, 0, 0);
+  setJ(outPose, 'leftArm', -0.08 + 0.38 * amp * s, 0, 0.13);
+  setJ(outPose, 'leftElbow', -0.26 - Math.max(0, -s) * 0.32 * amp, 0, 0);
+
+  // 头部轻微稳像并带自然扫视
+  const headLook = fbmNoise1D(timeSec * 0.45, seed + 149) * 0.08;
+  setJ(outPose, 'headGroup', -0.035 - 0.015 * c2, s * 0.035 + headLook, -s * 0.018);
+
+  return {
+    pose: outPose,
+    talkIntensity: 0,
+    effortIntensity: 0.22,
+    weightShiftScale: 0.0
+  };
+}
+
 /**
  * 统一目标姿态入口
  */
-export function evaluateActionTargetPose(rig, timeSec, phaseOffset, personality, outPose = createEmptyPose()) {
-  if (rig.mode === 'idle') {
+export function evaluateActionTargetPose(rig, timeSec, phaseOffset, personality, outPose = createEmptyPose(), modeOverride = null) {
+  const mode = modeOverride || rig.mode;
+  if (mode === 'walk') {
+    return evalWalkTargetPose(timeSec, personality, phaseOffset, outPose);
+  }
+  if (mode === 'idle') {
     return evalIdleTargetPose(timeSec, phaseOffset, personality, outPose);
   }
   if (rig.tool === 'clipboard') {
@@ -892,6 +974,181 @@ function getSecondaryGravityCompliance(kind) {
   }
 }
 
+// ============================================================================
+// 通勤路径采样与状态机辅助（零每帧 GC 分配）
+// ============================================================================
+
+function computeCommutePathSig(path) {
+  const n = path.length;
+  const p0 = path[0];
+  const pn = path[n - 1];
+  const pm = path[n >> 1];
+  return `${n}:${Math.round(p0.x * 4)},${Math.round(p0.z * 4)}->${Math.round(pm.x * 4)},${Math.round(pm.z * 4)}->${Math.round(pn.x * 4)},${Math.round(pn.z * 4)}`;
+}
+
+function sampleCommutePolyline(path, cumLens, totalLen, dist, dirSign, outSample) {
+  const n = path.length;
+  const d = clamp(dist, 0, totalLen);
+
+  let segIdx = 0;
+  for (let i = 0; i < n - 1; i++) {
+    if (d <= cumLens[i + 1] || i === n - 2) {
+      segIdx = i;
+      break;
+    }
+  }
+
+  const a = path[segIdx];
+  const b = path[segIdx + 1];
+  const segLen = Math.max(1e-5, cumLens[segIdx + 1] - cumLens[segIdx]);
+  const frac = clamp((d - cumLens[segIdx]) / segLen, 0, 1);
+
+  outSample.x = a.x + (b.x - a.x) * frac;
+  outSample.z = a.z + (b.z - a.z) * frac;
+  outSample.progress = totalLen > 1e-5 ? d / totalLen : 1;
+
+  let dx = ((b.x - a.x) / segLen) * dirSign;
+  let dz = ((b.z - a.z) / segLen) * dirSign;
+
+  // 在路网拐角 ±0.45m 范围内提前轻柔混入下一段切向，过弯丝滑自然
+  const cornerLook = 0.45;
+  if (dirSign > 0 && segIdx + 1 < n - 1) {
+    const rem = cumLens[segIdx + 1] - d;
+    if (rem < cornerLook) {
+      const c = path[segIdx + 2];
+      const nextLen = Math.max(1e-5, cumLens[segIdx + 2] - cumLens[segIdx + 1]);
+      const ndx = (c.x - b.x) / nextLen;
+      const ndz = (c.z - b.z) / nextLen;
+      const w = (1 - rem / cornerLook) * 0.5;
+      dx = dx * (1 - w) + ndx * w;
+      dz = dz * (1 - w) + ndz * w;
+    }
+  } else if (dirSign < 0 && segIdx > 0) {
+    const rem = d - cumLens[segIdx];
+    if (rem < cornerLook) {
+      const prev = path[segIdx - 1];
+      const prevLen = Math.max(1e-5, cumLens[segIdx] - cumLens[segIdx - 1]);
+      const ndx = (prev.x - a.x) / prevLen;
+      const ndz = (prev.z - a.z) / prevLen;
+      const w = (1 - rem / cornerLook) * 0.5;
+      dx = dx * (1 - w) + ndx * w;
+      dz = dz * (1 - w) + ndz * w;
+    }
+  }
+
+  const len = Math.hypot(dx, dz);
+  if (len > 1e-5) {
+    outSample.dirX = dx / len;
+    outSample.dirZ = dz / len;
+  } else {
+    outSample.dirX = 0;
+    outSample.dirZ = 1;
+  }
+  return outSample;
+}
+
+function buildCommuteRuntime(fig, commute, villagerId, personality, timeSec) {
+  if (!commute || !Array.isArray(commute.path) || commute.path.length < 2) return null;
+  const path = commute.path;
+  const n = path.length;
+  const cumLens = new Array(n);
+  cumLens[0] = 0;
+  for (let i = 1; i < n; i++) {
+    const dx = path[i].x - path[i - 1].x;
+    const dz = path[i].z - path[i - 1].z;
+    cumLens[i] = cumLens[i - 1] + Math.hypot(dx, dz);
+  }
+  const totalLen = cumLens[n - 1];
+  if (!Number.isFinite(totalLen) || totalLen < 0.25) return null;
+
+  const sig = computeCommutePathSig(path);
+  const seed = hashString(`${villagerId || 'v'}:${sig}`);
+  const rng = { s: seed || 7919 };
+  const rCycle = nextRand01(rng);
+  const rDwell = nextRand01(rng);
+  const rInit = nextRand01(rng);
+  const rFrac = nextRand01(rng);
+
+  const workInterval = Number.isFinite(commute.cycleDuration) && commute.cycleDuration > 0
+    ? commute.cycleDuration
+    : lerp(COMMUTE_MIN_CYCLE, COMMUTE_MAX_CYCLE, rCycle);
+  const homeDwell = Number.isFinite(commute.homeDwell) && commute.homeDwell > 0
+    ? commute.homeDwell
+    : lerp(2.5, 4.5, rDwell);
+  const baseSpeed = Number.isFinite(commute.speed) && commute.speed > 0
+    ? commute.speed
+    : DEFAULT_WALK_SPEED;
+  const speed = baseSpeed * (personality?.tempo || 1.0);
+  const baseRotY = Number.isFinite(fig.userData?.baseRotY) ? fig.userData.baseRotY : (fig.rotation?.y || 0);
+
+  let phase = 'working';
+  let dist = totalLen;
+  let timer = lerp(4.5, workInterval, rFrac);
+  let localYaw = baseRotY;
+  let restoredFromCache = false;
+
+  // 若跨场景重建且路径未变，优先恢复上次通勤进度
+  if (villagerId && !commute.initialPhase) {
+    const cached = _commuteCache.get(villagerId);
+    if (
+      cached &&
+      cached.sig === sig &&
+      timeSec - cached.time <= COMMUTE_CACHE_TTL &&
+      timeSec >= cached.time - 0.1
+    ) {
+      phase = cached.phase;
+      dist = clamp(cached.dist, 0, totalLen);
+      timer = cached.timer;
+      localYaw = cached.localYaw;
+      restoredFromCache = true;
+    }
+  }
+
+  if (!restoredFromCache) {
+    if (commute.initialPhase) {
+      phase = commute.initialPhase;
+      const initProg = Number.isFinite(commute.initialProgress)
+        ? clamp(commute.initialProgress, 0, 1)
+        : (phase === 'inbound' ? 0 : phase === 'at_home' ? 0 : 1);
+      dist = totalLen * initProg;
+      if (Number.isFinite(commute.initialTimer)) {
+        timer = Math.max(0, commute.initialTimer);
+      } else {
+        timer = phase === 'at_home' ? homeDwell : workInterval;
+      }
+    } else if (rInit < 0.34) {
+      // 约 1/3 社员开局正在沿路赶往岗位（35%~75% 进度），村道即刻鲜活
+      phase = 'inbound';
+      dist = totalLen * lerp(0.35, 0.75, rFrac);
+      timer = workInterval;
+    }
+  }
+
+  // 若初始处于行走段，初始化朝向为路径切向
+  if (!restoredFromCache && (phase === 'inbound' || phase === 'outbound')) {
+    const parentRotY = commute.parentWorld?.rotY ?? fig.parent?.rotation?.y ?? 0;
+    const tmp = { x: 0, z: 0, dirX: 0, dirZ: 1, progress: 0 };
+    sampleCommutePolyline(path, cumLens, totalLen, dist, phase === 'inbound' ? 1 : -1, tmp);
+    localYaw = wrapAngle(Math.atan2(tmp.dirX, tmp.dirZ) - parentRotY);
+  }
+
+  return {
+    path,
+    cumLens,
+    totalLen,
+    sig,
+    speed,
+    workInterval,
+    homeDwell,
+    walkGroundOffset: Number.isFinite(commute.walkGroundOffset) ? commute.walkGroundOffset : 0.04,
+    homeYOffset: Number.isFinite(commute.homeYOffset) ? commute.homeYOffset : 0.08,
+    phase,
+    dist,
+    timer,
+    localYaw
+  };
+}
+
 export class VillagerAnimator {
   constructor() {
     this._states = new WeakMap();
@@ -909,6 +1166,7 @@ export class VillagerAnimator {
     this._tmpCamPos = new THREE.Vector3();
     this._scratchTargetPose = createEmptyPose();
     this._scratchBlendedPose = createEmptyPose();
+    this._scratchWalkSample = { x: 0, z: 0, dirX: 0, dirZ: 1, progress: 0 };
 
     // 复用闲聊注视位置缓存
     this._idlePool = [];
@@ -932,11 +1190,31 @@ export class VillagerAnimator {
         if (--toDrop <= 0) break;
       }
     }
+    for (const [id, entry] of _commuteCache.entries()) {
+      if (nowSec - entry.time > COMMUTE_CACHE_TTL || nowSec < entry.time - 1.0) {
+        _commuteCache.delete(id);
+      }
+    }
+    if (_commuteCache.size > 400) {
+      let toDrop = _commuteCache.size - 300;
+      for (const key of _commuteCache.keys()) {
+        _commuteCache.delete(key);
+        if (--toDrop <= 0) break;
+      }
+    }
   }
 
   _getOrCreateState(fig, rig, timeSec, index) {
     let st = this._states.get(fig);
-    if (st) return st;
+    if (st) {
+      if (fig.userData?.commute !== st.commuteRef) {
+        st.commuteRef = fig.userData?.commute || null;
+        st.commute = st.commuteRef
+          ? buildCommuteRuntime(fig, st.commuteRef, st.villagerId, st.personality, timeSec)
+          : null;
+      }
+      return st;
+    }
 
     const villagerId = fig.userData?.villagerId || null;
     const phase = fig.userData?.phase ?? rig.phase ?? 0;
@@ -964,6 +1242,11 @@ export class VillagerAnimator {
       springs[name] = createJointSpring3(sp ? sp.x : 0, sp ? sp.y : 0, sp ? sp.z : 0);
     }
 
+    const commuteRef = fig.userData?.commute || null;
+    const commute = commuteRef
+      ? buildCommuteRuntime(fig, commuteRef, villagerId, personality, timeSec)
+      : null;
+
     st = {
       villagerId,
       personality,
@@ -986,6 +1269,8 @@ export class VillagerAnimator {
       detailVisible: true,
       secondaryStates: null,
       secondaryActive: false,
+      commuteRef,
+      commute,
       ik: {
         lastSampleTime: -Infinity,
         bodyDrop: 0,
@@ -1216,7 +1501,149 @@ export class VillagerAnimator {
     }
   }
 
-  _updateFace(rig, state, dt, talkIntensity, effortIntensity) {
+  _stepCommute(fig, rig, state, timeSec, dt, getTerrainHeight, speedMul = 1.0) {
+    const cs = state.commute;
+    if (!cs) {
+      if (fig.userData?.baseX !== undefined) fig.position.x = fig.userData.baseX;
+      if (fig.userData?.baseY !== undefined) fig.position.y = fig.userData.baseY;
+      if (fig.userData?.baseZ !== undefined) fig.position.z = fig.userData.baseZ;
+      if (fig.userData?.baseRotY !== undefined) fig.rotation.y = fig.userData.baseRotY;
+      return rig.mode;
+    }
+
+    const commute = state.commuteRef;
+    const prevPhase = cs.phase;
+    const stepDist = cs.speed * speedMul * dt;
+
+    if (cs.phase === 'working') {
+      cs.timer -= dt * speedMul;
+      if (cs.timer <= 0) {
+        cs.phase = 'outbound';
+        cs.dist = cs.totalLen;
+      }
+    } else if (cs.phase === 'outbound') {
+      cs.dist -= stepDist;
+      if (cs.dist <= 0) {
+        cs.dist = 0;
+        cs.phase = 'at_home';
+        cs.timer = cs.homeDwell;
+      }
+    } else if (cs.phase === 'at_home') {
+      cs.timer -= dt * speedMul;
+      if (cs.timer <= 0) {
+        cs.phase = 'inbound';
+        cs.dist = 0;
+      }
+    } else if (cs.phase === 'inbound') {
+      cs.dist += stepDist;
+      if (cs.dist >= cs.totalLen) {
+        cs.dist = cs.totalLen;
+        cs.phase = 'working';
+        cs.timer = cs.workInterval;
+      }
+    }
+
+    // 停步到岗/到家时重置脚贴地 IK 采样时钟，立即贴合目标点地形坡度
+    if (prevPhase !== cs.phase && (cs.phase === 'working' || cs.phase === 'at_home')) {
+      state.ik.lastSampleTime = -Infinity;
+    }
+
+    const baseX = fig.userData?.baseX ?? fig.position.x;
+    const baseY = fig.userData?.baseY ?? fig.position.y;
+    const baseZ = fig.userData?.baseZ ?? fig.position.z;
+    const baseRotY = fig.userData?.baseRotY ?? 0;
+
+    if (cs.phase === 'working') {
+      fig.position.x = baseX;
+      fig.position.y = baseY;
+      fig.position.z = baseZ;
+      const yawDiff = wrapAngle(baseRotY - cs.localYaw);
+      if (Math.abs(yawDiff) < 0.002) {
+        cs.localYaw = baseRotY;
+      } else {
+        cs.localYaw = wrapAngle(cs.localYaw + yawDiff * (1 - Math.exp(-COMMUTE_TURN_RATE * dt)));
+      }
+      fig.rotation.y = cs.localYaw;
+    } else {
+      const dirSign = cs.phase === 'outbound' ? -1 : 1;
+      const sample = sampleCommutePolyline(
+        cs.path,
+        cs.cumLens,
+        cs.totalLen,
+        cs.dist,
+        dirSign,
+        this._scratchWalkSample
+      );
+      const pw = commute?.parentWorld;
+      const parentX = pw ? pw.x : (fig.parent ? fig.parent.position.x : 0);
+      const parentY = pw ? pw.y : (fig.parent ? fig.parent.position.y : 0);
+      const parentZ = pw ? pw.z : (fig.parent ? fig.parent.position.z : 0);
+      const parentRotY = pw ? (pw.rotY || 0) : (fig.parent ? (fig.parent.rotation.y || 0) : 0);
+
+      let wy = parentY + baseY;
+      if (typeof getTerrainHeight === 'function') {
+        const terrainY = getTerrainHeight(sample.x, sample.z);
+        if (Number.isFinite(terrainY)) {
+          let y = terrainY + cs.walkGroundOffset;
+          const workWorldY = parentY + baseY;
+          const distToWork = cs.totalLen - cs.dist;
+          if (distToWork < 1.4) {
+            const blend = 1 - smoothstep(0, 1.4, distToWork);
+            y = lerp(y, workWorldY, blend);
+          } else if (cs.dist < 1.0) {
+            const blend = 1 - smoothstep(0, 1.0, cs.dist);
+            y = lerp(y, terrainY + cs.homeYOffset, blend);
+          }
+          wy = y;
+        }
+      }
+
+      const dx = sample.x - parentX;
+      const dz = sample.z - parentZ;
+      const cosP = Math.cos(parentRotY);
+      const sinP = Math.sin(parentRotY);
+      fig.position.x = cosP * dx - sinP * dz;
+      fig.position.y = wy - parentY;
+      fig.position.z = sinP * dx + cosP * dz;
+
+      if (cs.phase === 'inbound' || cs.phase === 'outbound') {
+        const targetWorldYaw = Math.atan2(sample.dirX, sample.dirZ);
+        const targetLocalYaw = wrapAngle(targetWorldYaw - parentRotY);
+        const yawAlpha = 1 - Math.exp(-COMMUTE_TURN_RATE * dt);
+        cs.localYaw = wrapAngle(cs.localYaw + wrapAngle(targetLocalYaw - cs.localYaw) * yawAlpha);
+      }
+      fig.rotation.y = cs.localYaw;
+    }
+
+    // 复用缓存槽保存跨重建通勤状态（零每帧 GC）
+    if (state.villagerId) {
+      let cached = _commuteCache.get(state.villagerId);
+      if (!cached) {
+        cached = {
+          sig: cs.sig,
+          phase: cs.phase,
+          dist: cs.dist,
+          timer: cs.timer,
+          localYaw: cs.localYaw,
+          time: timeSec
+        };
+        _commuteCache.set(state.villagerId, cached);
+      } else {
+        cached.sig = cs.sig;
+        cached.phase = cs.phase;
+        cached.dist = cs.dist;
+        cached.timer = cs.timer;
+        cached.localYaw = cs.localYaw;
+        cached.time = timeSec;
+      }
+    }
+
+    if (cs.phase === 'inbound' || cs.phase === 'outbound') return 'walk';
+    if (cs.phase === 'at_home') return 'idle';
+    return rig.mode;
+  }
+
+  _updateFace(rig, state, dt, talkIntensity, effortIntensity, effectiveMode = rig.mode) {
     const face = rig.face;
     if (!face) return;
 
@@ -1230,11 +1657,11 @@ export class VillagerAnimator {
     // 2. 表情状态切换
     const baseExpr = face.baseExpression || 'smile';
     let desiredExpr = baseExpr;
-    if (rig.mode === 'idle') {
+    if (effectiveMode === 'idle') {
       if (talkIntensity > 0.56) {
         desiredExpr = 'talk';
       }
-    } else {
+    } else if (effectiveMode !== 'walk') {
       if (effortIntensity > 0.54) {
         desiredExpr = 'focus';
       }
@@ -1300,12 +1727,14 @@ export class VillagerAnimator {
    * @param {number} dt
    * @param {THREE.Camera|null} camera
    * @param {((x:number, z:number)=>number)|null} getTerrainHeight
+   * @param {object|null} worldState
    */
-  update(villagers, timeSec, dt, camera = null, getTerrainHeight = null) {
+  update(villagers, timeSec, dt, camera = null, getTerrainHeight = null, worldState = null) {
     if (!Array.isArray(villagers) || villagers.length === 0) return;
 
     this._frameIndex++;
     const safeDt = clamp(Number.isFinite(dt) && dt > 0 ? dt : 0.016, 0.0001, 0.08);
+    const commuteSpeedMul = worldState && worldState.speed >= 2 ? 1.35 : 1.0;
 
     // 每 2 秒清理一次过期跨重建姿态缓存
     if (timeSec - this._lastPruneTime > 2.0) {
@@ -1331,10 +1760,17 @@ export class VillagerAnimator {
       const rig = fig.userData?.rig;
       if (!rig || rig.mode !== 'idle') continue;
 
-      if (fig.userData.baseX !== undefined) fig.position.x = fig.userData.baseX;
-      if (fig.userData.baseY !== undefined) fig.position.y = fig.userData.baseY;
-      if (fig.userData.baseZ !== undefined) fig.position.z = fig.userData.baseZ;
-      if (fig.userData.baseRotY !== undefined) fig.rotation.y = fig.userData.baseRotY;
+      if (fig.userData?.commute) {
+        const prevCs = this._states.get(fig)?.commute;
+        if (prevCs && (prevCs.phase === 'inbound' || prevCs.phase === 'outbound')) {
+          continue;
+        }
+      } else {
+        if (fig.userData.baseX !== undefined) fig.position.x = fig.userData.baseX;
+        if (fig.userData.baseY !== undefined) fig.position.y = fig.userData.baseY;
+        if (fig.userData.baseZ !== undefined) fig.position.z = fig.userData.baseZ;
+        if (fig.userData.baseRotY !== undefined) fig.rotation.y = fig.userData.baseRotY;
+      }
       fig.updateWorldMatrix(true, false);
       fig.getWorldPosition(this._tmpVecA);
 
@@ -1357,13 +1793,16 @@ export class VillagerAnimator {
       if (!fig) continue;
       const rig = fig.userData?.rig;
 
-      // 脚踏实地：彻底杜绝左右滑冰位移
-      if (fig.userData?.baseX !== undefined) fig.position.x = fig.userData.baseX;
-      if (fig.userData?.baseY !== undefined) fig.position.y = fig.userData.baseY;
-      if (fig.userData?.baseZ !== undefined) fig.position.z = fig.userData.baseZ;
-      if (fig.userData?.baseRotY !== undefined) fig.rotation.y = fig.userData.baseRotY;
+      if (!rig) {
+        if (fig.userData?.baseX !== undefined) fig.position.x = fig.userData.baseX;
+        if (fig.userData?.baseY !== undefined) fig.position.y = fig.userData.baseY;
+        if (fig.userData?.baseZ !== undefined) fig.position.z = fig.userData.baseZ;
+        if (fig.userData?.baseRotY !== undefined) fig.rotation.y = fig.userData.baseRotY;
+        continue;
+      }
 
-      if (!rig) continue;
+      const state = this._getOrCreateState(fig, rig, timeSec, i);
+      const effectiveMode = this._stepCommute(fig, rig, state, timeSec, safeDt, getTerrainHeight, commuteSpeedMul);
 
       fig.updateWorldMatrix(true, false);
       fig.getWorldPosition(this._tmpVecC);
@@ -1383,7 +1822,6 @@ export class VillagerAnimator {
         inFrustum = this._frustum.intersectsSphere(this._tmpSphere);
       }
 
-      const state = this._getOrCreateState(fig, rig, timeSec, i);
       const lod = evaluateVillagerLOD(distSq, inFrustum, this._frameIndex, state.staggerSlot);
 
       // 视锥外直接跳过
@@ -1422,15 +1860,15 @@ export class VillagerAnimator {
         : safeDt;
       state.lastUpdateTime = timeSec;
 
-      // 检测同一对象上 mode / tool 变更，触发 0.35s Crossfade
-      if (state.hasAppliedOnce && (rig.mode !== state.lastMode || rig.tool !== state.lastTool)) {
+      // 检测同一对象上 effectiveMode（walk / work / idle）或 tool 变更，触发 0.35s Crossfade
+      if (state.hasAppliedOnce && (effectiveMode !== state.lastMode || rig.tool !== state.lastTool)) {
         state.crossfade = {
           fromPose: copyPose(state.lastAppliedPose),
           elapsed: 0,
           duration: CROSSFADE_DURATION
         };
       }
-      state.lastMode = rig.mode;
+      state.lastMode = effectiveMode;
       state.lastTool = rig.tool;
 
       const phaseOffset = fig.userData?.phase ?? rig.phase ?? 0;
@@ -1441,7 +1879,8 @@ export class VillagerAnimator {
         timeSec,
         phaseOffset,
         state.personality,
-        this._scratchTargetPose
+        this._scratchTargetPose,
+        effectiveMode
       );
 
       // B. 程序化微动层
@@ -1453,15 +1892,15 @@ export class VillagerAnimator {
         actionResult.weightShiftScale
       );
 
-      // C. 闲聊注视同伴视线（LOD0/LOD1）
-      if (rig.mode === 'idle' && lod.runFace) {
+      // C. 闲聊注视同伴视线（LOD0/LOD1，行走时不歪头盯路人）
+      if (effectiveMode === 'idle' && lod.runFace) {
         const e = fig.matrixWorld.elements;
         const facingYaw = Math.atan2(e[8], e[10]);
         this._applyIdleGaze(fig, rig, state, this._tmpVecC, facingYaw, this._scratchTargetPose, effDt);
       }
 
-      // D. 廉价 2-Bone 脚贴地 IK（仅 LOD0，首帧或每 ~0.5s 刷新高程采样）
-      if (lod.runIK) {
+      // D. 廉价 2-Bone 脚贴地 IK（仅 LOD0 且站定姿态；行走中双腿摆动由步态与地形高程驱动）
+      if (lod.runIK && effectiveMode !== 'walk') {
         this._updateFootIKSample(fig, rig, state, timeSec, getTerrainHeight);
         if (state.ik.active) {
           const thigh = rig.legLengths?.thigh ?? 0.26;
@@ -1592,19 +2031,19 @@ export class VillagerAnimator {
 
       // I. 眨眼与表情（LOD0 / LOD1）
       if (lod.runFace) {
-        this._updateFace(rig, state, effDt, actionResult.talkIntensity, actionResult.effortIntensity);
+        this._updateFace(rig, state, effDt, actionResult.talkIntensity, actionResult.effortIntensity, effectiveMode);
       }
 
       // J. 更新模块级 Crossfade 姿态缓存（复用缓存对象避免 GC）
       if (state.villagerId) {
         let cached = _poseCache.get(state.villagerId);
         if (!cached) {
-          cached = { pose: createEmptyPose(), time: timeSec, mode: rig.mode, tool: rig.tool };
+          cached = { pose: createEmptyPose(), time: timeSec, mode: effectiveMode, tool: rig.tool };
           _poseCache.set(state.villagerId, cached);
         }
         copyPose(applied, cached.pose);
         cached.time = timeSec;
-        cached.mode = rig.mode;
+        cached.mode = effectiveMode;
         cached.tool = rig.tool;
       }
     }

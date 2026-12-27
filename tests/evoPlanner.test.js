@@ -372,7 +372,7 @@ describe('仓库持久化文件结构校验与 CLI 端到端链路', () => {
       assert.ok(PERSPECTIVES[id]);
     }
 
-    assert.equal(backlog.items.length, 14, '种子任务池应预置 14 条任务');
+    assert.ok(backlog.items.length >= 14, '任务池应至少包含 14 条任务');
     const seenIds = new Set();
     const seenPerspectives = new Set();
     const seenKinds = new Set();
@@ -404,6 +404,8 @@ describe('仓库持久化文件结构校验与 CLI 端到端链路', () => {
       fs.copyFileSync(path.join(REPO_ROOT, 'evolution/policy.json'), path.join(evoDir, 'policy.json'));
       fs.copyFileSync(path.join(REPO_ROOT, 'evolution/backlog.json'), path.join(evoDir, 'backlog.json'));
       fs.copyFileSync(path.join(REPO_ROOT, 'evolution/lessons.md'), path.join(evoDir, 'lessons.md'));
+      const baseRound = JSON.parse(fs.readFileSync(path.join(evoDir, 'policy.json'), 'utf8')).round || 0;
+      const expectedNextRound = baseRound + 1;
 
       // 准备一份模拟 latest-eval.json
       const evalPath = path.join(evoDir, 'latest-eval.json');
@@ -460,7 +462,7 @@ describe('仓库持久化文件结构校验与 CLI 端到端链路', () => {
         { encoding: 'utf8' },
       );
       const planJson = JSON.parse(planOut);
-      assert.equal(planJson.roundNumber, 1);
+      assert.equal(planJson.roundNumber, expectedNextRound);
       assert.equal(planJson.selected.length, 3);
       assert.ok(planJson.selected.some((t) => t.kind === 'explore'));
 
@@ -485,7 +487,7 @@ describe('仓库持久化文件结构校验与 CLI 端到端链路', () => {
         { encoding: 'utf8' },
       );
       const commitJson = JSON.parse(commitOut);
-      assert.equal(commitJson.roundNumber, 1);
+      assert.equal(commitJson.roundNumber, expectedNextRound);
       assert.equal(commitJson.verdict, 'ACCEPT');
       assert.equal(commitJson.lessonAppended, true);
       assert.equal(commitJson.updatedTasks.length, 3);

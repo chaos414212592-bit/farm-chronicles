@@ -13,7 +13,9 @@
 
 import { CROPS, getUnlockedCrops } from '../data/crops.js';
 import { ORDER_TEMPLATES, getOrderTemplate } from '../data/orders.js';
+import { getGoodDef } from '../data/processing.js';
 import { getLegacyBonuses } from './legacy.js';
+import { getProcessedGoodSellQuote } from './processing.js';
 import { addChronicle, pushFeedback, getMilestones } from './simulation.js';
 
 export const BASE_ORDER_SLOTS = 3;
@@ -131,7 +133,15 @@ export function ensureOrdersState(state, rng) {
     state.orderBoard = board;
   }
   if (!Array.isArray(board.orders)) board.orders = [];
-  board.orders = board.orders.filter((o) => o && typeof o === 'object' && getOrderTemplate(o.templateId) && o.req);
+  board.orders = board.orders.filter((o) => {
+    if (!o || typeof o !== 'object' || !o.req || typeof o.req !== 'object') return false;
+    if (!getOrderTemplate(o.templateId)) return false;
+    if (o.req.kind === 'good') {
+      if (typeof o.req.goodId !== 'string' || !getGoodDef(o.req.goodId)) return false;
+      if (typeof o.req.amount !== 'number' || !Number.isFinite(o.req.amount) || o.req.amount <= 0) return false;
+    }
+    return true;
+  });
   board.orders.forEach((o) => {
     if (typeof o.progress !== 'number' || !Number.isFinite(o.progress)) o.progress = 0;
     if (typeof o.best !== 'number' || !Number.isFinite(o.best)) o.best = 0;
@@ -188,15 +198,24 @@ function getUnlockedFieldTiles(state) {
   return (state.tiles || []).filter((t) => t.kind === 'field' && t.fog === 'unlocked');
 }
 
+function hasUnlockedBuildingKind(state, kind) {
+  if (!kind) return true;
+  return (state.tiles || []).some((t) => t && t.kind === kind && t.fog === 'unlocked');
+}
+
 export function isTemplateEligible(state, tpl) {
   if (!tpl) return false;
   const techs = Array.isArray(state.techs) ? state.techs : [];
   if (tpl.requiresTech && !techs.includes(tpl.requiresTech)) return false;
+  if (tpl.requiresKind && !hasUnlockedBuildingKind(state, tpl.requiresKind)) return false;
   if (tpl.minYear && (state.year || 1965) < tpl.minYear) return false;
   if (Array.isArray(tpl.terms) && !tpl.terms.includes(state.termIndex)) return false;
   if (tpl.req.kind === 'crop') {
     const unlocked = new Set(getUnlockedCrops(techs).map((c) => c.id));
     if (!tpl.req.cropIds.some((id) => unlocked.has(id))) return false;
+  }
+  if (tpl.req.kind === 'good') {
+    if (!tpl.req.goodId || !getGoodDef(tpl.req.goodId)) return false;
   }
   if (tpl.req.kind === 'sown_fields' || tpl.req.kind === 'fertility' || tpl.req.kind === 'field_yield') {
     if (getUnlockedFieldTiles(state).length === 0) return false;
@@ -223,6 +242,11 @@ function computeAmount(state, tpl) {
   if (req.kind === 'fertility') {
     return Math.min(req.cap || 95, req.base + Math.floor(years / 2));
   }
+  if (typeof req.perPop === 'number') {
+    const pop = Math.max(1, (state.villagers && state.villagers.length) || 10);
+    const extraPop = Math.max(0, pop - 10);
+    return roundStep((req.base + extraPop * req.perPop) * yearF, req.step);
+  }
   return roundStep(req.base * yearF * popF, req.step);
 }
 
@@ -230,6 +254,31 @@ function computeReward(state, tpl, amount) {
   const mult = getReputationBonuses(state).orderRewardMult;
   const { yearF } = getOrderScale(state, { req: { kind: 'grain' } });
   const out = {};
+  if (tpl.req && tpl.req.kind === 'good' && tpl.req.goodId) {
+    const quote = getProcessedGoodSellQuote(tpl.req.goodId, amount);
+    const wpPremium = typeof tpl.reward.premium === 'number' && tpl.reward.premium > 0
+      ? tpl.reward.premium
+      : 1.22;
+    const repPremium = typeof tpl.reward.repPremium === 'number' && tpl.reward.repPremium > 0
+      ? tpl.reward.repPremium
+      : wpPremium;
+    if (quote.workpoints > 0) {
+      out.workpoints = Math.max(quote.workpoints + 1, Math.round(quote.workpoints * wpPremium * mult));
+    }
+    if (quote.exactReputation > 0) {
+      out.reputation = Math.max(quote.reputation + 1, Math.round(quote.exactReputation * repPremium));
+    } else if (typeof tpl.reward.reputation === 'number' && tpl.reward.reputation > 0) {
+      out.reputation = tpl.reward.reputation;
+    }
+    for (const key of ['grain', 'manure']) {
+      const v = tpl.reward[key];
+      if (typeof v !== 'number' || v <= 0) continue;
+      const raw = v <= 1 ? amount * v : v * yearF;
+      out[key] = Math.max(1, Math.round(raw * mult));
+    }
+    return out;
+  }
+
   for (const key of ['workpoints', 'grain', 'manure']) {
     const v = tpl.reward[key];
     if (typeof v !== 'number' || v <= 0) continue;
@@ -257,6 +306,8 @@ export function createOrderFromTemplate(state, tpl, rng = Math.random) {
     const techs = Array.isArray(state.techs) ? state.techs : [];
     const unlocked = new Set(getUnlockedCrops(techs).map((c) => c.id));
     req.cropIds = tpl.req.cropIds.filter((id) => unlocked.has(id));
+  } else if (tpl.req.kind === 'good') {
+    req.goodId = tpl.req.goodId;
   }
   return {
     id: `o${seq}`,
@@ -329,6 +380,12 @@ export function describeOrderRequirement(order) {
       return `交付口粮 ${req.amount} 斤`;
     case 'crop':
       return `收获并交售 ${cropListLabel(req.cropIds)} ${req.amount} 斤`;
+    case 'good': {
+      const def = getGoodDef(req.goodId);
+      const name = def ? def.name : (req.goodId || '加工品');
+      const unit = def ? def.unit : '份';
+      return `交付${name} ${req.amount} ${unit}`;
+    }
     case 'manure':
       return `送交农家肥 ${req.amount} 份`;
     case 'workpoints':
@@ -368,6 +425,15 @@ export function getOrderProgress(state, order) {
       deliverable = current >= amount && grain >= amount;
       if (current < amount) reason = `还需收获 ${amount - current} 斤${cropListLabel(req.cropIds)}`;
       else if (!deliverable) reason = `粮仓存粮不足 ${amount} 斤`;
+      break;
+    }
+    case 'good': {
+      const def = getGoodDef(req.goodId);
+      const name = def ? def.name : (req.goodId || '加工品');
+      unit = def ? def.unit : '份';
+      current = Math.floor((state.goods && state.goods[req.goodId]) || 0);
+      deliverable = current >= amount;
+      if (!deliverable) reason = `工坊库存还差 ${amount - current} ${unit}${name}`;
       break;
     }
     case 'manure': {
@@ -485,13 +551,13 @@ export function deliverOrder(state, orderId) {
   const order = board.orders.find((o) => o.id === orderId);
   if (!order) {
     const msg = '该任务单已撤下';
-    state.lastToast = msg;
+    if (!state.offlineQuiet) state.lastToast = msg;
     return { ok: false, msg };
   }
   const prog = getOrderProgress(state, order);
   if (!prog.deliverable) {
     const msg = `「${order.title}」尚未达标：${prog.reason}`;
-    state.lastToast = msg;
+    if (!state.offlineQuiet) state.lastToast = msg;
     return { ok: false, msg };
   }
 
@@ -500,6 +566,11 @@ export function deliverOrder(state, orderId) {
   if (req.kind === 'grain' || req.kind === 'crop') {
     state.grain = Math.max(0, state.grain - req.amount);
     spent.grain = req.amount;
+  } else if (req.kind === 'good') {
+    if (!state.goods || typeof state.goods !== 'object') state.goods = {};
+    const beforeGood = Math.floor(state.goods[req.goodId] || 0);
+    state.goods[req.goodId] = Math.max(0, beforeGood - req.amount);
+    spent.goods = { [req.goodId]: req.amount };
   } else if (req.kind === 'manure') {
     state.manure = Math.max(0, state.manure - req.amount);
     spent.manure = req.amount;
@@ -537,11 +608,15 @@ export function deliverOrder(state, orderId) {
 
   const added = refillOrders(state, undefined, [order.templateId]);
   const hqId = getHqTileId(state);
-  pushFeedback(state, { type: 'order', tileId: hqId, text: '任务完成!', tone: 'gold' });
+  if (!state.offlineQuiet) {
+    pushFeedback(state, { type: 'order', tileId: hqId, text: '任务完成!', tone: 'gold' });
+  }
 
   let msg = `「${order.title}」已交付！${rewardText(reward)}。`;
   if (tierChange && tierChange.up) msg += ` 荣获「${tierChange.tier.name}」称号！`;
-  state.lastToast = msg;
+  if (!state.offlineQuiet) {
+    state.lastToast = msg;
+  }
   return { ok: true, msg, order, reward, spent, tierChange, added };
 }
 

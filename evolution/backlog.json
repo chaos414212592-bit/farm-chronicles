@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T01:16:04.163Z",
+  "updatedAt": "2026-12-27T01:49:16.575Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -11,24 +11,27 @@
       "severity": "high",
       "expectedGain": 5,
       "riskCost": 1.6,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "perf"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "seed:perf"
+        "seed:perf",
+        "round1-4panel:perf"
       ],
       "filesHint": [
         "vite.config.js",
         "src/ui/app.js",
         "src/world3d/InteriorScenes.js",
         "src/ui/villagerPortrait.js",
-        "src/data/villagerRoster.js"
+        "src/data/villagerRoster.js",
+        "src/world3d/Engine3D.js"
       ],
-      "rationale": "当前 dist 主 JS chunk 达 1.32 MB，超出 Vite 500 KB 警戒线，通过 manualChunks 拆分 three  vendor 并按需动态 import 内景、社员立绘与 120 人名录可显著降低首屏解析耗时。",
+      "rationale": "当前 dist 主 JS chunk 达 1.32 MB，超出 Vite 500 KB 警戒线，通过 manualChunks 拆分 three  vendor 并按需动态 import 内景、社员立绘与 120 人名录可显著降低首屏解析耗时。；[perf] 当前 dist 主 JS 达 1289 KB 导致 bundleSize 仅 3.99/9；拆出 three 与 world3d/抽屉 chunk 并动态 import InteriorScenes 可直接拿满拆包分并加快微信 H5 首屏。",
       "acceptanceCriteria": [
         "npm run build 产物单业务 chunk 体积显著下降且首屏可正常进村",
         "内景切换与社员名录抽屉按需加载无白屏与报错",
@@ -48,22 +51,24 @@
       "severity": "medium",
       "expectedGain": 3,
       "riskCost": 1.4,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "perf"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "seed:perf"
+        "seed:perf",
+        "round1-4panel:perf"
       ],
       "filesHint": [
         "src/world3d/Engine3D.js",
         "src/world3d/TerrainAndFoliage.js",
         "src/world3d/VillagerModels3D.js"
       ],
-      "rationale": "300×228m 10× 全景地图在极限拉远视角下需持续核验 Draw Call、InstancedMesh 批处理与社员 LOD 切换阈值，确保中低端设备帧率平稳且保持 shadowMap.autoUpdate = false。",
+      "rationale": "300×228m 10× 全景地图在极限拉远视角下需持续核验 Draw Call、InstancedMesh 批处理与社员 LOD 切换阈值，确保中低端设备帧率平稳且保持 shadowMap.autoUpdate = false。；[perf] 消除 canalDucks 每帧 Vector3 堆分配，冻结静态 InstancedMesh matrixAutoUpdate。",
       "acceptanceCriteria": [
         "记录极限拉远与近景两档 renderer.info.render.calls 与 triangles 指标",
         "未破坏 shadowMap.autoUpdate = false 与共享材质防释放约束"
@@ -78,34 +83,38 @@
       "title": "修复抽屉打开时底层 3D 悬浮标签探出弹窗上缘的层级遮挡问题",
       "perspective": "visual",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
-      "expectedGain": 4.2,
+      "expectedGain": 4.5,
       "riskCost": 1.1,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "visual"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "seed:visual"
+        "seed:visual",
+        "round1-4panel:visual"
       ],
       "filesHint": [
         "src/styles/hud.css",
         "src/styles/sheets.css",
         "src/ui/app.js"
       ],
-      "rationale": "当公社任务、工坊村务、风物志或建筑详情抽屉打开时，底层 3D 世界坐标投影标签偶发探出弹窗上缘或穿透遮罩层，需统一 z-index 层级并在抽屉打开态隐藏/压暗场景悬浮标签。",
+      "rationale": "当公社任务、工坊村务、风物志或建筑详情抽屉打开时，底层 3D 世界坐标投影标签偶发探出弹窗上缘或穿透遮罩层，需统一 z-index 层级并在抽屉打开态隐藏/压暗场景悬浮标签。；[visual] 展开抽屉/弹窗时 #world-labels 未切换 .drawer-open/.modal-open 收敛态导致标签探出上缘且 visual_ux 失 2.0 分。",
       "acceptanceCriteria": [
         "打开任意底部抽屉或居中弹窗时，3D 建筑/社员悬浮标签不探出弹窗边缘",
         "关闭抽屉后悬浮标签平滑恢复，无闪烁"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 1,
+      "source": "seed",
+      "completedRound": 1,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-visual-02",
@@ -145,34 +154,38 @@
       "title": "社员沿村内 1×1 道路在民房↔农田/工坊之间动态通勤走动",
       "perspective": "visual",
       "kind": "explore",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
-      "expectedGain": 4.4,
+      "expectedGain": 4.5,
       "riskCost": 2.2,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "visual"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "seed:visual"
+        "seed:visual",
+        "round1-4panel:visual"
       ],
       "filesHint": [
         "src/world3d/VillagerAnimator.js",
         "src/world3d/Engine3D.js",
         "src/engine/gridSystem.js"
       ],
-      "rationale": "当前社员主要在岗位建筑旁原地劳作，若结合村内 1×1 道路格网实现上工/收工/送粮沿路走动，能大幅增强 1960–70 年代村庄的鲜活生活感与铺路正反馈。",
+      "rationale": "当前社员主要在岗位建筑旁原地劳作，若结合村内 1×1 道路格网实现上工/收工/送粮沿路走动，能大幅增强 1960–70 年代村庄的鲜活生活感与铺路正反馈。；[visual] 在 VillagerAnimator 新增程序化步行步态与轻量道路 BFS 路径规划，充分利用已有 Crossfade、脚贴地 IK 与次级物理弹簧。",
       "acceptanceCriteria": [
         "社员在民房与被派工农田/工坊间沿连通道路自然行走并面向行进方向",
         "无道路时优雅降级为直线短途往返，不穿模水渠"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 1,
+      "source": "seed",
+      "completedRound": 1,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-visual-04",
@@ -279,34 +292,38 @@
       "title": "加工品（面粉/菜油/竹编箩筐）深度接入公社任务板高奖订单",
       "perspective": "balance",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 4.8,
       "riskCost": 1.4,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "balance"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "seed:balance"
+        "seed:balance",
+        "round1-4panel:balance"
       ],
       "filesHint": [
         "src/data/orders.js",
         "src/engine/orders.js",
         "src/engine/processing.js"
       ],
-      "rationale": "P1 加工链已产出面粉、菜油与竹编箩筐，将其深度接入公社高星级订单并给予溢价工分与声望奖励，可打通「种粮→加工→交单→升声望→扩村」核心经济闭环。",
+      "rationale": "P1 加工链已产出面粉、菜油与竹编箩筐，将其深度接入公社高星级订单并给予溢价工分与声望奖励，可打通「种粮→加工→交单→升声望→扩村」核心经济闭环。；[balance] content_depth.metrics.processedOrderTemplates 为 0，新增 5 条加工成品高奖订单（补齐至 20 条）并支持 req.kind='good' 扣库存交付，强化种粮→加工→交单闭环。",
       "acceptanceCriteria": [
         "加工工坊建成后订单板稳定刷出对应加工品高奖订单并支持直接扣库存交付",
         "orders.test.js 与 p1Systems.test.js 扩展断言并全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 1,
+      "source": "seed",
+      "completedRound": 1,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-balance-02",
@@ -315,25 +332,29 @@
       "kind": "exploit",
       "status": "open",
       "severity": "high",
-      "expectedGain": 4.6,
+      "expectedGain": 5.2,
       "riskCost": 1.7,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "balance"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "seed:balance"
+        "seed:balance",
+        "round1-4panel:balance"
       ],
       "filesHint": [
         "src/data/processing.js",
         "src/engine/automation.js",
         "src/engine/simulation.js",
-        "src/data/crops.js"
+        "src/data/crops.js",
+        "src/data/tech.js",
+        "src/engine/processing.js"
       ],
-      "rationale": "依据稳健流/扩建流/挂机流三类无头 AI 基线跑局数据，微调加工转化率、自动化委任解锁节奏与丰歉年节气倍率，避免前期卡死或后期工分通货膨胀。",
+      "rationale": "依据稳健流/扩建流/挂机流三类无头 AI 基线跑局数据，微调加工转化率、自动化委任解锁节奏与丰歉年节气倍率，避免前期卡死或后期工分通货膨胀。；[balance] 三策略平均通关年份 1965.67 过早，且 expander seed 101 因自动加工抽干口粮触发 3 次返销粮；需补充良种门槛与口粮安全留底线。",
       "acceptanceCriteria": [
         "三策略在 1968–1977 理想通关区间表现均衡且返销粮率受控",
         "加工、自动化、订单与节气系统实际激活率较基线提升"
@@ -350,24 +371,27 @@
       "kind": "exploit",
       "status": "open",
       "severity": "high",
-      "expectedGain": 4.3,
+      "expectedGain": 4.5,
       "riskCost": 1.4,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "player"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "seed:player"
+        "seed:player",
+        "round1-4panel:player"
       ],
       "filesHint": [
         "src/ui/hudViews.js",
         "src/ui/app.js",
-        "src/styles/hud.css"
+        "src/styles/hud.css",
+        "src/engine/simulation.js"
       ],
-      "rationale": "目前系统入口较丰富，新玩家开局易忽略公社任务板、P1 工坊村务与 P2 风物志；通过渐进式角落老支书目标提示按阶段解锁高亮，提升前 5 分钟目标感与爽感。",
+      "rationale": "目前系统入口较丰富，新玩家开局易忽略公社任务板、P1 工坊村务与 P2 风物志；通过渐进式角落老支书目标提示按阶段解锁高亮，提升前 5 分钟目标感与爽感。；[player] getGuideStep 仅覆盖传统 6 步未引出任务板/工坊/风物志，且移动端默认折叠引导条。",
       "acceptanceCriteria": [
         "开局至首收期间按阶段自然引导点击任务板、查看工坊与领取首张农谚卡",
         "不新增阻断性全屏模态弹窗，保留老玩家零打扰体验"
@@ -384,24 +408,27 @@
       "kind": "exploit",
       "status": "open",
       "severity": "medium",
-      "expectedGain": 3.3,
+      "expectedGain": 3.6,
       "riskCost": 1.2,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "player"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "seed:player"
+        "seed:player",
+        "round1-4panel:player"
       ],
       "filesHint": [
         "src/engine/solarFestivals.js",
         "src/engine/villagerStories.js",
-        "src/ui/p2Views.js"
+        "src/ui/p2Views.js",
+        "src/ui/app.js"
       ],
-      "rationale": "微调 22 篇社员小故事与节气农谚的触发保底间隔和冷却上限，防止前 1 年零故事或离线归来一次性堆满待读卡片，确保持续的情绪价值供给。",
+      "rationale": "微调 22 篇社员小故事与节气农谚的触发保底间隔和冷却上限，防止前 1 年零故事或离线归来一次性堆满待读卡片，确保持续的情绪价值供给。；[player] 社员故事缺首年温和保底、文案写为村志抽屉未统一为风物志，点击 #btn-p2 未按红点优先级落页。",
       "acceptanceCriteria": [
         "首年稳定触发至少 1–2 篇具名社员小故事，离线追赶时待读队列有合理上限",
         "p2Systems.test.js 覆盖节奏边界并全绿"
@@ -452,25 +479,28 @@
       "kind": "exploit",
       "status": "open",
       "severity": "high",
-      "expectedGain": 3.9,
+      "expectedGain": 4.6,
       "riskCost": 1.3,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "player"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "seed:player"
+        "seed:player",
+        "round1-4panel:player"
       ],
       "filesHint": [
         "src/styles/hud.css",
         "src/styles/p1.css",
         "src/styles/p2.css",
-        "src/ui/hudViews.js"
+        "src/ui/hudViews.js",
+        "src/styles/orders.css"
       ],
-      "rationale": "在 375px–414px 微信内置浏览器竖屏与刘海横屏下，顶部栏挂载任务板、工坊村务、风物志 3 枚徽章按钮易发生挤压换行或触及顶部安全区，需精细化紧凑排版与触控热区。",
+      "rationale": "在 375px–414px 微信内置浏览器竖屏与刘海横屏下，顶部栏挂载任务板、工坊村务、风物志 3 枚徽章按钮易发生挤压换行或触及顶部安全区，需精细化紧凑排版与触控热区。；[player] 375–390px 微信竖屏下顶栏新增 3 按钮后挤压 .term-box 且缺 <=768px 图标化规则，角标易碰安全区。",
       "acceptanceCriteria": [
         "390×844 竖屏与 844×390 横屏顶部 3 按钮单行对齐无换行、无裁切、徽章清晰",
         "所有按钮触控热区 >= 36px 且不遮挡节气/口粮核心读数"
@@ -550,24 +580,27 @@
       "kind": "exploit",
       "status": "open",
       "severity": "medium",
-      "expectedGain": 2.5,
+      "expectedGain": 3,
       "riskCost": 1.5,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "visual"
       ],
       "sources": [
-        "evaluator"
+        "evaluator",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "evaluator:visual"
+        "evaluator:visual",
+        "round1-4panel:visual"
       ],
       "filesHint": [
         "evolution/visual-audit.json",
         "src/world3d/Engine3D.js",
-        "src/world3d/TerrainAndFoliage.js"
+        "src/world3d/TerrainAndFoliage.js",
+        "scripts/evolution/visualAudit.mjs"
       ],
-      "rationale": "当前视觉交互分仅基于静态代码健检，建议运行一次无头浏览器实拍截图与多角度视觉审查并写入 evolution/visual-audit.json。",
+      "rationale": "当前视觉交互分仅基于静态代码健检，建议运行一次无头浏览器实拍截图与多角度视觉审查并写入 evolution/visual-audit.json。；[visual] 当前 visual_ux 因缺少 visual-audit.json 锁在保守基线 3.5/7.0 分。",
       "acceptanceCriteria": [],
       "createdRound": 0,
       "attempts": 0,
@@ -641,23 +674,25 @@
       "kind": "exploit",
       "status": "open",
       "severity": "medium",
-      "expectedGain": 1.2,
+      "expectedGain": 3.2,
       "riskCost": 1.5,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "balance"
       ],
       "sources": [
-        "evaluator"
+        "evaluator",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "evaluator:balance"
+        "evaluator:balance",
+        "round1-4panel:balance"
       ],
       "filesHint": [
         "src/data/orders.js",
         "src/engine/orders.js"
       ],
-      "rationale": "短时间内连续交付数十单使工分与声望快速封顶（100），削弱了中后期加工品高奖订单的稀缺价值。",
+      "rationale": "短时间内连续交付数十单使工分与声望快速封顶（100），削弱了中后期加工品高奖订单的稀缺价值。；[balance] deliverOrder 每次交付后立刻 refillOrders 导致同节气无限连刷数十单并瞬间封顶声望 100；改为节气推进统一补单或设每节气补单上限。",
       "acceptanceCriteria": [],
       "createdRound": 0,
       "attempts": 0,
@@ -670,25 +705,28 @@
       "perspective": "perf",
       "kind": "exploit",
       "status": "open",
-      "severity": "low",
-      "expectedGain": 2,
+      "severity": "medium",
+      "expectedGain": 2.5,
       "riskCost": 1.5,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "perf"
       ],
       "sources": [
-        "evaluator"
+        "evaluator",
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "evaluator:perf"
+        "evaluator:perf",
+        "round1-4panel:perf"
       ],
       "filesHint": [
         "src/world3d/BuildingModels.js",
         "src/world3d/Engine3D.js",
-        "src/world3d/TerrainAndFoliage.js"
+        "src/world3d/TerrainAndFoliage.js",
+        "src/world3d/VillagerModels3D.js"
       ],
-      "rationale": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (91.58KB/2595行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (66.8KB/2091行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
+      "rationale": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (91.58KB/2595行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (66.8KB/2091行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。；[perf] 6 个超大模块扣减 moduleHealth 分且易引发并发冲突。",
       "acceptanceCriteria": [],
       "createdRound": 0,
       "attempts": 0,
