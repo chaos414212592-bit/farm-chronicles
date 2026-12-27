@@ -705,4 +705,74 @@ test('grain safety reserve pauses grain-consuming workshops and guards keeper au
   assert.ok(s.grain >= reserve10, 'grain stays above reserve even after delivering both orders');
 });
 
+test('villageScore keeps bare/starter villages in low tier and scales smoothly across steady to expander layouts with UI breakdown details', () => {
+  // 1. Bare village (only HQ + 2 fields, 0 roads) must remain in low base tier
+  const bare = createInitialState();
+  bare.tiles = bare.tiles.filter((t) => t.id === 'A1' || t.id === 'B1' || t.id === 'B2');
+  bare.roads = [];
+  bare.grain = 200;
+  bare.morale = 55;
+  const bareEval = evaluateVillageScore(bare);
+  assert.equal(bareEval.tier, 'needs_work', `bare village should be needs_work, got ${bareEval.score}`);
+  assert.ok(bareEval.score < 25, `bare village score should stay low (<25), got ${bareEval.score}`);
 
+  // 2. Starter village stays firmly below tidy tier (<45) to preserve growth headroom
+  const starter = createInitialState();
+  const starterEval = evaluateVillageScore(starter);
+  assert.equal(starterEval.tier, 'needs_work');
+  assert.ok(starterEval.score >= 20 && starterEval.score < 40, `starter score expected in 20..39, got ${starterEval.score}`);
+  assert.equal(starterEval.stats.canalOpen, false);
+  assert.equal(starterEval.stats.extraFacilityKinds, 0);
+  assert.equal(starterEval.stats.fieldCount, 2);
+
+  // 3. Steady village (no extra roads paved, but canal opened + 4 fields + diverse facilities + clean livestock + 2 workshops)
+  const steady = createInitialState();
+  steady.tiles.find((t) => t.id === 'C2').fog = 'unlocked';
+  steady.buildingLevels.A1 = 2;
+  addUnlockedTile(steady, { id: 'F3', type: 'field', kind: 'field', gx: -12, gz: 8, worldX: -20, worldZ: 20 });
+  addUnlockedTile(steady, { id: 'P1', type: 'paddy_field', kind: 'field', gx: 5, gz: 4, worldX: 10, worldZ: 8, extra: { soilType: 'paddy' } });
+  addUnlockedTile(steady, { id: 'LS1', type: 'livestock', kind: 'livestock', gx: -12, gz: 6, worldX: -22, worldZ: 12 });
+  addUnlockedTile(steady, { id: 'R1', type: 'research', kind: 'research', gx: -7, gz: -7, worldX: -14, worldZ: -12 });
+  addUnlockedTile(steady, { id: 'OP1', type: 'outpost', kind: 'outpost', gx: -1, gz: -7, worldX: -2, worldZ: -12 });
+  addUnlockedTile(steady, { id: 'G2', type: 'granary', kind: 'granary', gx: -8, gz: 6, worldX: -16, worldZ: 12 });
+  addUnlockedTile(steady, { id: 'BS1', type: 'bamboo_shop', kind: 'bamboo_shop', gx: -11, gz: 1, worldX: -22, worldZ: 2 });
+  addUnlockedTile(steady, { id: 'M1', type: 'mill', kind: 'mill', gx: -11, gz: -5, worldX: -22, worldZ: -10 });
+  addUnlockedTile(steady, { id: 'W1', type: 'well', kind: 'well', gx: -6, gz: 5, worldX: -12, worldZ: 10 });
+  addUnlockedTile(steady, { id: 'D3', type: 'dorm', kind: 'dorm', gx: -12, gz: -5, worldX: -24, worldZ: -10 });
+  const steadyEval = evaluateVillageScore(steady);
+  assert.ok(steadyEval.score >= 65 && steadyEval.score <= 75, `steady village score expected in 65..75, got ${steadyEval.score}`);
+  assert.equal(steadyEval.stats.canalOpen, true);
+  assert.ok(steadyEval.stats.extraFacilityKinds >= 6);
+  assert.equal(steadyEval.stats.fieldCount, 4);
+  for (const dim of steadyEval.breakdown) {
+    assert.ok(typeof dim.detail === 'string' && dim.detail.length > 0, `${dim.id} should expose detail breakdown`);
+  }
+
+  // 4. Expander village (adds stone main street + canteen + threshing + oil_press + upgrades) reaches red_flag_village
+  const d1 = steady.tiles.find((t) => t.id === 'D1');
+  const d2 = steady.tiles.find((t) => t.id === 'D2');
+  addUnlockedTile(steady, { id: 'CT1', type: 'canteen', kind: 'canteen', gx: -13, gz: -2, worldX: d1.worldX + 4, worldZ: d1.worldZ });
+  addUnlockedTile(steady, { id: 'CT2', type: 'canteen', kind: 'canteen', gx: -3, gz: -2, worldX: d2.worldX - 4, worldZ: d2.worldZ });
+  addUnlockedTile(steady, { id: 'TH1', type: 'threshing', kind: 'threshing', gx: -6, gz: 4, worldX: -12, worldZ: 8 });
+  addUnlockedTile(steady, { id: 'O1', type: 'oil_press', kind: 'oil_press', gx: -3, gz: -6, worldX: -6, worldZ: -12 });
+  steady.buildingLevels.A1 = 3;
+  steady.buildingLevels.A2 = 2;
+  steady.buildingLevels.D1 = 2;
+  steady.buildingLevels.D2 = 2;
+  steady.buildingLevels.D3 = 2;
+  for (let gx = -14; gx <= -1; gx++) {
+    steady.roads.push({ gx, gz: -1, kind: 'stone', worldX: (gx + 0.5) * 2, worldZ: -1 });
+  }
+  const expanderEval = evaluateVillageScore(steady);
+  assert.ok(expanderEval.score >= 88, `expander village should reach >=88, got ${expanderEval.score}`);
+  assert.equal(expanderEval.tier, 'red_flag_village');
+  assert.ok(bareEval.score < starterEval.score && starterEval.score < steadyEval.score && steadyEval.score < expanderEval.score);
+
+  // 5. Village UI tab renders sub-score composition and rural aesthetic indicators clearly
+  const html = renderP1DrawerHtml(steady, { activeTab: 'village', mobile: false });
+  assert.match(html, /构成：/);
+  assert.match(html, /建议：/);
+  assert.match(html, /古渠活水绕村/);
+  assert.match(html, /配套建筑多样性/);
+  assert.match(html, /成片熟田与青石街/);
+});

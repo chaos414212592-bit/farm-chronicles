@@ -1,8 +1,8 @@
 {
-  "roundNumber": 5,
-  "plannedAt": "2026-12-27T04:03:14.498Z",
+  "roundNumber": 6,
+  "plannedAt": "2026-12-27T04:19:21.266Z",
   "mode": "balanced",
-  "requiresHumanReview": false,
+  "requiresHumanReview": true,
   "humanCheckpointEvery": 3,
   "budget": {
     "batchSize": 3,
@@ -16,187 +16,201 @@
   },
   "selected": [
     {
-      "id": "evo-player-02",
-      "title": "农谚收集与社员小故事触发节奏优化（平衡前后期触达与红点反馈）",
-      "perspective": "player",
-      "kind": "exploit",
-      "status": "open",
-      "severity": "medium",
-      "expectedGain": 3.8,
-      "riskCost": 1.2,
-      "consensusCount": 3,
-      "nominatedBy": [
-        "player"
-      ],
-      "sources": [
-        "seed",
-        "round1-4panel",
-        "round2-4panel"
-      ],
-      "nominationKeys": [
-        "seed:player",
-        "round1-4panel:player",
-        "round2-4panel:player"
-      ],
-      "filesHint": [
-        "src/engine/solarFestivals.js",
-        "src/engine/villagerStories.js",
-        "src/ui/p2Views.js",
-        "src/ui/app.js",
-        "tests/p2Systems.test.js"
-      ],
-      "rationale": "微调 22 篇社员小故事与节气农谚的触发保底间隔和冷却上限，防止前 1 年零故事或离线归来一次性堆满待读卡片，确保持续的情绪价值供给。；[player] 社员故事缺首年温和保底、文案写为村志抽屉未统一为风物志，点击 #btn-p2 未按红点优先级落页。；[player] 增加首年温和保底与未触发递增概率、统一风物志文案、点击 #btn-p2 按红点优先级落页。",
-      "acceptanceCriteria": [
-        "首年稳定触发至少 1–2 篇具名社员小故事，离线追赶时待读队列有合理上限",
-        "p2Systems.test.js 覆盖节奏边界并全绿"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed",
-      "score": 8.5267,
-      "scoreBreakdown": {
-        "ucbWeight": 1.6812,
-        "expectedGain": 3.8,
-        "riskCost": 1.2,
-        "valueRatio": 3.1667,
-        "severityMult": 1,
-        "stalenessBoost": 1.3,
-        "antiRepeatFactor": 0.88,
-        "consensusCount": 3,
-        "consensusBoost": 1.4
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-1-player",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "evo-perf-02",
-      "title": "10× 地图极限拉远性能实拍复验与 Draw Call / LOD 预算审计",
+      "id": "evo-perf-03",
+      "title": "精简 CSS 样式表产物（188 KB 压至 <=130 KB，去重媒体查询与合并公共样式）",
       "perspective": "perf",
       "kind": "exploit",
       "status": "open",
-      "severity": "medium",
-      "expectedGain": 3,
-      "riskCost": 1.4,
-      "consensusCount": 2,
+      "severity": "high",
+      "expectedGain": 4.2,
+      "riskCost": 1.1,
+      "consensusCount": 1,
       "nominatedBy": [
         "perf"
       ],
       "sources": [
-        "seed",
-        "round1-4panel"
+        "review-panel"
       ],
       "nominationKeys": [
-        "seed:perf",
-        "round1-4panel:perf"
+        "review-panel:perf"
       ],
       "filesHint": [
-        "src/world3d/Engine3D.js",
-        "src/world3d/TerrainAndFoliage.js",
-        "src/world3d/VillagerModels3D.js"
+        "src/styles/hud.css",
+        "src/styles/sheets.css",
+        "src/styles/p1.css",
+        "src/styles/p2.css",
+        "src/styles/orders.css"
       ],
-      "rationale": "300×228m 10× 全景地图在极限拉远视角下需持续核验 Draw Call、InstancedMesh 批处理与社员 LOD 切换阈值，确保中低端设备帧率平稳且保持 shadowMap.autoUpdate = false。；[perf] 消除 canalDucks 每帧 Vector3 堆分配，冻结静态 InstancedMesh matrixAutoUpdate。",
+      "rationale": "当前 dist CSS 达 188.44 KB，在 engineering_perf 损失 0.58 分且拖慢移动端样式解析；清理未用死规则、合并重复阴影/卡片/移动端断点可压至 <=130 KB 拿满 1.5/1.5 分并降低 gzip。",
       "acceptanceCriteria": [
-        "记录极限拉远与近景两档 renderer.info.render.calls 与 triangles 指标",
-        "未破坏 shadowMap.autoUpdate = false 与共享材质防释放约束"
+        "dist CSS 体积 <= 130 KB 且视觉布局零回退",
+        "1280x720 与 390x844 实拍视觉零瑕疵",
+        "npm test 全绿"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "seed",
-      "score": 6.2737,
+      "source": "review-panel",
+      "score": 10.2711,
       "scoreBreakdown": {
-        "ucbWeight": 1.8767,
-        "expectedGain": 3,
-        "riskCost": 1.4,
-        "valueRatio": 2.1429,
-        "severityMult": 1,
-        "stalenessBoost": 1.3,
-        "antiRepeatFactor": 1,
-        "consensusCount": 2,
-        "consensusBoost": 1.2
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-2-perf",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "evo-visual-05",
-      "title": "农事劳作微反馈增强——挥锄扬土与浇水飞沫 3D 粒子效果",
-      "perspective": "visual",
-      "kind": "explore",
-      "status": "open",
-      "severity": "low",
-      "expectedGain": 2.8,
-      "riskCost": 1.8,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "visual"
-      ],
-      "sources": [
-        "seed"
-      ],
-      "nominationKeys": [
-        "seed:visual"
-      ],
-      "filesHint": [
-        "src/world3d/VillagerAnimator.js",
-        "src/world3d/Engine3D.js"
-      ],
-      "rationale": "在社员挥锄触地与泼水关键帧触发轻量对象池粒子（扬土尘粒/水花），提升近景观察劳作时的解压手感，同时用 InstancedMesh 控制零 GC 抖动。",
-      "acceptanceCriteria": [
-        "近景 LOD 下可见挥锄扬土粒子，远景自动降级关闭以节省性能",
-        "粒子复用固定对象池，无每帧新建 Geometry/Material"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed",
-      "score": 2.6277,
-      "scoreBreakdown": {
-        "ucbWeight": 1.893,
-        "expectedGain": 2.8,
-        "riskCost": 1.8,
-        "valueRatio": 1.5556,
-        "severityMult": 0.78,
-        "stalenessBoost": 1.3,
+        "ucbWeight": 1.729,
+        "expectedGain": 4.2,
+        "riskCost": 1.1,
+        "valueRatio": 3.8182,
+        "severityMult": 1.3,
+        "stalenessBoost": 1.36,
         "antiRepeatFactor": 0.88,
         "consensusCount": 1,
         "consensusBoost": 1
       },
-      "sequential": true,
-      "conflictWith": [
-        "evo-perf-02"
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-1-perf",
+      "executionMode": "parallel"
+    },
+    {
+      "id": "evo-balance-03",
+      "title": "村容评分与建筑邻接体验校准（稳健/轻度流均分 >=65，玩法平衡冲顶 30/30）",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.4,
+      "riskCost": 1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
       ],
-      "conflictFiles": [
-        "src/world3d/Engine3D.js"
+      "sources": [
+        "review-panel"
       ],
-      "workerSlot": "slot-3-visual",
-      "executionMode": "sequential"
+      "nominationKeys": [
+        "review-panel:balance"
+      ],
+      "filesHint": [
+        "src/engine/villageScore.js",
+        "src/ui/p1Views.js",
+        "tests/p1Systems.test.js"
+      ],
+      "rationale": "目前玩法平衡 29.97/30，唯一未满项为村容评分（全策略均 63 vs 65 阈值）；优化古渠/绿篱/民房自然聚落加分与摆放提示，让普通玩家无需刻意铺满路也能合理达成 65+ 村容并冲顶 30/30。",
+      "acceptanceCriteria": [
+        "无头 AI 全策略村容均分 >= 65 且 100% 胜率/0 返销粮保持稳定",
+        "p1Systems.test.js 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel",
+      "score": 9.3562,
+      "scoreBreakdown": {
+        "ucbWeight": 2.0234,
+        "expectedGain": 3.4,
+        "riskCost": 1,
+        "valueRatio": 3.4,
+        "severityMult": 1,
+        "stalenessBoost": 1.36,
+        "antiRepeatFactor": 1,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-2-balance",
+      "executionMode": "parallel"
+    },
+    {
+      "id": "evo-player-05",
+      "title": "S2 时代 3 大可建造新地标实装（自由集市摊位 / 社办砖瓦窑 / 拖拉机农机站，蓝图 17->20）",
+      "perspective": "player",
+      "kind": "explore",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 4.3,
+      "riskCost": 1.7,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:player"
+      ],
+      "filesHint": [
+        "src/data/buildingCatalog.js",
+        "src/world3d/buildings/s2Buildings.js",
+        "src/world3d/BuildingModels.js",
+        "tests/era2Buildings.test.js",
+        "tests/simulation.test.js"
+      ],
+      "rationale": "新增 3 项具历史质感与真实光环/产出收益的新蓝图（自由集市摊位、社办砖瓦窑、拖拉机农机站）及其精致 3D 沙盘模型，使可建造蓝图达 20/20 拿满建筑深度分。",
+      "acceptanceCriteria": [
+        "BUILDABLE_IDS 达 20 项并均有独立 3D 模型与光环/施工规则",
+        "simulation.test.js 与 era2Buildings.test.js 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel",
+      "score": 4.9131,
+      "scoreBreakdown": {
+        "ucbWeight": 1.623,
+        "expectedGain": 4.3,
+        "riskCost": 1.7,
+        "valueRatio": 2.5294,
+        "severityMult": 1,
+        "stalenessBoost": 1.36,
+        "antiRepeatFactor": 0.88,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-3-player",
+      "executionMode": "parallel"
     }
   ],
   "deferredTop5": [
     {
-      "id": "perf_large_source_modules",
-      "title": "存在 6 个超大单文件模块（>85 KB 或 >1800 行）",
+      "id": "evo-perf-04",
+      "title": "3D 人物与动画模块按职责拆分（VillagerModels3D + VillagerAnimator 降至 <1800 行/<85 KB）",
       "perspective": "perf",
       "kind": "exploit",
-      "score": 5.6928,
+      "score": 8.6082,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
     },
     {
-      "id": "player_content_expansion_s2",
-      "title": "作物（5 种）与科技树（6 项）具备向 S2 时代延展空间",
-      "perspective": "player",
+      "id": "evo-perf-05",
+      "title": "3D 建筑与地形模块按职责拆分（BuildingModels + TerrainAndFoliage 降至 <1800 行/<85 KB）",
+      "perspective": "perf",
       "kind": "exploit",
-      "score": 1.4202,
+      "score": 8.6082,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-perf-06",
+      "title": "核心引擎、主控 UI 与仿真引擎模块化拆分（Engine3D + app + simulation 超大模块清零）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "score": 8.2283,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "perf_large_source_modules",
+      "title": "存在 6 个超大单文件模块（>85 KB 或 >1800 行）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "score": 4.8284,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -206,17 +220,7 @@
       "title": "样式表产物总计 169.13 KB，可精简冗余规则",
       "perspective": "perf",
       "kind": "exploit",
-      "score": 0.6598,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
-    },
-    {
-      "id": "visual_audit_mobile_label_under_fatigue",
-      "title": "390×844 竖屏初始机位下左上「劳累·一键休整」与大队部 3D 标签轻微重叠",
-      "perspective": "visual",
-      "kind": "exploit",
-      "score": 0.563,
+      "score": 0.5596,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -234,10 +238,10 @@
       "acceptedCount": 3,
       "revertedCount": 0,
       "lastPulledRound": 3,
-      "explorationBonus": 0.6904,
+      "explorationBonus": 0.7154,
       "reworkPenalty": 0,
-      "rawUcb": 1.8314,
-      "ucbScore": 1.9962,
+      "rawUcb": 1.8564,
+      "ucbScore": 2.0234,
       "acceptRate": 1,
       "rank": 1
     },
@@ -245,17 +249,17 @@
       "id": "visual",
       "name": "3D 美术、动画与 UI 手感",
       "focus": "实拍视觉瑕疵、场景生活感、弹窗遮挡、触控流畅度",
-      "baseWeight": 1.15,
-      "pulls": 5,
-      "ewmaReward": 1.0824,
+      "baseWeight": 1.18,
+      "pulls": 6,
+      "ewmaReward": 0.9591,
       "reworkCount": 0,
-      "acceptedCount": 5,
+      "acceptedCount": 6,
       "revertedCount": 0,
-      "lastPulledRound": 4,
-      "explorationBonus": 0.5637,
+      "lastPulledRound": 5,
+      "explorationBonus": 0.5408,
       "reworkPenalty": 0,
-      "rawUcb": 1.6461,
-      "ucbScore": 1.893,
+      "rawUcb": 1.4999,
+      "ucbScore": 1.7698,
       "acceptRate": 1,
       "rank": 2
     },
@@ -263,17 +267,17 @@
       "id": "perf",
       "name": "工程性能与首屏加载",
       "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
-      "baseWeight": 1.03,
-      "pulls": 1,
-      "ewmaReward": 0.8456,
+      "baseWeight": 1.06,
+      "pulls": 2,
+      "ewmaReward": 0.8051,
       "reworkCount": 0,
-      "acceptedCount": 1,
+      "acceptedCount": 2,
       "revertedCount": 0,
-      "lastPulledRound": 2,
-      "explorationBonus": 0.9764,
+      "lastPulledRound": 5,
+      "explorationBonus": 0.826,
       "reworkPenalty": 0,
-      "rawUcb": 1.822,
-      "ucbScore": 1.8767,
+      "rawUcb": 1.6311,
+      "ucbScore": 1.729,
       "acceptRate": 1,
       "rank": 3
     },
@@ -281,23 +285,23 @@
       "id": "player",
       "name": "休闲玩家体验与留存",
       "focus": "前 5 分钟爽感、目标引导、情绪价值、离线与日常循环",
-      "baseWeight": 1.09,
-      "pulls": 3,
-      "ewmaReward": 0.852,
+      "baseWeight": 1.12,
+      "pulls": 4,
+      "ewmaReward": 0.8093,
       "reworkCount": 0,
-      "acceptedCount": 3,
+      "acceptedCount": 4,
       "revertedCount": 0,
-      "lastPulledRound": 4,
-      "explorationBonus": 0.6904,
+      "lastPulledRound": 5,
+      "explorationBonus": 0.6398,
       "reworkPenalty": 0,
-      "rawUcb": 1.5424,
-      "ucbScore": 1.6812,
+      "rawUcb": 1.4491,
+      "ucbScore": 1.623,
       "acceptRate": 1,
       "rank": 4
     }
   },
   "committed": true,
   "verdict": "ACCEPT",
-  "totalDelta": 0.18,
-  "committedAt": "2026-12-27T04:17:35.022Z"
+  "totalDelta": 0.94,
+  "committedAt": "2026-12-27T05:03:53.066Z"
 }

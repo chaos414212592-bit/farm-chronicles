@@ -1,9 +1,9 @@
 // 村容整洁度评分与季末村容评比引擎（1965–1978 江淮新村建设）
 // 四大维度各 25 分，满分 100：
-//   1. 道路连通与铺装（25 分）
-//   2. 生活与卫生分区（25 分，含民房靠食堂加分、畜圈距民房 ≥6m 卫生加分）
-//   3. 公共配套与水渠绿化（25 分）
-//   4. 工坊与生产秩序（25 分）
+//   1. 道路连通与铺装（25 分：临路连通 11 + 路网规模 5 + 青石主街 5 + 田垄阡陌 4）
+//   2. 生活与卫生分区（25 分：食堂覆盖 8 + 活水/机井便利 2 + 畜圈卫生距离 ≥6m 10 + 民房品质 5）
+//   3. 公共配套与水渠绿化（25 分：队部/粮仓 10 + 古渠绕村绿化 6 + 公共科教生态 5 + 配套多样性 4）
+//   4. 工坊与生产秩序（25 分：工坊加工链 11 + 晒谷农机与成片熟田 5 + 粮安秩序 5 + 士气安康 4）
 // 四档评级：待整治(<45) → 整洁村(45+) → 卫生模范村(70+) → 江淮红旗新村(88+)
 
 import { BUILDING_CATALOG } from '../data/buildingCatalog.js';
@@ -135,25 +135,38 @@ export function evaluateVillageScore(state) {
   const roads = Array.isArray(state && state.roads) ? state.roads : [];
   const villagers = Array.isArray(state && state.villagers) ? state.villagers : [];
   const unlocked = tiles.filter((t) => t && t.fog === 'unlocked');
+  const unlockedFields = unlocked.filter((t) => t.kind === 'field');
+  const canalOpen = unlocked.some((t) => t.kind === 'canal');
+  const hasWell = unlocked.some((t) => t.kind === 'well');
+  const hasResearch = unlocked.some((t) => t.kind === 'research');
+  const hasOutpost = unlocked.some((t) => t.kind === 'outpost');
 
   // ===== 维度 1：道路连通与铺装（25 分）=====
+  // 兼顾院落临路、主街青石铺装，以及江淮村落特有的成片熟田与水渠阡陌整洁度
   const villageBuildings = unlocked.filter((t) => t.kind !== 'canal');
   const connectedCount = villageBuildings.filter((t) => isTileNearRoad(t, roads)).length;
   const connectedRatio = villageBuildings.length > 0 ? connectedCount / villageBuildings.length : 0;
   const totalRoads = roads.length;
   const stoneRoads = roads.filter((r) => r && r.kind === 'stone').length;
 
-  const roadConnPts = Math.min(14, Math.round(connectedRatio * 14));
+  const roadConnPts = totalRoads > 0
+    ? Math.min(11, Math.round(connectedRatio * 8) + Math.min(3, Math.floor(connectedCount / 2)))
+    : 0;
   const roadScalePts = Math.min(5, Math.floor(totalRoads / 5));
-  const stoneRatio = totalRoads > 0 ? stoneRoads / Math.max(10, totalRoads) : 0;
-  const roadStonePts = Math.min(6, Math.round(stoneRatio * 6));
-  const roadsScore = Math.min(25, roadConnPts + roadScalePts + roadStonePts);
+  const roadStonePts = Math.min(5, Math.round((Math.min(stoneRoads, 12) / 12) * 5));
+  const fieldOrderPts = unlockedFields.length >= 3
+    ? Math.min(4, (unlockedFields.length >= 4 ? 2 : 1) + (canalOpen ? 2 : 0))
+    : 0;
+  const roadsScore = Math.min(25, roadConnPts + roadScalePts + roadStonePts + fieldOrderPts);
+  const roadsDetail = `临路 ${roadConnPts}/11 · 路网 ${roadScalePts}/5 · 青石 ${roadStonePts}/5 · 阡陌 ${fieldOrderPts}/4`;
 
-  let roadsTip = '青石主街贯通全村，路网整洁有序！';
-  if (connectedRatio < 0.75) {
+  let roadsTip = '青石主街贯通全村、田垄阡陌整齐，路网典范！';
+  if (unlockedFields.length < 3) {
+    roadsTip = '开垦第 3 块以上成片熟田并疏通古渠，可形成整洁田垄阡陌（最高 +4 分）';
+  } else if (stoneRoads < 12) {
+    roadsTip = `将主干村道升级为青石板路（当前 ${stoneRoads}/12 格）可拿满 5 分铺装分`;
+  } else if (connectedRatio < 0.75) {
     roadsTip = `当前 ${connectedCount}/${villageBuildings.length} 座建筑临路，用土路或石板路串联院落可提分`;
-  } else if (stoneRoads < 8) {
-    roadsTip = `将主干土路升级为青石板路（当前 ${stoneRoads} 格）可拿满铺装分`;
   } else if (totalRoads < 25) {
     roadsTip = `继续拓展村道网络（${totalRoads}/25 格）可拿满路网规模分`;
   }
@@ -178,8 +191,11 @@ export function evaluateVillageScore(state) {
   let canteenPts = 0;
   if (canteens.length > 0) {
     const coverRatio = dorms.length > 0 ? dormsNearCanteen / dorms.length : 1;
-    canteenPts = Math.min(10, 4 + Math.round(coverRatio * 6));
+    canteenPts = Math.min(8, 3 + Math.round(coverRatio * 5));
   }
+
+  // 江淮村居用水便利：活水古渠绕村浆洗便利 (+1)，电灌机井饮水卫生 (+1)
+  const waterConvPts = (canalOpen ? 1 : 0) + (hasWell ? 1 : 0);
 
   let hygieneViolations = 0;
   if (livestocks.length > 0 && dorms.length > 0) {
@@ -200,59 +216,84 @@ export function evaluateVillageScore(state) {
     ? dorms.reduce((sum, d) => sum + getTileLevel(state, d), 0) / dorms.length
     : 0;
   const housingPts = dorms.length > 0
-    ? Math.min(5, Math.round(avgDormLv * 1.5 + (dorms.length >= 2 ? 1 : 0)))
+    ? Math.min(5, Math.round(avgDormLv * 1.5 + (dorms.length >= 2 ? 1 : 0) + (dorms.length >= 3 ? 0.5 : 0)))
     : 0;
 
-  const livingScore = Math.min(25, canteenPts + hygienePts + housingPts);
+  const livingScore = Math.min(25, canteenPts + waterConvPts + hygienePts + housingPts);
+  const livingDetail = `食堂 ${canteenPts}/8 · 用水 ${waterConvPts}/2 · 卫生 ${hygienePts}/10 · 民房 ${housingPts}/5`;
 
-  let livingTip = '食堂临民房、畜圈远住户，生活卫生分区典范！';
+  let livingTip = '食堂临民房、渠井水便、畜圈远住户，生活卫生分区典范！';
   if (hygieneViolations > 0) {
     livingTip = `有 ${hygieneViolations} 座畜圈距社员民房不足 6m，建议免费搬迁拉开卫生距离`;
+  } else if (livestocks.length === 0) {
+    livingTip = '在距民房 ≥6m 处合理规划集体畜圈可获满额卫生分区 10 分';
   } else if (canteens.length === 0) {
     livingTip = '建造「大队食堂」并靠近社员民房（14m 内），既提村容又加速体力恢复 +25%';
   } else if (dormsNearCanteen < dorms.length) {
     livingTip = `尚有 ${dorms.length - dormsNearCanteen} 座民房未享食堂热饭覆盖，可调整布局`;
-  } else if (livestocks.length === 0) {
-    livingTip = '在距民房 ≥6m 处合理规划集体畜圈可获满额卫生分区加分';
+  } else if (waterConvPts < 2) {
+    livingTip = '疏通古渠并加建电灌机井，可拿满 2 分村居用水便利分';
   } else if (housingPts < 5) {
-    livingTip = '升级社员民房至青砖瓦房/二层新村小楼可拿满人居加分';
+    livingTip = '扩建第 3 院或升级社员民房至青砖瓦房/二层新村小楼可拿满人居加分';
   }
 
   // ===== 维度 3：公共配套与水渠绿化（25 分）=====
   const hq = unlocked.find((t) => t.kind === 'hq');
   const hqLv = hq ? getTileLevel(state, hq) : 0;
-  const hqPts = hqLv >= 3 ? 7 : hqLv === 2 ? 5 : hqLv === 1 ? 3 : 0;
+  const hqPts = hqLv >= 3 ? 6 : hqLv === 2 ? 4 : hqLv === 1 ? 3 : 0;
 
   const granaries = unlocked.filter((t) => t.kind === 'granary');
   const maxGranaryLv = granaries.reduce((m, g) => Math.max(m, getTileLevel(state, g)), 0);
   const granaryPts = granaries.length > 0
-    ? Math.min(5, 3 + (granaries.length >= 2 ? 1 : 0) + (maxGranaryLv >= 2 ? 1 : 0))
+    ? Math.min(4, 2 + (granaries.length >= 2 || maxGranaryLv >= 2 ? 1 : 0) + (maxGranaryLv >= 3 || (granaries.length >= 2 && maxGranaryLv >= 2) ? 1 : 0))
     : 0;
 
-  const canalOpen = unlocked.some((t) => t.kind === 'canal');
+  // 清溪绕村绿化景观：通水古渠直接 +6 分
   const canalPts = canalOpen ? 6 : 0;
 
-  const hasWell = unlocked.some((t) => t.kind === 'well');
-  const hasResearch = unlocked.some((t) => t.kind === 'research');
   const hasGreenPlot = unlocked.some((t) => t.kind === 'self_plot' || t.soilType === 'terrace' || t.soilType === 'paddy');
-  const facilityPts = (hasWell ? 3 : 0) + (hasResearch ? 2 : 0) + (hasGreenPlot ? 2 : 0);
+  const facilityPts = (hasWell ? 2 : 0) + (hasResearch ? 2 : 0) + (hasGreenPlot ? 1 : 0);
 
-  const publicScore = Math.min(25, hqPts + granaryPts + canalPts + facilityPts);
+  // 多类配套建筑多样性：统计除古渠与农田外的已建成建筑种类（开局自带队部/粮仓/民房 3 类，新增每类递进加分，上限 4 分）
+  const facilityKinds = new Set(unlocked.filter((t) => t.kind !== 'canal' && t.kind !== 'field').map((t) => t.kind));
+  const extraFacilityKinds = Math.max(0, facilityKinds.size - 3);
+  const diversityPts = extraFacilityKinds >= 6
+    ? 4
+    : extraFacilityKinds >= 4
+      ? 3
+      : extraFacilityKinds >= 2
+        ? 2
+        : extraFacilityKinds >= 1
+          ? 1
+          : 0;
 
-  let publicTip = '古渠清流、机井农技与队部配套样样齐全！';
+  const publicScore = Math.min(25, hqPts + granaryPts + canalPts + facilityPts + diversityPts);
+  const publicDetail = `队仓 ${hqPts + granaryPts}/10 · 古渠 ${canalPts}/6 · 科教生态 ${facilityPts}/5 · 配套多样 ${diversityPts}/4`;
+
+  let publicTip = '古渠清流、机井农技与多元配套样样齐全！';
   if (!canalOpen) {
-    publicTip = '疏通「淤塞古渠水闸」通水绕村可直接 +6 分，并助力临渠水田增产 +8%';
-  } else if (!hasWell || !hasResearch) {
-    publicTip = '补建电灌机井或赤脚农技站可完善公共水利与科教配套';
-  } else if (hqLv < 3) {
-    publicTip = '升级村口大队部与粮仓外观等级可冲击公共配套满分';
+    publicTip = '疏通「淤塞古渠水闸」通水绕村可直接 +6 绿化分与 +1 用水分，并助力临渠水田增产 +8%';
+  } else if (extraFacilityKinds < 6) {
+    publicTip = `已拓展 ${extraFacilityKinds}/6 类新增村落配套（畜圈/农技站/工坊/水井/驿棚/食堂等），补齐建筑多样性可拿满 4 分`;
+  } else if (!hasWell || !hasResearch || !hasGreenPlot) {
+    publicTip = '补建电灌机井、赤脚农技站或水田/梯田/自留地可完善水利生态配套';
+  } else if (hqPts + granaryPts < 10) {
+    publicTip = '升级村口大队部与扩建/升级粮仓可冲击公共配套满分';
   }
 
   // ===== 维度 4：工坊与生产秩序（25 分）=====
   const workshopTypes = new Set(unlocked.filter((t) => WORKSHOP_KINDS.includes(t.kind)).map((t) => t.kind));
-  const workshopPts = Math.min(12, workshopTypes.size * 4);
+  const workshopPts = workshopTypes.size >= 3
+    ? 11
+    : workshopTypes.size === 2
+      ? 8
+      : workshopTypes.size === 1
+        ? 5
+        : 0;
+
   const hasThreshing = unlocked.some((t) => t.kind === 'threshing');
-  const threshingPts = hasThreshing ? 4 : 0;
+  const fieldScalePts = unlockedFields.length >= 3 ? 1 : 0;
+  const agriOrderPts = (hasThreshing ? 2 : 0) + (hasOutpost ? 2 : 0) + fieldScalePts;
 
   const warnLine = (state && state.grainWarningLine) || 300;
   const grain = (state && state.grain) || 0;
@@ -263,13 +304,16 @@ export function evaluateVillageScore(state) {
   const sickCount = villagers.filter((v) => (v.sickTerms || 0) > 0).length;
   const orderPts = morale >= 70 && sickCount === 0 ? 4 : morale >= 50 ? 2 : 0;
 
-  const prodScore = Math.min(25, workshopPts + threshingPts + foodPts + orderPts);
+  const prodScore = Math.min(25, workshopPts + agriOrderPts + foodPts + orderPts);
+  const prodDetail = `工坊 ${workshopPts}/11 · 农机田场 ${agriOrderPts}/5 · 粮安 ${foodPts}/5 · 秩序 ${orderPts}/4`;
 
   let prodTip = '工坊齐备、仓廪充实、社员齐心，生产秩序井然！';
   if (workshopTypes.size < 3) {
-    prodTip = `已建成 ${workshopTypes.size}/3 类集体工坊（磨坊/榨油坊/竹编社），补齐加工链每类 +4 分`;
-  } else if (!hasThreshing) {
-    prodTip = '建造「晒谷石碾场」规范晾晒秩序可 +4 分';
+    prodTip = `已建成 ${workshopTypes.size}/3 类集体工坊（磨坊/榨油坊/竹编社），补齐加工链可拿满 11 分`;
+  } else if (!hasThreshing || !hasOutpost) {
+    prodTip = '配齐「晒谷石碾场」与「农机驿棚」规范晾晒农机秩序可各 +2 分';
+  } else if (fieldScalePts < 1) {
+    prodTip = '开垦至 3 块以上成片熟田可拿满耕作规模分';
   } else if (foodPts < 5) {
     prodTip = '保持余粮在警戒线以上、杜绝断粮可拿满粮安秩序分';
   } else if (orderPts < 4) {
@@ -296,10 +340,10 @@ export function evaluateVillageScore(state) {
     migrationBonus: tierObj.migrationBonus,
     reward: tierObj.reward,
     breakdown: [
-      { id: 'roads', label: '道路连通与铺装', score: roadsScore, max: 25, tip: roadsTip },
-      { id: 'living', label: '生活与卫生分区', score: livingScore, max: 25, tip: livingTip },
-      { id: 'public', label: '公共配套与水渠绿化', score: publicScore, max: 25, tip: publicTip },
-      { id: 'production', label: '工坊与生产秩序', score: prodScore, max: 25, tip: prodTip }
+      { id: 'roads', label: '道路连通与铺装', score: roadsScore, max: 25, detail: roadsDetail, tip: roadsTip },
+      { id: 'living', label: '生活与卫生分区', score: livingScore, max: 25, detail: livingDetail, tip: livingTip },
+      { id: 'public', label: '公共配套与水渠绿化', score: publicScore, max: 25, detail: publicDetail, tip: publicTip },
+      { id: 'production', label: '工坊与生产秩序', score: prodScore, max: 25, detail: prodDetail, tip: prodTip }
     ],
     canteenDormBonusMap,
     canalPaddyBonusMap,
@@ -311,7 +355,12 @@ export function evaluateVillageScore(state) {
       dormsNearCanteen,
       dormsTotal: dorms.length,
       hygieneViolations,
-      workshopTypeCount: workshopTypes.size
+      workshopTypeCount: workshopTypes.size,
+      fieldCount: unlockedFields.length,
+      canalOpen,
+      facilityKindCount: facilityKinds.size,
+      extraFacilityKinds,
+      canalPaddyCount: Object.keys(canalPaddyBonusMap).length
     }
   };
 }

@@ -111,7 +111,8 @@ export function getP1PanelKey(state, tab = 'processing', mobile = false) {
     workshopsKey,
     autoKey,
     vSummary.score,
-    vSummary.reviewCount
+    vSummary.reviewCount,
+    vSummary.stats ? `${vSummary.stats.canalOpen ? 1 : 0}:${vSummary.stats.facilityKindCount || 0}:${vSummary.stats.fieldCount || 0}:${vSummary.stats.stoneRoads || 0}` : ''
   ].join('|');
 }
 
@@ -320,15 +321,20 @@ function renderVillageScoreTab(state) {
                 <span class="p1-dim-val tabular">${b.score} / ${b.max}</span>
               </div>
               <div class="p1-dim-bar"><i style="width:${pct}%"></i></div>
-              <p class="p1-dim-tip">${esc(b.tip)}</p>
+              ${b.detail ? `<p class="p1-dim-tip tabular">构成：${esc(b.detail)}</p>` : ''}
+              <p class="p1-dim-tip">建议：${esc(b.tip)}</p>
             </article>`;
         }).join('')}
       </div>
 
+      <div class="p1-subhead">村落邻接与风貌要点</div>
       <div class="p1-synergy-box">
         <div class="p1-syn-item"><span>大队食堂覆盖民房</span><strong class="tabular">${coveredDorms}/${totalDorms} 院（体力恢复 +25%）</strong></div>
         <div class="p1-syn-item"><span>临活水古渠水田</span><strong class="tabular">${canalPaddies} 块（稻作增产 +8%）</strong></div>
         <div class="p1-syn-item"><span>畜圈卫生违章（&lt;6m）</span><strong class="tabular">${summary.stats.hygieneViolations} 处</strong></div>
+        <div class="p1-syn-item"><span>古渠活水绕村</span><strong class="tabular">${summary.stats.canalOpen ? '已通水（+6绿化/+1用水）' : '待疏通（通水+7分）'}</strong></div>
+        <div class="p1-syn-item"><span>配套建筑多样性</span><strong class="tabular">${summary.stats.facilityKindCount || 0} 类（新增 ${summary.stats.extraFacilityKinds || 0}/6）</strong></div>
+        <div class="p1-syn-item"><span>成片熟田与青石街</span><strong class="tabular">${summary.stats.fieldCount || 0} 块田 · 青石 ${summary.stats.stoneRoads || 0}/12 格</strong></div>
       </div>
 
       ${summary.history.length > 0 ? `

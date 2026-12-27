@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T04:17:35.024Z",
+  "updatedAt": "2026-12-27T05:03:53.071Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -791,7 +791,7 @@
       "title": "作物（5 种）与科技树（6 项）具备向 S2 时代延展空间",
       "perspective": "player",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "low",
       "expectedGain": 1.42,
       "riskCost": 1.5,
@@ -815,7 +815,9 @@
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "evaluator"
+      "source": "evaluator",
+      "completedRound": 4,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "perf_css_size",
@@ -944,7 +946,7 @@
       "title": "390×844 竖屏初始机位下左上「劳累·一键休整」与大队部 3D 标签轻微重叠",
       "perspective": "visual",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "low",
       "expectedGain": 0.5,
       "riskCost": 1.5,
@@ -967,7 +969,229 @@
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
-      "source": "evaluator"
+      "source": "evaluator",
+      "completedRound": 4,
+      "lastOutcome": "ACCEPT"
+    },
+    {
+      "id": "evo-perf-03",
+      "title": "精简 CSS 样式表产物（188 KB 压至 <=130 KB，去重媒体查询与合并公共样式）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "done",
+      "severity": "high",
+      "expectedGain": 4.2,
+      "riskCost": 1.1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:perf"
+      ],
+      "filesHint": [
+        "src/styles/hud.css",
+        "src/styles/sheets.css",
+        "src/styles/p1.css",
+        "src/styles/p2.css",
+        "src/styles/orders.css"
+      ],
+      "rationale": "当前 dist CSS 达 188.44 KB，在 engineering_perf 损失 0.58 分且拖慢移动端样式解析；清理未用死规则、合并重复阴影/卡片/移动端断点可压至 <=130 KB 拿满 1.5/1.5 分并降低 gzip。",
+      "acceptanceCriteria": [
+        "dist CSS 体积 <= 130 KB 且视觉布局零回退",
+        "1280x720 与 390x844 实拍视觉零瑕疵",
+        "npm test 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 1,
+      "lastTouchedRound": 6,
+      "source": "review-panel",
+      "completedRound": 6,
+      "lastOutcome": "ACCEPT"
+    },
+    {
+      "id": "evo-balance-03",
+      "title": "村容评分与建筑邻接体验校准（稳健/轻度流均分 >=65，玩法平衡冲顶 30/30）",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "done",
+      "severity": "medium",
+      "expectedGain": 3.4,
+      "riskCost": 1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:balance"
+      ],
+      "filesHint": [
+        "src/engine/villageScore.js",
+        "src/ui/p1Views.js",
+        "tests/p1Systems.test.js"
+      ],
+      "rationale": "目前玩法平衡 29.97/30，唯一未满项为村容评分（全策略均 63 vs 65 阈值）；优化古渠/绿篱/民房自然聚落加分与摆放提示，让普通玩家无需刻意铺满路也能合理达成 65+ 村容并冲顶 30/30。",
+      "acceptanceCriteria": [
+        "无头 AI 全策略村容均分 >= 65 且 100% 胜率/0 返销粮保持稳定",
+        "p1Systems.test.js 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 1,
+      "lastTouchedRound": 6,
+      "source": "review-panel",
+      "completedRound": 6,
+      "lastOutcome": "ACCEPT"
+    },
+    {
+      "id": "evo-perf-04",
+      "title": "3D 人物与动画模块按职责拆分（VillagerModels3D + VillagerAnimator 降至 <1800 行/<85 KB）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.8,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:perf"
+      ],
+      "filesHint": [
+        "src/world3d/VillagerModels3D.js",
+        "src/world3d/VillagerAnimator.js",
+        "src/world3d/villager/"
+      ],
+      "rationale": "VillagerModels3D.js (3066行/108KB) 与 VillagerAnimator.js (2284行/79KB) 超出模块健康阈值；按共享材质/几何、服装配件、步态通勤与骨骼曲线拆分，保持导出接口 100% 兼容且不触发共享材质释放。",
+      "acceptanceCriteria": [
+        "两个文件均 <= 1700 行且 <= 80 KB",
+        "villagerModels / villagerAnimator / workParticles 单测全绿",
+        "严格保留 SkinnedMesh/contactShadow/LOD 与共享材质护栏"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel"
+    },
+    {
+      "id": "evo-perf-05",
+      "title": "3D 建筑与地形模块按职责拆分（BuildingModels + TerrainAndFoliage 降至 <1800 行/<85 KB）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 4.8,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:perf"
+      ],
+      "filesHint": [
+        "src/world3d/BuildingModels.js",
+        "src/world3d/TerrainAndFoliage.js",
+        "src/world3d/buildings/",
+        "src/world3d/terrain/"
+      ],
+      "rationale": "BuildingModels.js (2353行/102KB) 与 TerrainAndFoliage.js (2281行/83KB) 超出模块健康阈值；按地标建筑、农田工坊、地形沙盘与林木植被拆分独立子模块，消除大文件拖累。",
+      "acceptanceCriteria": [
+        "两个文件均 <= 1700 行且 <= 80 KB",
+        "所有 3D 模型构建与 foliageVisuals 测试全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel"
+    },
+    {
+      "id": "evo-perf-06",
+      "title": "核心引擎、主控 UI 与仿真引擎模块化拆分（Engine3D + app + simulation 超大模块清零）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "high",
+      "expectedGain": 5.2,
+      "riskCost": 1.7,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "perf"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:perf"
+      ],
+      "filesHint": [
+        "src/world3d/Engine3D.js",
+        "src/ui/app.js",
+        "src/engine/simulation.js",
+        "src/world3d/engine/",
+        "src/ui/controllers/",
+        "src/engine/sim/"
+      ],
+      "rationale": "将剩余 3 个超大文件（Engine3D.js 3260行、app.js 2367行、simulation.js 2140行）按职责拆出交互拾取/相机/环境渲染、抽屉控制器、建筑与节气结算子模块，使超大模块归零拿满 moduleHealth 6/6。",
+      "acceptanceCriteria": [
+        "src 下 0 个文件超过 1800 行或 85 KB",
+        "shadowMap.autoUpdate=false 与全部单测全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel"
+    },
+    {
+      "id": "evo-player-05",
+      "title": "S2 时代 3 大可建造新地标实装（自由集市摊位 / 社办砖瓦窑 / 拖拉机农机站，蓝图 17->20）",
+      "perspective": "player",
+      "kind": "explore",
+      "status": "done",
+      "severity": "medium",
+      "expectedGain": 4.3,
+      "riskCost": 1.7,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:player"
+      ],
+      "filesHint": [
+        "src/data/buildingCatalog.js",
+        "src/world3d/buildings/s2Buildings.js",
+        "src/world3d/BuildingModels.js",
+        "tests/era2Buildings.test.js",
+        "tests/simulation.test.js"
+      ],
+      "rationale": "新增 3 项具历史质感与真实光环/产出收益的新蓝图（自由集市摊位、社办砖瓦窑、拖拉机农机站）及其精致 3D 沙盘模型，使可建造蓝图达 20/20 拿满建筑深度分。",
+      "acceptanceCriteria": [
+        "BUILDABLE_IDS 达 20 项并均有独立 3D 模型与光环/施工规则",
+        "simulation.test.js 与 era2Buildings.test.js 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 1,
+      "lastTouchedRound": 6,
+      "source": "review-panel",
+      "completedRound": 6,
+      "lastOutcome": "ACCEPT"
     }
   ]
 }

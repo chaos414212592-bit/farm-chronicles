@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { getEntityWorldPos, getTerrainHeight, createOrganicCanopyGeometry } from './TerrainAndFoliage.js';
 import { getTileWorkers, getIdleVillagers, hasTech } from '../engine/simulation.js';
 import { createSculptedVillager3D } from './VillagerModels3D.js';
+import {
+  buildMarketStallMesh,
+  buildBrickKilnMesh,
+  buildTractorStationMesh,
+  addS2GhostMeshes
+} from './buildings/s2Buildings.js';
 
 // 通用辅助：双坡人字瓦顶（带出檐与屋脊）
 function createGableRoof(w, h, d, roofMat, gableMat) {
@@ -1769,7 +1775,12 @@ function buildPreviewSite(mats, tile, fp = {}) {
   }
   if (tile.kind === 'canal') {
     addShadowMesh(upper, new THREE.BoxGeometry(Math.min(4.6, siteW - 0.8), 0.95, Math.min(2.8, siteD - 1.0)), mats.stoneWall, 0, 0.52, 0);
-  } else if (tile.kind === 'research' || tile.kind === 'outpost') {
+  } else if (
+    tile.kind === 'research' ||
+    tile.kind === 'outpost' ||
+    tile.kind === 'brick_kiln' ||
+    tile.kind === 'tractor_station'
+  ) {
     const spanX = hw - 0.8;
     const spanZ = hd - 0.8;
     for (const px of [-spanX, 0, spanX]) {
@@ -2073,6 +2084,8 @@ export function buildGhostGroup(catalogItem, mats) {
     addGhost(new THREE.BoxGeometry(w - 0.4, 0.26, d - 0.4), 0, 0.13, 0);
     addGhost(new THREE.BoxGeometry(3.4, 2.1, 2.8), -1.7, 1.25, -0.6);
     addGhost(new THREE.CylinderGeometry(1.0, 1.0, 2.8, 12), 1.75, 1.65, -0.55);
+  } else if (addS2GhostMeshes(kind, addGhost)) {
+    // S2 时代地标虚影由 buildings/s2Buildings.js 构建
   } else {
     addGhost(new THREE.BoxGeometry(w - 0.4, 1.6, d - 0.4), 0, 0.8, 0);
   }
@@ -2149,6 +2162,15 @@ export function buildNodeGroup(tile, state, mats, isSelected, animRefs) {
     workerBaseY = 0.34;
   } else if (tile.kind === 'canteen') {
     body = buildCanteen(mats, animRefs, fp);
+    workerBaseY = 0.38;
+  } else if (tile.kind === 'market_stall') {
+    body = buildMarketStallMesh(mats, animRefs, fp);
+    workerBaseY = 0.34;
+  } else if (tile.kind === 'brick_kiln') {
+    body = buildBrickKilnMesh(mats, animRefs, fp);
+    workerBaseY = 0.38;
+  } else if (tile.kind === 'tractor_station') {
+    body = buildTractorStationMesh(mats, animRefs, fp);
     workerBaseY = 0.38;
   } else {
     body = buildOutpost(mats, state, fp);

@@ -1,4 +1,4 @@
-// 自由建造图鉴目录（19 项定义：2 项初始核心地标 + 17 项可建造蓝图）
+// 自由建造图鉴目录（22 项定义：2 项初始核心地标 + 20 项可建造蓝图）
 
 export const BUILDING_CATEGORIES = [
   { id: 'all', label: '全部' },
@@ -495,6 +495,92 @@ export const BUILDING_CATALOG = {
       label: '14m内民房体力恢复 +25% · 村容加分'
     },
     desc: '大锅灶热饭暖人心：14m 内相邻社员民房体力恢复加速 +25%，并提升村容卫生分区评分；瞬间落成'
+  },
+  market_stall: {
+    id: 'market_stall',
+    name: '自由集市摊位',
+    kind: 'market_stall',
+    category: 'village',
+    w: 3,
+    d: 3,
+    maxCount: 4,
+    starterOnly: false,
+    movable: true,
+    demolishable: true,
+    enterable: false,
+    buildMode: 'instant',
+    costGrain: 60,
+    costWorkpoints: 45,
+    placementRule: 'flat',
+    unlock: { kind: 'fields', count: 3, label: '拥有3块熟田解锁集市摊位' },
+    maxWorkers: 2,
+    labelY: 3.8,
+    icon: 'abacus',
+    aura: {
+      radius: 14,
+      kind: 'market',
+      color: '#d46a2c',
+      label: '14m内工坊与农田工分收益 +10%'
+    },
+    desc: '联产承包后的青禾自由集市：双排蓝白布棚、粮袋竹筐与红纸招牌烟火气，提升 14m 内工坊与农田工分收益 +10%；瞬间落成'
+  },
+  brick_kiln: {
+    id: 'brick_kiln',
+    name: '社办砖瓦窑',
+    kind: 'brick_kiln',
+    category: 'prod',
+    w: 4,
+    d: 3,
+    maxCount: 3,
+    starterOnly: false,
+    movable: true,
+    demolishable: true,
+    enterable: false,
+    buildMode: 'construct',
+    costGrain: 75,
+    costWorkpoints: 55,
+    workRequired: 110,
+    placementRule: 'flat',
+    unlock: { kind: 'fields', count: 4, label: '拥有4块熟田解锁砖瓦窑' },
+    maxWorkers: 3,
+    labelY: 4.8,
+    icon: 'tab-build',
+    aura: {
+      radius: 16,
+      kind: 'kiln',
+      color: '#b44a2a',
+      label: '16m内建筑施工提速 +18%'
+    },
+    desc: '改革开放初期的社办砖瓦窑：厚重红砖拱顶马蹄窑烧制青砖红瓦，助力村落基建提速，16m 内建筑施工提速 +18%（需派社员施工落成）'
+  },
+  tractor_station: {
+    id: 'tractor_station',
+    name: '拖拉机农机站',
+    kind: 'tractor_station',
+    category: 'prod',
+    w: 4,
+    d: 4,
+    maxCount: 2,
+    starterOnly: false,
+    movable: true,
+    demolishable: true,
+    enterable: false,
+    buildMode: 'construct',
+    costGrain: 95,
+    costWorkpoints: 80,
+    workRequired: 130,
+    placementRule: 'flat',
+    unlock: { kind: 'fields', count: 4, label: '拥有4块熟田解锁农机站' },
+    maxWorkers: 2,
+    labelY: 5.0,
+    icon: 'tractor',
+    aura: {
+      radius: 18,
+      kind: 'tractor',
+      color: '#c43b2b',
+      label: '18m内农田长势与产粮 +12%'
+    },
+    desc: '青砖大木门农机棚与院坪「东方红」拖拉机：推进农田机耕联作，18m 内农田长势与产粮 +12%（需派社员施工落成）'
   }
 };
 
@@ -515,5 +601,8 @@ export const BUILDABLE_IDS = [
   'canteen',
   'threshing',
   'road_dirt',
-  'road_stone'
+  'road_stone',
+  'market_stall',
+  'brick_kiln',
+  'tractor_station'
 ];
