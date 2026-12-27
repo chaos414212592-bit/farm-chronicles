@@ -238,6 +238,48 @@ export const ORDER_TEMPLATES = [
   }
 ];
 
+// S1→S2 过渡经济作物公社订单（不改动 S1 既有 20 条模板）
+export const ERA_BRIDGE_ORDER_TEMPLATES = [
+  {
+    id: 'north_hill_tea_coop',
+    title: '北岭新茶供销',
+    issuer: '公社供销合作社',
+    text: '供销社按价收购江南绿茶，按价折记工分。',
+    req: { kind: 'crop', cropIds: ['tea'], base: 110, step: 10 },
+    reward: { workpoints: 0.45, reputation: 3 },
+    minYear: 1976,
+    eraBridge: 'S1_TO_S2',
+    duration: [4, 6],
+    weight: 2
+  },
+  {
+    id: 'rapeseed_oil_support',
+    title: '菜籽榨油支援',
+    issuer: '公社供销合作社',
+    text: '供销社收购江淮油菜支援榨油坊榨油。',
+    req: { kind: 'crop', cropIds: ['rapeseed'], base: 130, step: 10 },
+    reward: { workpoints: 0.44, reputation: 3 },
+    requiresTech: 'rapeseed_oil_breed',
+    eraBridge: 'S1_TO_S2',
+    duration: [4, 6],
+    weight: 2
+  },
+  {
+    id: 'upland_sweet_potato_delivery',
+    title: '旱作杂粮余粮交售',
+    issuer: '公社粮管所',
+    text: '粮管所收购抗旱红薯余粮，过秤记账。',
+    req: { kind: 'crop', cropIds: ['sweet_potato'], base: 150, step: 10 },
+    reward: { workpoints: 0.38, reputation: 3 },
+    minYear: 1976,
+    eraBridge: 'S1_TO_S2',
+    duration: [4, 6],
+    weight: 1.8
+  }
+];
+
+export const ALL_ORDER_TEMPLATES = [...ORDER_TEMPLATES, ...ERA_BRIDGE_ORDER_TEMPLATES];
+
 export const ORDER_KIND_LABELS = {
   grain: '口粮',
   crop: '作物',
@@ -250,5 +292,5 @@ export const ORDER_KIND_LABELS = {
 };
 
 export function getOrderTemplate(templateId) {
-  return ORDER_TEMPLATES.find((t) => t.id === templateId) || null;
+  return ALL_ORDER_TEMPLATES.find((t) => t.id === templateId) || null;
 }

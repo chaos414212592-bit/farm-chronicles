@@ -776,3 +776,148 @@ test('villageScore keeps bare/starter villages in low tier and scales smoothly a
   assert.match(html, /配套建筑多样性/);
   assert.match(html, /成片熟田与青石街/);
 });
+
+test('contract_responsibility grants +15% workshop processing workpoints and rapeseed activates oilYieldBonus safely', async () => {
+  const { CROPS } = await import('../src/data/crops.js');
+  const { harvestField } = await import('../src/engine/simulation.js');
+  const {
+    getContractProcessingBonus,
+    getRapeseedOilYieldBonus
+  } = await import('../src/engine/processing.js');
+
+  function makeOilPressState({ contractTech = false, plantRapeseed = false } = {}) {
+    const s = createInitialState();
+    s.grain = 1200;
+    s.manure = 10;
+    s.workpoints = 100;
+    s.seasonWorkpoints = 0;
+    if (contractTech) s.techs.push('contract_responsibility');
+    if (plantRapeseed) {
+      const f = s.tiles.find((t) => t.kind === 'field' && t.fog === 'unlocked');
+      f.cropId = 'rapeseed';
+    }
+    const mill = addUnlockedTile(s, { id: 'M_C', type: 'mill', kind: 'mill', worldX: -20, worldZ: 10 });
+    const press = addUnlockedTile(s, { id: 'O_C', type: 'oil_press', kind: 'oil_press', worldX: -28, worldZ: 10 });
+    mill.processInputLoaded = true;
+    mill.processProgress = PROCESSING_RECIPES.mill.workRequired - 1;
+    press.processInputLoaded = true;
+    press.processProgress = PROCESSING_RECIPES.oil_press.workRequired - 1;
+    assignVillager(s, 'v3', mill.id);
+    assignVillager(s, 'v6', press.id);
+    return { s, mill, press };
+  }
+
+  // 1) 未解锁联产承包、未种油菜：保持原有工分与出油量 100% 不变
+  const base = makeOilPressState({ contractTech: false, plantRapeseed: false });
+  assert.equal(getContractProcessingBonus(base.s), 0);
+  assert.equal(getRapeseedOilYieldBonus(base.s), 0);
+  const resBase = tickProcessingDay(base.s);
+  const baseMillOut = resBase.produced.find((e) => e.goodId === 'flour');
+  const baseOilOut = resBase.produced.find((e) => e.goodId === 'oil');
+  assert.equal(baseMillOut.amount, 25);
+  assert.equal(baseOilOut.amount, 15);
+  assert.equal(baseMillOut.workpoints, 1);
+  assert.equal(baseOilOut.workpoints, 2);
+  assert.equal(base.s.workpoints, 103);
+  assert.equal(base.s.seasonWorkpoints, 3);
+
+  // 2) 解锁联产承包 + 种有油菜：工坊产出工分 +15%（1.15 + 2.3 = 3.45），榨油坊兑现 oilYieldBonus (+25% -> 19斤)
+  const boosted = makeOilPressState({ contractTech: true, plantRapeseed: true });
+  assert.equal(getContractProcessingBonus(boosted.s), 0.15);
+  assert.equal(getRapeseedOilYieldBonus(boosted.s), CROPS.rapeseed.oilYieldBonus);
+  const resBoosted = tickProcessingDay(boosted.s);
+  const bMillOut = resBoosted.produced.find((e) => e.goodId === 'flour');
+  const bOilOut = resBoosted.produced.find((e) => e.goodId === 'oil');
+  assert.equal(bMillOut.amount, 25, 'rapeseed oilYieldBonus must not alter flour output');
+  assert.equal(bOilOut.amount, Math.round(15 * (1 + CROPS.rapeseed.oilYieldBonus)));
+  assert.equal(bMillOut.workpoints, 1.15);
+  assert.equal(bOilOut.workpoints, 2.3);
+  assert.ok(Math.abs(boosted.s.workpoints - 103.45) < 1e-6);
+  assert.ok(Math.abs(boosted.s.seasonWorkpoints - 3.45) < 1e-6);
+  assert.ok(boosted.s.recentFeedback.some((f) => f.type === 'process' && f.text.includes('菜籽+25%')));
+  assert.ok(boosted.s.recentFeedback.some((f) => f.type === 'process' && f.text.includes('工分+2.3')));
+
+  // 统购售卖亦享受联产承包 +15% 工分且无 NaN
+  const sellBase = sellProcessedGood(base.s, 'oil', 10);
+  const sellBoost = sellProcessedGood(boosted.s, 'oil', 10);
+  assert.equal(sellBase.workpoints, 15);
+  assert.equal(sellBoost.workpoints, Math.round(15 * 1.15));
+
+  // 3) 近期收获油菜同样激活 oilYieldBonus，过期后自动关闭，且对 NaN 脏数据免疫
+  const recent = createInitialState();
+  recent.grain = 1000;
+  recent.totalTermsElapsed = 10;
+  const f1 = recent.tiles.find((t) => t.kind === 'field' && t.fog === 'unlocked');
+  f1.cropId = 'rapeseed';
+  f1.fertility = 80;
+  f1.moisture = 80;
+  harvestField(recent, f1);
+  f1.cropId = null; // 收获后清田，仅依赖近期收获窗口
+  assert.equal(getRapeseedOilYieldBonus(recent), CROPS.rapeseed.oilYieldBonus);
+  recent.totalTermsElapsed = 20; // 超出窗口期
+  assert.equal(getRapeseedOilYieldBonus(recent), 0);
+
+  recent.processing.rapeseedTerm = Number.NaN;
+  ensureProcessingState(recent);
+  assert.equal(recent.processing.rapeseedTerm, null);
+  assert.equal(Number.isFinite(getRapeseedOilYieldBonus(recent)), true);
+});
+
+test('S1-to-S2 cash-crop commune orders gate on crop/era unlock and support generation, harvest tracking, and delivery', async () => {
+  const {
+    ORDER_TEMPLATES,
+    ERA_BRIDGE_ORDER_TEMPLATES,
+    getOrderTemplate
+  } = await import('../src/data/orders.js');
+  const {
+    isTemplateEligible,
+    createOrderFromTemplate,
+    generateOrder,
+    ensureOrdersState,
+    recordOrderHarvest
+  } = await import('../src/engine/orders.js');
+
+  assert.equal(ERA_BRIDGE_ORDER_TEMPLATES.length, 3);
+  const teaTpl = getOrderTemplate('north_hill_tea_coop');
+  const rapeTpl = getOrderTemplate('rapeseed_oil_support');
+  const spTpl = getOrderTemplate('upland_sweet_potato_delivery');
+  assert.ok(teaTpl && rapeTpl && spTpl);
+
+  // S1 开局（1965、无后期科技）绝不刷出，避免干扰 S1 三策略平衡
+  const s = createInitialState();
+  assert.equal(isTemplateEligible(s, teaTpl), false);
+  assert.equal(isTemplateEligible(s, rapeTpl), false);
+  assert.equal(isTemplateEligible(s, spTpl), false);
+
+  // 解锁油菜良种后，油菜订单即允许刷出；但茶/红薯过渡单仍需 Era 2 或 1976+
+  s.techs.push('rapeseed_oil_breed');
+  assert.equal(isTemplateEligible(s, rapeTpl), true);
+  assert.equal(isTemplateEligible(s, teaTpl), false);
+
+  // 解锁联产承包（进入 Era 2）后，3 条过渡订单全部解锁并可被 generateOrder 抽中
+  s.techs.push('contract_responsibility');
+  assert.equal(isTemplateEligible(s, teaTpl), true);
+  assert.equal(isTemplateEligible(s, spTpl), true);
+
+  const excludeBase = ORDER_TEMPLATES.map((t) => t.id);
+  const drawn = generateOrder(s, () => 0.1, excludeBase);
+  assert.ok(drawn && ERA_BRIDGE_ORDER_TEMPLATES.some((t) => t.id === drawn.templateId));
+
+  // 收获跟踪、存档重载保留与交付结算
+  const teaOrder = createOrderFromTemplate(s, teaTpl, () => 0.5);
+  s.orderBoard.orders = [teaOrder];
+  ensureOrdersState(s);
+  assert.equal(s.orderBoard.orders.length, 1);
+
+  s.grain = 900;
+  const wpBefore = s.workpoints;
+  const repBefore = s.reputation;
+  recordOrderHarvest(s, 'tea', teaOrder.req.amount + 20, 'B1');
+  assert.equal(getOrderProgress(s, teaOrder).deliverable, true);
+
+  const res = deliverOrder(s, teaOrder.id);
+  assert.equal(res.ok, true);
+  assert.equal(s.grain, 900 - teaOrder.req.amount);
+  assert.equal(s.workpoints, wpBefore + teaOrder.reward.workpoints);
+  assert.equal(s.reputation, repBefore + teaOrder.reward.reputation);
+});

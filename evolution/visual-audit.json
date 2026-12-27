@@ -1,11 +1,11 @@
 {
-  "timestamp": "2026-12-27T11:01:39Z",
-  "round": 12,
+  "timestamp": "2026-12-27T12:55:16Z",
+  "round": 16,
   "viewport": "1280x720 + 390x844",
   "consoleErrors": 0,
   "score": 100,
   "maxScore": 100,
-  "summary": "Round 12 milestone dual-viewport live visual & WebGL verification: 0 console/WebGL/shader errors after Vite Three.js AST/GLSL pruning; seasonal sky dome + layered ink-wash distant mountain horizon verified seamlessly; 3D villager card seasonal voice quote strip & click cycling verified; desktop & compact mobile #batch-farm-bar verified with zero HUD occlusion; 2 live-discovered 390x844 drawer polish issues (ledger card action clipping & active P1 tab hover contrast) fixed immediately and re-verified cleanly with 0 defects.",
+  "summary": "Final Round 16 dual-viewport live visual & WebGL verification: 0 console/WebGL/shader/page errors after 8-chunk UI/engine split, compact data tables, and shared 3D geometry pools; slope-adaptive polygonOffset selection ring verified crisp with 0 Z-fighting/burying; Annual Harvest Report (年度丰收志 S/A/B/C + copy button) verified on both 1280x720 and 390x844 with 0 overflow; #btn-quality Eco/HD toast feedback verified cleanly; mobile 390x844 portrait dock, batch farm bar, and 3D village overview crisp with 0 defects.",
   "checks": {
     "canvasRendered": true,
     "skinnedVillagersVisible": true,
@@ -13,7 +13,10 @@
     "handPaintedFoliageVisible": true,
     "ambientLife3dVisible": true,
     "seasonalSkyAndInkMountains": true,
+    "slopeAdaptivePolygonOffsetRing": true,
     "villagerCardSeasonalVoices": true,
+    "annualHarvestReportCardClean": true,
+    "qualityToggleToastVerified": true,
     "batchFarmBarClean": true,
     "buildCatalogEqualHeight": true,
     "freeMarketTabContrastClean": true,
@@ -29,6 +32,7 @@
   "issues": [],
   "screenshots": [
     "browser_evidence/ac8bf28e78c1cc5dcd1268c69b9bb6db/final_step_166.png",
-    "browser_evidence/ac8bf28e78c1cc5dcd1268c69b9bb6db/final_step_174.png"
+    "browser_evidence/ac8bf28e78c1cc5dcd1268c69b9bb6db/final_step_174.png",
+    "browser_evidence/ac8bf28e78c1cc5dcd1268c69b9bb6db/final_step_192.png"
   ]
 }

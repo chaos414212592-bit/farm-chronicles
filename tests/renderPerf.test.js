@@ -8,11 +8,18 @@ import * as THREE from 'three';
 import {
   FarmWorld3D,
   FAR_PANORAMA_DIST,
+  QUALITY_STORAGE_KEY,
+  ECO_DEEP_IDLE_MS,
   loadInteriorScenesModule,
   detectMobilePowerDevice,
   resolveInitialQualityMode,
   computeTargetFps
 } from '../src/world3d/Engine3D.js';
+import {
+  formatQualityModeFeedback,
+  notifyQualityModeChange,
+  createFeedbackController
+} from '../src/ui/controllers/feedbackController.js';
 import { createMaterialLibrary } from '../src/world3d/TextureFactory.js';
 import {
   buildHQ,
@@ -594,3 +601,330 @@ test('mobile cool & power-saving profile defaults to eco on mobile, throttles FP
   assert.match(hudCss, /body\.eco-mode[\s\S]*backdrop-filter:\s*none\s*!important/);
 });
 
+test('eco guardrails: detectMobilePowerDevice covers mobile UA, coarse+narrow touch, desktop, and error-safe fallbacks', () => {
+  assert.equal(detectMobilePowerDevice(null), false);
+  assert.equal(detectMobilePowerDevice(undefined), false);
+
+  // Mobile user agents always detected as mobile power devices
+  for (const ua of [
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)',
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile Safari/537.36',
+    'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)',
+    'Mozilla/5.0 (Linux; U; zh-CN) MicroMessenger/8.0.49'
+  ]) {
+    assert.equal(
+      detectMobilePowerDevice({ innerWidth: 1024, navigator: { userAgent: ua }, matchMedia: () => ({ matches: false }) }),
+      true,
+      `Expected mobile detection for UA: ${ua}`
+    );
+  }
+
+  // Coarse pointer + narrow viewport (<= 820px) detected even with generic UA
+  assert.equal(
+    detectMobilePowerDevice({
+      innerWidth: 820,
+      navigator: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' },
+      matchMedia: (q) => ({ matches: q === '(pointer: coarse)' })
+    }),
+    true
+  );
+
+  // Coarse pointer on wide screen (> 820px) with desktop UA stays desktop
+  assert.equal(
+    detectMobilePowerDevice({
+      innerWidth: 1280,
+      navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+      matchMedia: () => ({ matches: true })
+    }),
+    false
+  );
+
+  // Fine pointer on narrow desktop window stays desktop
+  assert.equal(
+    detectMobilePowerDevice({
+      innerWidth: 720,
+      navigator: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)' },
+      matchMedia: () => ({ matches: false })
+    }),
+    false
+  );
+
+  // Faulty matchMedia falls back safely to false
+  assert.equal(
+    detectMobilePowerDevice({
+      innerWidth: 390,
+      navigator: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' },
+      matchMedia: () => { throw new Error('blocked'); }
+    }),
+    false
+  );
+});
+
+test('eco guardrails: resolveInitialQualityMode defaults mobile to eco, desktop to hd, and honors localStorage overrides', () => {
+  const mkWin = ({ mobile, stored, throwStorage = false }) => ({
+    innerWidth: mobile ? 390 : 1440,
+    navigator: {
+      userAgent: mobile
+        ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Mobile'
+        : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Chrome/128.0'
+    },
+    matchMedia: () => ({ matches: mobile }),
+    localStorage: {
+      getItem(key) {
+        if (throwStorage) throw new Error('SecurityError');
+        return key === QUALITY_STORAGE_KEY ? stored : null;
+      }
+    }
+  });
+
+  // Defaults without stored pref
+  assert.equal(resolveInitialQualityMode(undefined, mkWin({ mobile: true, stored: null })), 'eco');
+  assert.equal(resolveInitialQualityMode(undefined, mkWin({ mobile: false, stored: null })), 'hd');
+
+  // localStorage override wins over device default
+  assert.equal(resolveInitialQualityMode(undefined, mkWin({ mobile: true, stored: 'hd' })), 'hd');
+  assert.equal(resolveInitialQualityMode(undefined, mkWin({ mobile: false, stored: 'eco' })), 'eco');
+
+  // Explicit storedMode argument overrides localStorage
+  assert.equal(resolveInitialQualityMode('eco', mkWin({ mobile: false, stored: 'hd' })), 'eco');
+  assert.equal(resolveInitialQualityMode('hd', mkWin({ mobile: true, stored: 'eco' })), 'hd');
+
+  // Invalid localStorage value or SecurityError falls back to device detection
+  assert.equal(resolveInitialQualityMode(null, mkWin({ mobile: true, stored: 'ultra' })), 'eco');
+  assert.equal(resolveInitialQualityMode(null, mkWin({ mobile: false, stored: 'ultra' })), 'hd');
+  assert.equal(resolveInitialQualityMode(null, mkWin({ mobile: true, throwStorage: true })), 'eco');
+  assert.equal(resolveInitialQualityMode(null, mkWin({ mobile: false, throwStorage: true })), 'hd');
+});
+
+test('eco guardrails: computeTargetFps locks all adaptive tiers including hidden, drawer, paused, eco idle/drag/deep-idle, and hd', () => {
+  // Hidden always halts rendering (0 FPS) regardless of other flags
+  assert.equal(computeTargetFps({ qualityMode: 'eco', hidden: true, cameraMoving: true, drawerOrModalOpen: true }), 0);
+  assert.equal(computeTargetFps({ qualityMode: 'hd', hidden: true, cameraMoving: true }), 0);
+
+  // Drawer or modal open drops to low frequency
+  assert.equal(computeTargetFps({ qualityMode: 'eco', drawerOrModalOpen: true }), 12);
+  assert.equal(computeTargetFps({ qualityMode: 'eco', drawerOrModalOpen: true, cameraMoving: true }), 12);
+  assert.equal(computeTargetFps({ qualityMode: 'hd', drawerOrModalOpen: true }), 24);
+
+  // Paused without camera motion drops frequency; dragging while paused stays responsive
+  assert.equal(computeTargetFps({ qualityMode: 'eco', paused: true, cameraMoving: false }), 15);
+  assert.equal(computeTargetFps({ qualityMode: 'hd', paused: true, cameraMoving: false }), 30);
+  assert.equal(computeTargetFps({ qualityMode: 'eco', paused: true, cameraMoving: true }), 45);
+  assert.equal(computeTargetFps({ qualityMode: 'hd', paused: true, cameraMoving: true }), 60);
+
+  // Active eco/hd modes
+  assert.equal(computeTargetFps({ qualityMode: 'eco', paused: false, cameraMoving: false }), 30);
+  assert.equal(computeTargetFps({ qualityMode: 'eco', paused: false, cameraMoving: true }), 45);
+  assert.equal(computeTargetFps({ qualityMode: 'eco', paused: false, cameraMoving: false, idleMs: ECO_DEEP_IDLE_MS }), 20);
+  assert.equal(computeTargetFps({ qualityMode: 'eco', paused: false, cameraMoving: true, idleMs: ECO_DEEP_IDLE_MS * 2 }), 45);
+  assert.equal(computeTargetFps({ qualityMode: 'hd', paused: false, cameraMoving: false }), 60);
+  assert.equal(computeTargetFps({ qualityMode: 'hd', paused: false, cameraMoving: true }), 60);
+  assert.equal(computeTargetFps(), 60);
+});
+
+test('eco guardrails: setQualityMode returns { mode, changed, maxDpr, targetFps }, enforces DPR/shadow/autoUpdate=false, and preserves 7-key budget stats', () => {
+  const host = createRenderHost({ dist: 36 });
+  host.qualityMode = 'hd';
+
+  let lastDpr = 0;
+  let resizeCalls = 0;
+  let shadowDisposeCalls = 0;
+  host.renderer.setPixelRatio = (dpr) => { lastDpr = dpr; };
+  host._onResize = () => { resizeCalls += 1; };
+  host.sunLight = {
+    shadow: {
+      mapSize: new THREE.Vector2(1024, 1024),
+      map: {
+        dispose() {
+          shadowDisposeCalls += 1;
+        }
+      }
+    }
+  };
+
+  const prevWindow = globalThis.window;
+  try {
+    globalThis.window = { devicePixelRatio: 3 };
+
+    const toEco = host.setQualityMode('eco');
+    assert.deepEqual(toEco, { mode: 'eco', changed: true, maxDpr: 1.15, targetFps: 30 });
+    assert.equal(lastDpr, 1.15, 'Eco mode must cap pixelRatio <= 1.15 on high-DPR mobile screens');
+    assert.equal(host.renderer.shadowMap.type, THREE.BasicShadowMap);
+    assert.equal(host.renderer.shadowMap.autoUpdate, false);
+    assert.equal(host.renderer.shadowMap.needsUpdate, true);
+    assert.equal(host.sunLight.shadow.mapSize.x, 512);
+    assert.equal(host.sunLight.shadow.mapSize.y, 512);
+    assert.equal(shadowDisposeCalls, 1);
+    assert.equal(resizeCalls, 1);
+
+    // Repeating same mode is a no-op with changed: false
+    const repeatEco = host.setQualityMode('eco');
+    assert.deepEqual(repeatEco, { mode: 'eco', changed: false, maxDpr: 1.15, targetFps: 30 });
+    assert.equal(resizeCalls, 1);
+
+    // Switching back to HD restores 1.5 DPR cap and 1024 PCFSoftShadowMap while keeping autoUpdate === false
+    const toHd = host.setQualityMode('hd');
+    assert.deepEqual(toHd, { mode: 'hd', changed: true, maxDpr: 1.5, targetFps: 60 });
+    assert.equal(lastDpr, 1.5);
+    assert.equal(host.renderer.shadowMap.type, THREE.PCFSoftShadowMap);
+    assert.equal(host.renderer.shadowMap.autoUpdate, false);
+    assert.equal(host.sunLight.shadow.mapSize.x, 1024);
+    assert.equal(host.sunLight.shadow.mapSize.y, 1024);
+    assert.equal(resizeCalls, 2);
+
+    // Budget diagnostic schema remains strictly 7 keys after quality switches
+    const stats = host.getRenderBudgetStats();
+    assert.deepEqual(Object.keys(stats).sort(), [
+      'calls',
+      'cameraDist',
+      'geometries',
+      'shadowAutoUpdate',
+      'textures',
+      'triangles',
+      'villagerCount'
+    ]);
+    assert.equal(stats.shadowAutoUpdate, false);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+
+  // Static constructor guardrails in Engine3D.js
+  const engineCode = readRepoFile('src/world3d/Engine3D.js');
+  assert.match(engineCode, /antialias:\s*!isEco/);
+  assert.match(engineCode, /isEco\s*\?\s*1\.15\s*:\s*1\.5/);
+  assert.match(engineCode, /isEco\s*\?\s*THREE\.BasicShadowMap\s*:\s*THREE\.PCFSoftShadowMap/);
+  assert.match(engineCode, /const shadowSize = isEco \? 512 : 1024/);
+  assert.match(engineCode, /shadowMap\.autoUpdate\s*=\s*false/);
+});
+
+test('eco guardrails: stationary eco mode stabilizes camera settle without 30/45 jitter and throttles long-idle micro-anim with zero allocations', () => {
+  const host = createRenderHost({ dist: 36 });
+  host.qualityMode = 'eco';
+  host._ecoIdleMs = 0;
+
+  // Residual sub-deadzone lerp tail & velocity in eco mode must be treated as settled (no 30<->45 jitter)
+  host.outdoorCam.tx = 0.02;
+  host.outdoorCam.targetTx = 0;
+  host.outdoorCam.yaw = 0.422;
+  host.outdoorCam.targetYaw = 0.42;
+  host.vel.tx = 0.01;
+  host.vel.yaw = 0.003;
+  assert.equal(host.isCameraActive(), false);
+
+  const smokeDts = [];
+  const weatherDts = [];
+  host._updateChimneySmoke = (_t, dt) => smokeDts.push(dt);
+  host._updateWeatherPoints = (_t, dt) => weatherDts.push(dt);
+
+  const baseCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-20, 0.2, 0),
+    new THREE.Vector3(0, 0.2, 5),
+    new THREE.Vector3(20, 0.2, 0)
+  ]);
+  const ptTargets = [];
+  host.canalCurve = {
+    getPointAt(u, target) {
+      ptTargets.push(target);
+      return baseCurve.getPointAt(u, target);
+    },
+    getTangentAt(u, target) {
+      return baseCurve.getTangentAt(u, target);
+    }
+  };
+  const duck = new THREE.Group();
+  duck.userData = { u: 0.25, speed: 0.015, lateral: 0, phase: 0 };
+  host.canalDucks = [duck];
+
+  // First settled eco frame snaps residual tail so pose stays rock-steady
+  host.renderFrame(0.1, 0.033);
+  assert.equal(host.outdoorCam.tx, 0);
+  assert.equal(host.outdoorCam.yaw, 0.42);
+  assert.equal(host.vel.tx, 0);
+  assert.equal(host.vel.yaw, 0);
+  assert.equal(host.isCameraActive(), false);
+  const settledPose = host.getCameraPoseSig();
+
+  // Advance into long stationary idle (>= ECO_DEEP_IDLE_MS)
+  host._ecoIdleMs = ECO_DEEP_IDLE_MS;
+  host._frameCount = 0;
+  smokeDts.length = 0;
+  weatherDts.length = 0;
+  ptTargets.length = 0;
+
+  for (let f = 1; f <= 8; f++) {
+    host.renderFrame(10 + f * 0.05, 0.05);
+    assert.equal(host.getCameraPoseSig(), settledPose, 'Stationary eco pose must stay jitter-free');
+  }
+
+  // Long eco idle updates micro-decor every 4th frame (2/8) with accumulated dt & zero scratch allocation
+  assert.equal(smokeDts.length, 2, 'Long eco idle should update smoke every 4th frame (2/8)');
+  assert.equal(weatherDts.length, 2, 'Long eco idle should update weather every 4th frame (2/8)');
+  assert.equal(ptTargets.length, 2, 'Long eco idle should sample canalDucks every 4th frame (2/8)');
+  assert.equal(ptTargets[0], ptTargets[1], 'canalDucks must reuse scratch Vector3 with zero allocation');
+  assert.ok(Math.abs(smokeDts[1] - 0.2) < 1e-6, `Expected accumulated dt=0.20, got ${smokeDts[1]}`);
+
+  // Pointer gesture immediately resets eco idle timer and wakes camera
+  host._pointerCount = 1;
+  assert.equal(host.isCameraActive(), true);
+  host.renderFrame(11, 0.033);
+  assert.equal(host._ecoIdleMs, 0);
+  assert.equal(host.renderer.shadowMap.autoUpdate, false);
+});
+
+test('eco guardrails: formatQualityModeFeedback and notifyQualityModeChange deliver exact Chinese copy and integrate with feedbackController', () => {
+  const ECO_MSG = '已切换省电画质：30帧自适应 · 关抗锯齿模糊，显著降温省电';
+  const HD_MSG = '已切换高清画质：60帧柔影细节，适合电脑大屏';
+
+  assert.equal(formatQualityModeFeedback('eco'), ECO_MSG);
+  assert.equal(formatQualityModeFeedback('hd'), HD_MSG);
+  assert.equal(formatQualityModeFeedback({ mode: 'eco', changed: true }), ECO_MSG);
+  assert.equal(formatQualityModeFeedback({ mode: 'hd', changed: true }), HD_MSG);
+
+  const received = [];
+  assert.equal(notifyQualityModeChange('eco', (msg) => received.push(msg)), ECO_MSG);
+  assert.equal(notifyQualityModeChange('hd', { showToast: (msg) => received.push(msg) }), HD_MSG);
+  assert.deepEqual(received, [ECO_MSG, HD_MSG]);
+
+  // Controller integration (mock timers so Node test exits immediately)
+  const prevSetTimeout = globalThis.setTimeout;
+  const prevClearTimeout = globalThis.clearTimeout;
+  const scheduled = [];
+  try {
+    globalThis.setTimeout = (fn, ms) => {
+      const id = scheduled.length + 1;
+      scheduled.push({ id, fn, ms });
+      return id;
+    };
+    globalThis.clearTimeout = () => {};
+
+    const state = {
+      grain: 100,
+      villagers: [{ id: 'v1' }],
+      workpoints: 20,
+      manure: 5,
+      redFlags: 0,
+      recentFeedback: [],
+      lastToast: ''
+    };
+    const ctrl = createFeedbackController({
+      getState: () => state,
+      getTileById: () => null,
+      getWorld3d: () => null,
+      getSafeBounds: () => ({ topSafeY: 80, bottomSafeY: 600 }),
+      renderHud: () => {},
+      projVec: new THREE.Vector3()
+    });
+
+    assert.equal(ctrl.notifyQualityModeChange('eco'), ECO_MSG);
+    assert.equal(state.lastToast, ECO_MSG);
+    assert.equal(ctrl.getToastState().toastVisible, true);
+
+    assert.equal(ctrl.notifyQualityModeChange('hd'), HD_MSG);
+    assert.equal(state.lastToast, HD_MSG);
+    assert.equal(ctrl.getToastState().toastSeq, 2);
+  } finally {
+    globalThis.setTimeout = prevSetTimeout;
+    globalThis.clearTimeout = prevClearTimeout;
+  }
+});

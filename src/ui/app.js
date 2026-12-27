@@ -727,11 +727,7 @@ document.addEventListener('click', (e) => {
         world3d.setQualityMode(qualityMode);
       }
       labelsDirty = true;
-      feedback.showToast(
-        qualityMode === 'eco'
-          ? '已切至「清凉省电」模式（30 FPS · 关闭毛玻璃 · 降功耗防发烫）'
-          : '已切至「高清流畅」模式（高帧率 · 柔和阴影 · 毛玻璃）'
-      );
+      feedback.notifyQualityModeChange(qualityMode);
       renderHud();
       return;
     case 'toggle-guide':

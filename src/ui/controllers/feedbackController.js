@@ -15,6 +15,19 @@ export function haptic(ms = 10) {
   }
 }
 
+export function formatQualityModeFeedback(mode) {
+  return (mode?.mode || mode) === 'eco'
+    ? '已切换省电画质：30帧自适应 · 关抗锯齿模糊，显著降温省电'
+    : '已切换高清画质：60帧柔影细节，适合电脑大屏';
+}
+
+export function notifyQualityModeChange(mode, target) {
+  const msg = formatQualityModeFeedback(mode);
+  if (typeof target === 'function') target(msg);
+  else target?.showToast?.(msg);
+  return msg;
+}
+
 export function createFeedbackController(ctx) {
   const initState = ctx.getState();
   let prevRes = {
@@ -264,6 +277,7 @@ export function createFeedbackController(ctx) {
     getResBump: () => resBump,
     getToastState: () => ({ toastVisible, toastTone, toastShake, toastSeq }),
     showToast,
+    notifyQualityModeChange: (mode) => notifyQualityModeChange(mode, showToast),
     syncToastFromState,
     triggerResBump,
     trackResourceChanges,

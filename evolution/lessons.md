@@ -68,3 +68,6 @@
 
 - **Round 15 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.00`，涉及任务：`evo-balance-08`(balance)、`evo-visual-12`(visual)、`evo-visual-10`(visual)）
   - 在视觉迭代轮次同步复用 buildingHelpers 共享几何池化 fieldMeshes，可在新增多种生态微动与 polygonOffset 的同时实现 world3d 净瘦身。
+
+- **Round 16 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+0.00`，涉及任务：`evo-player-13`(player)、`evo-perf-13`(perf)、`evo-balance-07`(balance)）
+  - 六轮(R11-R16)连续 6/6 ACCEPT 验证了「特性迭代 + 同轮无损瘦身/分包」双轨并行的稳定性：在交付 18 项玩法/视觉/兼容增强并新增 50 条单测的同时，总 gzip 反降 10.65KB、CSS 降 7.61KB、最大 JS chunk 压降 42%。

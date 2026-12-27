@@ -1,14 +1,14 @@
 {
-  "roundNumber": 15,
-  "plannedAt": "2026-12-27T12:12:12.453Z",
-  "mode": "balanced",
-  "requiresHumanReview": true,
+  "roundNumber": 16,
+  "plannedAt": "2026-12-27T12:27:37.865Z",
+  "mode": "exploit",
+  "requiresHumanReview": false,
   "humanCheckpointEvery": 3,
   "budget": {
     "batchSize": 3,
     "exploreRatio": 0.25,
-    "exploreQuota": 1,
-    "exploitQuota": 2
+    "exploreQuota": 0,
+    "exploitQuota": 3
   },
   "autoEvalFindingsMerged": {
     "addedCount": 0,
@@ -16,9 +16,60 @@
   },
   "selected": [
     {
-      "id": "evo-balance-08",
-      "title": "旧存档全版本向后兼容、Era1→Era2 时代传承全链路与 NaN 边界自愈护盾",
-      "perspective": "balance",
+      "id": "evo-player-13",
+      "title": "移动端省电/高清画质切换轻反馈与省电护栏全回归测试加固",
+      "perspective": "player",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.4,
+      "riskCost": 1,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:player"
+      ],
+      "filesHint": [
+        "src/world3d/Engine3D.js",
+        "src/ui/controllers/feedbackController.js",
+        "tests/renderPerf.test.js"
+      ],
+      "rationale": "切换省电/高清画质时通过 toast 明确告知当前帧率与阴影策略，细化移动端待机降帧保护，并固化省电模式核心护栏回归单测（保持 getRenderBudgetStats 精确 7 键）。",
+      "acceptanceCriteria": [
+        "省电模式默认 30fps/512阴影/pixelRatio<=1.15/autoUpdate=false 全项由单测锁死",
+        "getRenderBudgetStats 精确保持 7 键，切换画质有清晰中文反馈，npm test 全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel",
+      "score": 7.9299,
+      "scoreBreakdown": {
+        "ucbWeight": 1.6085,
+        "expectedGain": 3.4,
+        "riskCost": 1,
+        "valueRatio": 3.4,
+        "severityMult": 1,
+        "stalenessBoost": 1.45,
+        "antiRepeatFactor": 1,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-1-player",
+      "executionMode": "parallel"
+    },
+    {
+      "id": "evo-perf-13",
+      "title": "TerrainAndFoliage/BuildingModels/villagerGeometries 共享几何表与参数化去重瘦身",
+      "perspective": "perf",
       "kind": "exploit",
       "status": "open",
       "severity": "medium",
@@ -26,31 +77,31 @@
       "riskCost": 1.1,
       "consensusCount": 1,
       "nominatedBy": [
-        "balance"
+        "perf"
       ],
       "sources": [
         "review-panel"
       ],
       "nominationKeys": [
-        "review-panel:balance"
+        "review-panel:perf"
       ],
       "filesHint": [
-        "src/engine/legacy.js",
-        "src/engine/sim/simCore.js",
-        "tests/saveCompat.test.js"
+        "src/world3d/TerrainAndFoliage.js",
+        "src/world3d/BuildingModels.js",
+        "src/world3d/villager/villagerGeometries.js"
       ],
-      "rationale": "随着自由集市、联产承包、出工日志升级等系统叠加，需在 simCore 与 legacy 补齐旧版存档迁移自愈、资源 NaN/负值夹紧与 Era1→Era2 传承全链路回归单测。",
+      "rationale": "收拢地形植被、通用建筑壳与社员骨骼几何体的重复样板，全部共享几何标记 userData.shared = true，进一步压降 world3d gzip 并守住 0 超大模块。",
       "acceptanceCriteria": [
-        "simCore.js 提供零开销数值夹紧与旧存档字段自愈，Era1→Era2 传承无缝保留传承加成与图鉴",
-        "tests/saveCompat.test.js 覆盖 v1/v2 残缺存档迁移、离线结算顺序与边界自愈，全量单测全绿"
+        "world3d chunk gzip 净降 >= 3-5 KB，全部共享几何带 userData.shared = true",
+        "零新增 Draw Call / 零 transmission / 零 disposeGroup 泄漏，全部 world3d 单测通过"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "review-panel",
-      "score": 8.2388,
+      "score": 7.8737,
       "scoreBreakdown": {
-        "ucbWeight": 1.6448,
+        "ucbWeight": 1.5719,
         "expectedGain": 3.8,
         "riskCost": 1.1,
         "valueRatio": 3.4545,
@@ -63,188 +114,65 @@
       "sequential": false,
       "conflictWith": [],
       "conflictFiles": [],
-      "workerSlot": "slot-1-balance",
+      "workerSlot": "slot-2-perf",
       "executionMode": "parallel"
-    },
-    {
-      "id": "evo-visual-12",
-      "title": "斜坡地块选中光环 polygonOffset 防埋地贴合与 390×844 竖屏底栏微抛光",
-      "perspective": "visual",
-      "kind": "exploit",
-      "status": "open",
-      "severity": "medium",
-      "expectedGain": 3.4,
-      "riskCost": 1.1,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "visual"
-      ],
-      "sources": [
-        "review-panel"
-      ],
-      "nominationKeys": [
-        "review-panel:visual"
-      ],
-      "filesHint": [
-        "src/world3d/engine/weatherAndFx.js",
-        "src/world3d/engine/worldSync.js",
-        "src/styles/hud.css"
-      ],
-      "rationale": "为 selectionRing/hoverRing 开启 polygonOffset 与坡度自适应抬升消除北岭梯田半边埋地与 z-fighting，同时微调 390×844 竖屏底栏与拇指垫间距。",
-      "acceptanceCriteria": [
-        "北岭梯田与斜坡农田选中光环完整清晰无 z-fighting",
-        "390×844 竖屏底栏与拇指垫间距整洁且 CSS <= 130 KB",
-        "npm test 全绿"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel",
-      "score": 7.5016,
-      "scoreBreakdown": {
-        "ucbWeight": 1.6738,
-        "expectedGain": 3.4,
-        "riskCost": 1.1,
-        "valueRatio": 3.0909,
-        "severityMult": 1,
-        "stalenessBoost": 1.45,
-        "antiRepeatFactor": 1,
-        "consensusCount": 1,
-        "consensusBoost": 1
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-2-visual",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "evo-visual-10",
-      "title": "成熟金穗摇曳微光与水车/水田生态微动精修（零 GC / 零新增 Draw Call）",
-      "perspective": "visual",
-      "kind": "explore",
-      "status": "open",
-      "severity": "medium",
-      "expectedGain": 3.8,
-      "riskCost": 1.2,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "visual"
-      ],
-      "sources": [
-        "review-panel"
-      ],
-      "nominationKeys": [
-        "review-panel:visual"
-      ],
-      "filesHint": [
-        "src/world3d/buildings/fieldMeshes.js",
-        "src/world3d/buildings/workshopBuildings.js",
-        "src/world3d/engine/weatherAndFx.js",
-        "src/world3d/Engine3D.js"
-      ],
-      "rationale": "为成熟农田金穗增加柔和风浪金辉微闪、让磨坊水轮与水井飞轮在 runMicroAnim 帧原地平稳转动、让水田 paddyWater 随天气联动波光，零 GC 零新增 Draw Call。",
-      "acceptanceCriteria": [
-        "水轮与飞轮原地平滑转动且 eco/远景自动降频",
-        "paddyWater 与 cropRipe 零分配微动，严禁 transmission 与 shadowMap.autoUpdate=true",
-        "npm test 与 npm run build 全绿"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel",
-      "score": 7.6856,
-      "scoreBreakdown": {
-        "ucbWeight": 1.6738,
-        "expectedGain": 3.8,
-        "riskCost": 1.2,
-        "valueRatio": 3.1667,
-        "severityMult": 1,
-        "stalenessBoost": 1.45,
-        "antiRepeatFactor": 1,
-        "consensusCount": 1,
-        "consensusBoost": 1
-      },
-      "sequential": true,
-      "conflictWith": [
-        "evo-visual-12"
-      ],
-      "conflictFiles": [
-        "src/world3d/engine/weatherAndFx.js"
-      ],
-      "workerSlot": "slot-3-visual",
-      "executionMode": "sequential"
-    }
-  ],
-  "deferredTop5": [
-    {
-      "id": "evo-player-13",
-      "title": "移动端省电/高清画质切换轻反馈与省电护栏全回归测试加固",
-      "perspective": "player",
-      "kind": "exploit",
-      "score": 6.9549,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
-    },
-    {
-      "id": "evo-perf-13",
-      "title": "TerrainAndFoliage/BuildingModels/villagerGeometries 共享几何表与参数化去重瘦身",
-      "perspective": "perf",
-      "kind": "exploit",
-      "score": 6.9059,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
     },
     {
       "id": "evo-balance-07",
       "title": "补齐联产承包工坊 +15% 加工工分、油菜榨油增益（oilYieldBonus）及 S1→S2 过渡农作公社订单",
       "perspective": "balance",
       "kind": "exploit",
-      "score": 6.6044,
-      "deferReason": "lower_priority",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.6,
+      "riskCost": 1.3,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:balance"
+      ],
+      "filesHint": [
+        "src/engine/processing.js",
+        "src/data/orders.js",
+        "src/engine/orders.js",
+        "tests/p1Systems.test.js"
+      ],
+      "rationale": "兑现 contract_responsibility 对工坊 +15% 工分加成与 rapeseed.oilYieldBonus 对榨油坊的出油联动，并在 orders.js 新增 S1→S2 经济作物高奖征购订单，保持早期 1965 平衡与 30/30 满分。",
+      "acceptanceCriteria": [
+        "processing.js 兑现联产承包 +15% 加工工分与油菜榨油增益",
+        "orders.js 新增 S1→S2 经济作物征购订单，不影响早期订单通胀控制",
+        "p1Systems.test.js 与全量单测全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel",
+      "score": 5.5942,
+      "scoreBreakdown": {
+        "ucbWeight": 1.5832,
+        "expectedGain": 3.6,
+        "riskCost": 1.3,
+        "valueRatio": 2.7692,
+        "severityMult": 1,
+        "stalenessBoost": 1.45,
+        "antiRepeatFactor": 0.88,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
       "conflictWith": [],
-      "conflictFiles": []
+      "conflictFiles": [],
+      "workerSlot": "slot-3-balance",
+      "executionMode": "parallel"
     }
   ],
+  "deferredTop5": [],
   "perspectiveSnapshot": {
-    "visual": {
-      "id": "visual",
-      "name": "3D 美术、动画与 UI 手感",
-      "focus": "实拍视觉瑕疵、场景生活感、弹窗遮挡、触控流畅度",
-      "baseWeight": 1.3,
-      "pulls": 10,
-      "ewmaReward": 0.789,
-      "reworkCount": 0,
-      "acceptedCount": 10,
-      "revertedCount": 0,
-      "lastPulledRound": 12,
-      "explorationBonus": 0.4986,
-      "reworkPenalty": 0,
-      "rawUcb": 1.2876,
-      "ucbScore": 1.6738,
-      "acceptRate": 1,
-      "rank": 1
-    },
-    "balance": {
-      "id": "balance",
-      "name": "数值与系统策划",
-      "focus": "AI 跑局曲线、资源闭环、系统利用率",
-      "baseWeight": 1.19,
-      "pulls": 7,
-      "ewmaReward": 0.7976,
-      "reworkCount": 0,
-      "acceptedCount": 7,
-      "revertedCount": 0,
-      "lastPulledRound": 13,
-      "explorationBonus": 0.5846,
-      "reworkPenalty": 0,
-      "rawUcb": 1.3822,
-      "ucbScore": 1.6448,
-      "acceptRate": 1,
-      "rank": 2
-    },
     "player": {
       "id": "player",
       "name": "休闲玩家体验与留存",
@@ -256,10 +184,46 @@
       "acceptedCount": 12,
       "revertedCount": 0,
       "lastPulledRound": 14,
-      "explorationBonus": 0.4586,
+      "explorationBonus": 0.4626,
       "reworkPenalty": 0,
-      "rawUcb": 1.1875,
-      "ucbScore": 1.6031,
+      "rawUcb": 1.1915,
+      "ucbScore": 1.6085,
+      "acceptRate": 1,
+      "rank": 1
+    },
+    "visual": {
+      "id": "visual",
+      "name": "3D 美术、动画与 UI 手感",
+      "focus": "实拍视觉瑕疵、场景生活感、弹窗遮挡、触控流畅度",
+      "baseWeight": 1.32,
+      "pulls": 12,
+      "ewmaReward": 0.7376,
+      "reworkCount": 0,
+      "acceptedCount": 12,
+      "revertedCount": 0,
+      "lastPulledRound": 15,
+      "explorationBonus": 0.4626,
+      "reworkPenalty": 0,
+      "rawUcb": 1.2002,
+      "ucbScore": 1.5842,
+      "acceptRate": 1,
+      "rank": 2
+    },
+    "balance": {
+      "id": "balance",
+      "name": "数值与系统策划",
+      "focus": "AI 跑局曲线、资源闭环、系统利用率",
+      "baseWeight": 1.2,
+      "pulls": 8,
+      "ewmaReward": 0.7634,
+      "reworkCount": 0,
+      "acceptedCount": 8,
+      "revertedCount": 0,
+      "lastPulledRound": 15,
+      "explorationBonus": 0.556,
+      "reworkPenalty": 0,
+      "rawUcb": 1.3194,
+      "ucbScore": 1.5832,
       "acceptRate": 1,
       "rank": 3
     },
@@ -274,10 +238,10 @@
       "acceptedCount": 13,
       "revertedCount": 0,
       "lastPulledRound": 14,
-      "explorationBonus": 0.4419,
+      "explorationBonus": 0.4458,
       "reworkPenalty": 0,
-      "rawUcb": 1.1605,
-      "ucbScore": 1.5667,
+      "rawUcb": 1.1644,
+      "ucbScore": 1.5719,
       "acceptRate": 1,
       "rank": 4
     }
@@ -285,5 +249,5 @@
   "committed": true,
   "verdict": "ACCEPT",
   "totalDelta": 0,
-  "committedAt": "2026-12-27T12:27:34.899Z"
+  "committedAt": "2026-12-27T12:56:41.702Z"
 }

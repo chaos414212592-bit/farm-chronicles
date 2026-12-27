@@ -403,17 +403,18 @@ describe('仓库持久化文件结构校验与 CLI 端到端链路', () => {
       fs.mkdirSync(evoDir, { recursive: true });
       fs.copyFileSync(path.join(REPO_ROOT, 'evolution/policy.json'), path.join(evoDir, 'policy.json'));
       const tmpBacklog = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'evolution/backlog.json'), 'utf8'));
-      const openCount = tmpBacklog.items.filter((i) => i.status === 'open').length;
-      if (openCount < 3) {
-        let reopenedExploit = 0;
-        let reopenedExplore = 0;
+      const openExploit = tmpBacklog.items.filter((i) => i.status === 'open' && i.kind === 'exploit').length;
+      const openExplore = tmpBacklog.items.filter((i) => i.status === 'open' && i.kind === 'explore').length;
+      let needExploit = Math.max(0, 2 - openExploit);
+      let needExplore = Math.max(0, 1 - openExplore);
+      if (needExploit > 0 || needExplore > 0) {
         for (const item of tmpBacklog.items) {
-          if (item.status !== 'open' && item.kind === 'exploit' && reopenedExploit < 2) {
+          if (item.status !== 'open' && item.kind === 'exploit' && needExploit > 0) {
             item.status = 'open';
-            reopenedExploit += 1;
-          } else if (item.status !== 'open' && item.kind === 'explore' && reopenedExplore < 2) {
+            needExploit -= 1;
+          } else if (item.status !== 'open' && item.kind === 'explore' && needExplore > 0) {
             item.status = 'open';
-            reopenedExplore += 1;
+            needExplore -= 1;
           }
         }
       }

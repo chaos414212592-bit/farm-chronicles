@@ -12,7 +12,7 @@
 //   人口/招募                      → getReputationBonuses(state)  （招募费、自然迁入概率）
 
 import { CROPS, getUnlockedCrops } from '../data/crops.js';
-import { ORDER_TEMPLATES, getOrderTemplate } from '../data/orders.js';
+import { ALL_ORDER_TEMPLATES, getOrderTemplate } from '../data/orders.js';
 import { getGoodDef } from '../data/processing.js';
 import { getLegacyBonuses } from './legacy.js';
 import { getProcessedGoodSellQuote } from './processing.js';
@@ -167,15 +167,11 @@ export function ensureOrdersState(state, rng) {
   if (typeof board.nextSeq !== 'number') board.nextSeq = board.orders.length + 1;
   if (typeof board.seed !== 'number' || !Number.isFinite(board.seed)) board.seed = makeSeed(state);
   if (typeof board.lastRerollTerm !== 'number') board.lastRerollTerm = -99;
-  if (typeof board.completedCount !== 'number') board.completedCount = 0;
-  if (typeof board.expiredCount !== 'number') board.expiredCount = 0;
-  if (typeof board.abandonedCount !== 'number') board.abandonedCount = 0;
-  if (!Array.isArray(board.recentTemplateIds)) board.recentTemplateIds = [];
-  if (!Array.isArray(board.deliveredThisTerm)) board.deliveredThisTerm = [];
+  for (const k of ['completedCount', 'expiredCount', 'abandonedCount']) if (typeof board[k] !== 'number') board[k] = 0;
+  for (const k of ['recentTemplateIds', 'deliveredThisTerm', 'log']) if (!Array.isArray(board[k])) board[k] = [];
   if (!board.templateCooldowns || typeof board.templateCooldowns !== 'object' || Array.isArray(board.templateCooldowns)) {
     board.templateCooldowns = {};
   }
-  if (!Array.isArray(board.log)) board.log = [];
   if (typeof board.lastTierId !== 'string') board.lastTierId = getReputationTier(state).id;
 
   const needsInitialFill = isFresh || (!board.initialized && board.orders.length === 0);
@@ -227,12 +223,14 @@ function hasUnlockedBuildingKind(state, kind) {
   return (state.tiles || []).some((t) => t && t.kind === kind && t.fog === 'unlocked');
 }
 
+const isEra2Active = (s) => Boolean(s && (Number(s.era) >= 2 || (s.year || 1965) >= 1979 || (Array.isArray(s.techs) && s.techs.includes('contract_responsibility'))));
+
 export function isTemplateEligible(state, tpl) {
   if (!tpl) return false;
   const techs = Array.isArray(state.techs) ? state.techs : [];
   if (tpl.requiresTech && !techs.includes(tpl.requiresTech)) return false;
   if (tpl.requiresKind && !hasUnlockedBuildingKind(state, tpl.requiresKind)) return false;
-  if (tpl.minYear && (state.year || 1965) < tpl.minYear) return false;
+  if (tpl.minYear && (state.year || 1965) < tpl.minYear && !(tpl.eraBridge && isEra2Active(state))) return false;
   if (Array.isArray(tpl.terms) && !tpl.terms.includes(state.termIndex)) return false;
   if (tpl.req.kind === 'crop') {
     const unlocked = new Set(getUnlockedCrops(techs).map((c) => c.id));
@@ -278,41 +276,25 @@ function computeReward(state, tpl, amount) {
   const mult = getReputationBonuses(state).orderRewardMult;
   const { yearF } = getOrderScale(state, { req: { kind: 'grain' } });
   const out = {};
-  if (tpl.req && tpl.req.kind === 'good' && tpl.req.goodId) {
-    const quote = getProcessedGoodSellQuote(tpl.req.goodId, amount);
-    const wpPremium = typeof tpl.reward.premium === 'number' && tpl.reward.premium > 0
-      ? tpl.reward.premium
-      : 1.22;
-    const repPremium = typeof tpl.reward.repPremium === 'number' && tpl.reward.repPremium > 0
-      ? tpl.reward.repPremium
-      : wpPremium;
-    if (quote.workpoints > 0) {
-      out.workpoints = Math.max(quote.workpoints + 1, Math.round(quote.workpoints * wpPremium * mult));
-    }
-    if (quote.exactReputation > 0) {
-      out.reputation = Math.max(quote.reputation + 1, Math.round(quote.exactReputation * repPremium));
-    } else if (typeof tpl.reward.reputation === 'number' && tpl.reward.reputation > 0) {
-      out.reputation = tpl.reward.reputation;
-    }
-    for (const key of ['grain', 'manure']) {
+  const addScaled = (keys) => {
+    for (const key of keys) {
       const v = tpl.reward[key];
       if (typeof v !== 'number' || v <= 0) continue;
-      const raw = v <= 1 ? amount * v : v * yearF;
-      out[key] = Math.max(1, Math.round(raw * mult));
+      out[key] = Math.max(1, Math.round((v <= 1 ? amount * v : v * yearF) * mult));
     }
+  };
+  if (tpl.req?.kind === 'good' && tpl.req.goodId) {
+    const quote = getProcessedGoodSellQuote(tpl.req.goodId, amount);
+    const wpPremium = tpl.reward.premium > 0 ? tpl.reward.premium : 1.22;
+    const repPremium = tpl.reward.repPremium > 0 ? tpl.reward.repPremium : wpPremium;
+    if (quote.workpoints > 0) out.workpoints = Math.max(quote.workpoints + 1, Math.round(quote.workpoints * wpPremium * mult));
+    if (quote.exactReputation > 0) out.reputation = Math.max(quote.reputation + 1, Math.round(quote.exactReputation * repPremium));
+    else if (tpl.reward.reputation > 0) out.reputation = tpl.reward.reputation;
+    addScaled(['grain', 'manure']);
     return out;
   }
-
-  for (const key of ['workpoints', 'grain', 'manure']) {
-    const v = tpl.reward[key];
-    if (typeof v !== 'number' || v <= 0) continue;
-    // ≤1 视为按需求量折算的比例；>1 视为定额（随年份小幅上浮）
-    const raw = v <= 1 ? amount * v : v * yearF;
-    out[key] = Math.max(1, Math.round(raw * mult));
-  }
-  if (typeof tpl.reward.reputation === 'number' && tpl.reward.reputation > 0) {
-    out.reputation = tpl.reward.reputation;
-  }
+  addScaled(['workpoints', 'grain', 'manure']);
+  if (tpl.reward.reputation > 0) out.reputation = tpl.reward.reputation;
   return out;
 }
 
@@ -366,19 +348,12 @@ export function generateOrder(state, rng, excludeTemplateIds = [], opts = {}) {
   const activeNonConsuming = board.orders.filter(
     (o) => o && o.req && NON_CONSUMING_ORDER_KINDS.has(o.req.kind)
   ).length;
-  let pool = ORDER_TEMPLATES.filter(
-    (t) => isTemplateEligible(state, t) && !onBoard.has(t.id) && !exclude.has(t.id) && !isTemplateOnCooldown(board, t.id, now)
-  );
-  if (pool.length === 0 && allowCooldownFallback) {
-    pool = ORDER_TEMPLATES.filter(
-      (t) => isTemplateEligible(state, t) && !onBoard.has(t.id) && !isTemplateOnCooldown(board, t.id, now)
-    );
-  }
-  if (pool.length === 0 && allowCooldownFallback) {
-    pool = ORDER_TEMPLATES.filter((t) => isTemplateEligible(state, t) && !onBoard.has(t.id) && !exclude.has(t.id));
-  }
-  if (pool.length === 0 && allowCooldownFallback) {
-    pool = ORDER_TEMPLATES.filter((t) => isTemplateEligible(state, t) && !onBoard.has(t.id));
+  const pickPool = (fn) => ALL_ORDER_TEMPLATES.filter((t) => isTemplateEligible(state, t) && !onBoard.has(t.id) && fn(t));
+  let pool = pickPool((t) => !exclude.has(t.id) && !isTemplateOnCooldown(board, t.id, now));
+  if (!pool.length && allowCooldownFallback) {
+    pool = pickPool((t) => !isTemplateOnCooldown(board, t.id, now));
+    if (!pool.length) pool = pickPool((t) => !exclude.has(t.id));
+    if (!pool.length) pool = pickPool(() => true);
   }
   if (pool.length === 0) return null;
   const weights = pool.map((t) => {
@@ -468,64 +443,48 @@ export function getOrderProgress(state, order) {
   let deliverable = false;
   let reason = '';
   let unit = '斤';
+  const set = (cur, r, extra = true) => {
+    current = cur;
+    deliverable = cur >= amount && extra;
+    if (!deliverable) reason = r(amount - cur);
+  };
   switch (req.kind) {
-    case 'grain': {
-      current = Math.floor(state.grain || 0);
-      deliverable = current >= amount;
-      if (!deliverable) reason = `粮仓还差 ${amount - current} 斤`;
+    case 'grain':
+      set(Math.floor(state.grain || 0), (d) => `粮仓还差 ${d} 斤`);
       break;
-    }
-    case 'crop': {
-      current = Math.floor(order.progress || 0);
-      const grain = Math.floor(state.grain || 0);
-      deliverable = current >= amount && grain >= amount;
-      if (current < amount) reason = `还需收获 ${amount - current} 斤${cropListLabel(req.cropIds)}`;
-      else if (!deliverable) reason = `粮仓存粮不足 ${amount} 斤`;
+    case 'crop':
+      set(
+        Math.floor(order.progress || 0),
+        (d) => (d > 0 ? `还需收获 ${d} 斤${cropListLabel(req.cropIds)}` : `粮仓存粮不足 ${amount} 斤`),
+        Math.floor(state.grain || 0) >= amount
+      );
       break;
-    }
     case 'good': {
       const def = getGoodDef(req.goodId);
       const name = def ? def.name : (req.goodId || '加工品');
       unit = def ? def.unit : '份';
-      current = Math.floor((state.goods && state.goods[req.goodId]) || 0);
-      deliverable = current >= amount;
-      if (!deliverable) reason = `工坊库存还差 ${amount - current} ${unit}${name}`;
+      set(Math.floor(state.goods?.[req.goodId] || 0), (d) => `工坊库存还差 ${d} ${unit}${name}`);
       break;
     }
-    case 'manure': {
+    case 'manure':
       unit = '份';
-      current = Math.floor(state.manure || 0);
-      deliverable = current >= amount;
-      if (!deliverable) reason = `还差农家肥 ${amount - current} 份`;
+      set(Math.floor(state.manure || 0), (d) => `还差农家肥 ${d} 份`);
       break;
-    }
-    case 'workpoints': {
+    case 'workpoints':
       unit = '分';
-      current = Math.floor(state.workpoints || 0);
-      deliverable = current >= amount;
-      if (!deliverable) reason = `集体工分还差 ${amount - current} 分`;
+      set(Math.floor(state.workpoints || 0), (d) => `集体工分还差 ${d} 分`);
       break;
-    }
-    case 'field_yield': {
-      current = Math.floor(order.best || 0);
-      deliverable = current >= amount;
-      if (!deliverable) reason = current > 0 ? `最高单田 ${current} 斤，继续加油` : '自挂单起尚无田块收获';
+    case 'field_yield':
+      set(Math.floor(order.best || 0), () => (current > 0 ? `最高单田 ${current} 斤，继续加油` : '自挂单起尚无田块收获'));
       break;
-    }
-    case 'sown_fields': {
+    case 'sown_fields':
       unit = '块';
-      current = getUnlockedFieldTiles(state).filter((t) => t.cropId).length;
-      deliverable = current >= amount;
-      if (!deliverable) reason = `还需再播 ${amount - current} 块田`;
+      set(getUnlockedFieldTiles(state).filter((t) => t.cropId).length, (d) => `还需再播 ${d} 块田`);
       break;
-    }
-    case 'fertility': {
+    case 'fertility':
       unit = '';
-      current = Math.round(getUnlockedFieldTiles(state).reduce((m, t) => Math.max(m, t.fertility || 0), 0));
-      deliverable = current >= amount;
-      if (!deliverable) reason = `最肥的田地力 ${current}，还差 ${amount - current}`;
+      set(Math.round(getUnlockedFieldTiles(state).reduce((m, t) => Math.max(m, t.fertility || 0), 0)), (d) => `最肥的田地力 ${current}，还差 ${d}`);
       break;
-    }
     default:
       reason = '未知任务';
   }
@@ -547,6 +506,10 @@ export function getDeliverableOrderCount(state) {
 
 /** 收获钩子：harvestField 每次收获调用，累计作物订单进度与单田最高产量 */
 export function recordOrderHarvest(state, cropId, amount, tileId = null) {
+  if (state && cropId === 'rapeseed' && amount > 0) {
+    const p = state.processing && typeof state.processing === 'object' ? state.processing : (state.processing = {});
+    p.rapeseedTerm = Math.max(0, Math.floor(Number(state.totalTermsElapsed) || 0));
+  }
   const board = state && state.orderBoard;
   if (!board || !Array.isArray(board.orders) || !(amount > 0)) return;
   const cropDelta = state.offlineQuiet ? Math.round(amount * 0.6) : amount;
@@ -601,21 +564,18 @@ function checkTierChange(state) {
   return { up: false, tier };
 }
 
+function failOrder(state, msg, forceToast = false) {
+  if (forceToast || !state.offlineQuiet) state.lastToast = msg;
+  return { ok: false, msg };
+}
+
 export function deliverOrder(state, orderId) {
   ensureOrdersState(state);
   const board = state.orderBoard;
   const order = board.orders.find((o) => o.id === orderId);
-  if (!order) {
-    const msg = '该任务单已撤下';
-    if (!state.offlineQuiet) state.lastToast = msg;
-    return { ok: false, msg };
-  }
+  if (!order) return failOrder(state, '该任务单已撤下');
   const prog = getOrderProgress(state, order);
-  if (!prog.deliverable) {
-    const msg = `「${order.title}」尚未达标：${prog.reason}`;
-    if (!state.offlineQuiet) state.lastToast = msg;
-    return { ok: false, msg };
-  }
+  if (!prog.deliverable) return failOrder(state, `「${order.title}」尚未达标：${prog.reason}`);
 
   const req = order.req;
   const spent = {};
@@ -624,15 +584,11 @@ export function deliverOrder(state, orderId) {
     spent.grain = req.amount;
   } else if (req.kind === 'good') {
     if (!state.goods || typeof state.goods !== 'object') state.goods = {};
-    const beforeGood = Math.floor(state.goods[req.goodId] || 0);
-    state.goods[req.goodId] = Math.max(0, beforeGood - req.amount);
+    state.goods[req.goodId] = Math.max(0, Math.floor(state.goods[req.goodId] || 0) - req.amount);
     spent.goods = { [req.goodId]: req.amount };
-  } else if (req.kind === 'manure') {
-    state.manure = Math.max(0, state.manure - req.amount);
-    spent.manure = req.amount;
-  } else if (req.kind === 'workpoints') {
-    state.workpoints = Math.max(0, state.workpoints - req.amount);
-    spent.workpoints = req.amount;
+  } else if (req.kind === 'manure' || req.kind === 'workpoints') {
+    state[req.kind] = Math.max(0, state[req.kind] - req.amount);
+    spent[req.kind] = req.amount;
   }
 
   const rawReward = order.reward || {};
@@ -652,32 +608,26 @@ export function deliverOrder(state, orderId) {
   board.orders = board.orders.filter((o) => o.id !== orderId);
   board.completedCount += 1;
   board.recentTemplateIds = [order.templateId, ...(board.recentTemplateIds || []).filter((id) => id !== order.templateId)].slice(0, RECENT_TEMPLATE_HISTORY);
-  if (!board.deliveredThisTerm.includes(order.templateId)) {
-    board.deliveredThisTerm.push(order.templateId);
-  }
-  const cooldownTerms = ORDER_DELIVERY_COOLDOWN_TERMS[req.kind] || 6;
-  board.templateCooldowns[order.templateId] = (state.totalTermsElapsed || 0) + cooldownTerms;
-  pushBoardLog(board, `完成「${order.title}」：${rewardText(reward)}`);
+  if (!board.deliveredThisTerm.includes(order.templateId)) board.deliveredThisTerm.push(order.templateId);
+  board.templateCooldowns[order.templateId] = (state.totalTermsElapsed || 0) + (ORDER_DELIVERY_COOLDOWN_TERMS[req.kind] || 6);
+  const rText = rewardText(reward);
+  pushBoardLog(board, `完成「${order.title}」：${rText}`);
 
   const tierChange = checkTierChange(state);
   if (board.completedCount === 1 || board.completedCount % 10 === 0) {
     addChronicle(
       state,
       `任务板：${order.title}`,
-      `${order.issuer}交办的任务按期完成（累计完成 ${board.completedCount} 张任务单），${rewardText(reward)}。`
+      `${order.issuer}交办的任务按期完成（累计完成 ${board.completedCount} 张任务单），${rText}。`
     );
   }
 
   // 交付后不在同节气即时补满，空出的槽位留待下节气 onOrdersTermAdvance 统一补齐
   const added = [];
-  const hqId = getHqTileId(state);
-  if (!state.offlineQuiet) {
-    pushFeedback(state, { type: 'order', tileId: hqId, text: '任务完成!', tone: 'gold' });
-  }
-
-  let msg = `「${order.title}」已交付！${rewardText(reward)}。`;
+  let msg = `「${order.title}」已交付！${rText}。`;
   if (tierChange && tierChange.up) msg += ` 荣获「${tierChange.tier.name}」称号！`;
   if (!state.offlineQuiet) {
+    pushFeedback(state, { type: 'order', tileId: getHqTileId(state), text: '任务完成!', tone: 'gold' });
     state.lastToast = msg;
   }
   return { ok: true, msg, order, reward, spent, tierChange, added };
@@ -685,8 +635,7 @@ export function deliverOrder(state, orderId) {
 
 export function canRerollOrder(state) {
   const board = state && state.orderBoard;
-  if (!board) return false;
-  return board.lastRerollTerm !== (state.totalTermsElapsed || 0);
+  return Boolean(board && board.lastRerollTerm !== (state.totalTermsElapsed || 0));
 }
 
 /** 放弃：免费换一张新单，每节气限 1 次，不扣声望 */
@@ -694,16 +643,8 @@ export function abandonOrder(state, orderId, rng) {
   ensureOrdersState(state);
   const board = state.orderBoard;
   const idx = board.orders.findIndex((o) => o.id === orderId);
-  if (idx < 0) {
-    const msg = '该任务单已撤下';
-    state.lastToast = msg;
-    return { ok: false, msg };
-  }
-  if (!canRerollOrder(state)) {
-    const msg = '本节气已换过一次任务单，下个节气再来吧';
-    state.lastToast = msg;
-    return { ok: false, msg };
-  }
+  if (idx < 0) return failOrder(state, '该任务单已撤下', true);
+  if (!canRerollOrder(state)) return failOrder(state, '本节气已换过一次任务单，下个节气再来吧', true);
   const old = board.orders[idx];
   board.orders.splice(idx, 1);
   board.lastRerollTerm = state.totalTermsElapsed || 0;

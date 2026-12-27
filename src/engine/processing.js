@@ -12,6 +12,7 @@ import {
   getGoodDef,
   getRecipeByBuildingKind
 } from '../data/processing.js';
+import { CROPS } from '../data/crops.js';
 import { getVillagerSpecialty } from './specialties.js';
 import { pushFeedback } from './simulation.js';
 
@@ -35,54 +36,40 @@ function getHqTileId(state) {
   return hq ? hq.id : 'A1';
 }
 
+const isObj = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+
 /** 兼容旧档：初始化 state.goods、state.processing 与工坊地块进度字段 */
 export function ensureProcessingState(state) {
   if (!state || typeof state !== 'object') return state;
 
-  if (!state.goods || typeof state.goods !== 'object' || Array.isArray(state.goods)) {
-    state.goods = {};
-  }
-  for (const id of GOOD_IDS) {
-    state.goods[id] = Math.floor(clampNonNeg(state.goods[id]));
-  }
+  if (!isObj(state.goods)) state.goods = {};
+  for (const id of GOOD_IDS) state.goods[id] = Math.floor(clampNonNeg(state.goods[id]));
 
-  if (!state.processing || typeof state.processing !== 'object' || Array.isArray(state.processing)) {
-    state.processing = {};
-  }
+  if (!isObj(state.processing)) state.processing = {};
   const proc = state.processing;
-  if (!proc.autoEnabled || typeof proc.autoEnabled !== 'object') {
-    proc.autoEnabled = {};
-  }
+  if (!isObj(proc.autoEnabled)) proc.autoEnabled = {};
   for (const kind of WORKSHOP_KINDS) {
-    if (typeof proc.autoEnabled[kind] !== 'boolean') {
-      proc.autoEnabled[kind] = true;
-    }
+    if (typeof proc.autoEnabled[kind] !== 'boolean') proc.autoEnabled[kind] = true;
   }
-  if (!proc.producedTotal || typeof proc.producedTotal !== 'object') proc.producedTotal = {};
-  if (!proc.soldTotal || typeof proc.soldTotal !== 'object') proc.soldTotal = {};
+  if (!isObj(proc.producedTotal)) proc.producedTotal = {};
+  if (!isObj(proc.soldTotal)) proc.soldTotal = {};
   for (const id of GOOD_IDS) {
     proc.producedTotal[id] = Math.floor(clampNonNeg(proc.producedTotal[id]));
     proc.soldTotal[id] = Math.floor(clampNonNeg(proc.soldTotal[id]));
   }
   proc.flourConvertedGrain = Math.floor(clampNonNeg(proc.flourConvertedGrain));
   proc.basketsConsumed = Math.floor(clampNonNeg(proc.basketsConsumed));
+  const rt = proc.rapeseedTerm;
+  proc.rapeseedTerm = typeof rt === 'number' && Number.isFinite(rt) && rt >= 0 ? Math.floor(rt) : null;
   if (!Array.isArray(proc.log)) proc.log = [];
 
   if (Array.isArray(state.tiles)) {
     for (const tile of state.tiles) {
       if (!tile || !WORKSHOP_KINDS.includes(tile.kind)) continue;
-      if (typeof tile.processProgress !== 'number' || !Number.isFinite(tile.processProgress)) {
-        tile.processProgress = 0;
-      }
-      if (typeof tile.processInputLoaded !== 'boolean') {
-        tile.processInputLoaded = false;
-      }
-      if (typeof tile.processPaused !== 'boolean') {
-        tile.processPaused = false;
-      }
-      if (typeof tile.pausedByGrainReserve !== 'boolean') {
-        tile.pausedByGrainReserve = false;
-      }
+      if (typeof tile.processProgress !== 'number' || !Number.isFinite(tile.processProgress)) tile.processProgress = 0;
+      if (typeof tile.processInputLoaded !== 'boolean') tile.processInputLoaded = false;
+      if (typeof tile.processPaused !== 'boolean') tile.processPaused = false;
+      if (typeof tile.pausedByGrainReserve !== 'boolean') tile.pausedByGrainReserve = false;
     }
   }
 
@@ -136,20 +123,10 @@ export function getGrainSafetyReserve(state) {
 
 function checkInputsAffordability(state, inputs) {
   if (!inputs) return { ok: true, pausedByGrainReserve: false };
-  if (inputs.grain) {
-    const grain = state.grain || 0;
-    const reserve = getGrainSafetyReserve(state);
-    if (grain < inputs.grain) {
-      return { ok: false, pausedByGrainReserve: true };
-    }
-    if (grain - inputs.grain < reserve) {
-      return { ok: false, pausedByGrainReserve: true };
-    }
+  if (inputs.grain && (state.grain || 0) - inputs.grain < getGrainSafetyReserve(state)) {
+    return { ok: false, pausedByGrainReserve: true };
   }
-  if (inputs.manure && (state.manure || 0) < inputs.manure) {
-    return { ok: false, pausedByGrainReserve: false };
-  }
-  if (inputs.workpoints && (state.workpoints || 0) < inputs.workpoints) {
+  if ((inputs.manure && (state.manure || 0) < inputs.manure) || (inputs.workpoints && (state.workpoints || 0) < inputs.workpoints)) {
     return { ok: false, pausedByGrainReserve: false };
   }
   return { ok: true, pausedByGrainReserve: false };
@@ -166,9 +143,26 @@ function spendInputs(state, inputs) {
   if (inputs.workpoints) state.workpoints = Math.max(0, (state.workpoints || 0) - inputs.workpoints);
 }
 
+const resolveQty = (a, owned) => (a == null || a === 'all' ? owned : Math.floor(Number(a)));
+
 function isKeeperWorkshopBoostActive(state) {
-  const keeper = state && state.automation && state.automation.roles && state.automation.roles.keeper;
-  return Boolean(keeper && keeper.unlocked && keeper.enabled && keeper.options && keeper.options.autoSupplyWorkshops !== false);
+  const k = state?.automation?.roles?.keeper;
+  return Boolean(k?.unlocked && k.enabled && k.options?.autoSupplyWorkshops !== false);
+}
+
+/** 联产承包责任制工坊工分 +15% */
+export const getContractProcessingBonus = (state) =>
+  Array.isArray(state?.techs) && state.techs.includes('contract_responsibility') ? 0.15 : 0;
+
+/** 种有油菜或近 6 节气收获油菜时，榨油坊兑现 CROPS.rapeseed.oilYieldBonus */
+export function getRapeseedOilYieldBonus(state) {
+  const cap = Math.min(0.5, clampNonNeg(CROPS.rapeseed?.oilYieldBonus));
+  const last = state?.processing?.rapeseedTerm;
+  const now = clampNonNeg(state?.totalTermsElapsed);
+  return cap && (
+    state?.tiles?.some((t) => t?.fog === 'unlocked' && t.kind === 'field' && t.cropId === 'rapeseed') ||
+    (typeof last === 'number' && Number.isFinite(last) && now >= last && now - last <= 6)
+  ) ? +cap.toFixed(4) : 0;
 }
 
 /** 切换整类工坊或单座工坊的自动加工开关 */
@@ -199,28 +193,15 @@ export function tickProcessingDay(state) {
     ensureProcessingState(state);
   }
   const tiles = Array.isArray(state.tiles) ? state.tiles : [];
-  const workshops = [];
-  for (let i = 0; i < tiles.length; i++) {
-    const t = tiles[i];
-    if (t && t.fog === 'unlocked' && PROCESSING_RECIPES[t.kind]) {
-      workshops.push(t);
-    }
-  }
-  if (workshops.length === 0) {
-    return { produced: [], activeWorkshops: 0, pausedWorkshops: 0 };
-  }
+  const workshops = tiles.filter((t) => t?.fog === 'unlocked' && PROCESSING_RECIPES[t.kind]);
+  if (!workshops.length) return { produced: [], activeWorkshops: 0, pausedWorkshops: 0 };
 
-  const villagers = Array.isArray(state.villagers) ? state.villagers : [];
   const workersByTile = new Map();
-  for (let i = 0; i < villagers.length; i++) {
-    const v = villagers[i];
+  for (const v of (Array.isArray(state.villagers) ? state.villagers : [])) {
     if (!v.assignedTileId || (v.sickTerms || 0) > 0 || (v.stamina ?? 100) <= 5) continue;
-    let list = workersByTile.get(v.assignedTileId);
-    if (!list) {
-      list = [];
-      workersByTile.set(v.assignedTileId, list);
-    }
+    const list = workersByTile.get(v.assignedTileId) || [];
     list.push(v);
+    workersByTile.set(v.assignedTileId, list);
   }
 
   const produced = [];
@@ -260,19 +241,13 @@ export function tickProcessingDay(state) {
     }
 
     let effSum = 0;
-    for (let j = 0; j < workers.length; j++) {
-      const w = workers[j];
-      const fatigueFactor = (w.stamina ?? 80) < 25 ? 0.65 : 1.0;
-      effSum += (w.efficiency || 1.0) * fatigueFactor;
+    for (const w of workers) {
+      effSum += (w.efficiency || 1) * ((w.stamina ?? 80) < 25 ? 0.65 : 1);
+      w.stamina = Math.max(8, +((w.stamina ?? 80) - 1.1).toFixed(2));
     }
     const specBonus = getWorkshopSpecialtyBonus(state, tile, workers).bonus;
     const level = (state.buildingLevels && state.buildingLevels[tile.id]) || tile.level || 1;
-    const levelMult = 1 + (level - 1) * 0.2;
-    const gain = +(8.0 * effSum * (1 + specBonus + keeperBoost) * levelMult).toFixed(2);
-
-    for (const w of workers) {
-      w.stamina = Math.max(8, +((w.stamina ?? 80) - 1.1).toFixed(2));
-    }
+    const gain = +(8 * effSum * (1 + specBonus + keeperBoost) * (1 + (level - 1) * 0.2)).toFixed(2);
 
     tile.processProgress = +((tile.processProgress || 0) + gain).toFixed(2);
     tile.processStatus = 'running';
@@ -281,14 +256,17 @@ export function tickProcessingDay(state) {
 
     while (tile.processProgress >= recipe.workRequired) {
       const goodId = recipe.output.goodId;
-      const outAmt = recipe.output.amount;
+      const oilBonus = tile.kind === 'oil_press' && goodId === 'oil' ? getRapeseedOilYieldBonus(state) : 0;
+      const outAmt = Math.max(1, Math.round(clampNonNeg(recipe.output.amount) * (1 + oilBonus)));
       const good = getGoodDef(goodId);
 
-      state.goods[goodId] = (state.goods[goodId] || 0) + outAmt;
-      state.processing.producedTotal[goodId] = (state.processing.producedTotal[goodId] || 0) + outAmt;
-      if (recipe.batchWorkpoints) {
-        state.workpoints = (state.workpoints || 0) + recipe.batchWorkpoints;
-        state.seasonWorkpoints = (state.seasonWorkpoints || 0) + recipe.batchWorkpoints;
+      state.goods[goodId] = Math.floor(clampNonNeg(state.goods[goodId])) + outAmt;
+      state.processing.producedTotal[goodId] = Math.floor(clampNonNeg(state.processing.producedTotal[goodId])) + outAmt;
+      const wpBonus = getContractProcessingBonus(state);
+      const batchWp = recipe.batchWorkpoints ? +(clampNonNeg(recipe.batchWorkpoints) * (1 + wpBonus)).toFixed(2) : 0;
+      if (batchWp) {
+        state.workpoints = clampNonNeg(state.workpoints) + batchWp;
+        state.seasonWorkpoints = clampNonNeg(state.seasonWorkpoints) + batchWp;
       }
 
       tile.processProgress = +(tile.processProgress - recipe.workRequired).toFixed(2);
@@ -301,16 +279,18 @@ export function tickProcessingDay(state) {
         goodId,
         goodName: good ? good.name : goodId,
         amount: outAmt,
-        unit: good ? good.unit : ''
+        unit: good ? good.unit : '',
+        workpoints: batchWp
       };
       produced.push(entry);
       pushProcessingLog(state, `${entry.tileName}产出 ${entry.goodName} +${outAmt}${entry.unit}`);
 
       if (!state.offlineQuiet) {
+        const note = (oilBonus ? `·菜籽+${Math.round(oilBonus * 100)}%` : '') + (wpBonus && batchWp ? `·工分+${batchWp}` : '');
         pushFeedback(state, {
           type: 'process',
           tileId: tile.id,
-          text: `+${outAmt}${entry.unit}${entry.goodName}`,
+          text: `+${outAmt}${entry.unit}${entry.goodName}${note}`,
           tone: 'gold'
         });
       }
@@ -366,33 +346,23 @@ export function getProcessedGoodSellQuote(goodId, amount) {
 export function sellProcessedGood(state, goodId, amount) {
   ensureProcessingState(state);
   const good = getGoodDef(goodId);
-  if (!good) {
-    return { ok: false, msg: '未知的加工物资' };
-  }
+  if (!good) return { ok: false, msg: '未知的加工物资' };
   const owned = Math.floor(state.goods[goodId] || 0);
-  const qty = amount === undefined || amount === null || amount === 'all'
-    ? owned
-    : Math.floor(Number(amount));
+  const qty = resolveQty(amount, owned);
 
-  if (!Number.isFinite(qty) || qty <= 0) {
-    return { ok: false, msg: `当前没有可售卖的${good.name}` };
-  }
-  if (owned < qty) {
-    return { ok: false, msg: `${good.name}库存不足（现有 ${owned}${good.unit}）` };
-  }
+  if (!Number.isFinite(qty) || qty <= 0) return { ok: false, msg: `当前没有可售卖的${good.name}` };
+  if (owned < qty) return { ok: false, msg: `${good.name}库存不足（现有 ${owned}${good.unit}）` };
 
   state.goods[goodId] = owned - qty;
   state.processing.soldTotal[goodId] = (state.processing.soldTotal[goodId] || 0) + qty;
 
   const quote = getProcessedGoodSellQuote(goodId, qty);
-  const wpGain = quote.workpoints;
+  const wpGain = Math.round(quote.workpoints * (1 + getContractProcessingBonus(state)));
   const repGain = quote.reputation;
 
-  state.workpoints = (state.workpoints || 0) + wpGain;
-  state.seasonWorkpoints = (state.seasonWorkpoints || 0) + wpGain;
-  if (repGain > 0) {
-    state.reputation = Math.min(100, (state.reputation ?? 55) + repGain);
-  }
+  state.workpoints = clampNonNeg(state.workpoints) + wpGain;
+  state.seasonWorkpoints = clampNonNeg(state.seasonWorkpoints) + wpGain;
+  if (repGain > 0) state.reputation = Math.min(100, (state.reputation ?? 55) + repGain);
 
   const repText = repGain > 0 ? `、声望 +${repGain}` : '';
   const msg = `供销社统购 ${qty}${good.unit}${good.name}：工分 +${wpGain}${repText}！`;
@@ -409,16 +379,10 @@ export function convertFlourToGrain(state, amount) {
   ensureProcessingState(state);
   const good = PROCESSED_GOODS.flour;
   const owned = Math.floor(state.goods.flour || 0);
-  const qty = amount === undefined || amount === null || amount === 'all'
-    ? owned
-    : Math.floor(Number(amount));
+  const qty = resolveQty(amount, owned);
 
-  if (!Number.isFinite(qty) || qty <= 0) {
-    return { ok: false, msg: '当前没有可兑换的精面粉' };
-  }
-  if (owned < qty) {
-    return { ok: false, msg: `精面粉库存不足（现有 ${owned} 斤）` };
-  }
+  if (!Number.isFinite(qty) || qty <= 0) return { ok: false, msg: '当前没有可兑换的精面粉' };
+  if (owned < qty) return { ok: false, msg: `精面粉库存不足（现有 ${owned} 斤）` };
 
   const rawGrainGain = Math.round(qty * good.grainExchangeRatio);
   const before = state.grain || 0;
