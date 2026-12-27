@@ -20,6 +20,10 @@ export const STORIES_STATE_VERSION = 1;
 export const MAX_PENDING_STORIES = 3;
 export const STORY_TRIGGER_COOLDOWN_TERMS = 2;
 export const STORY_BASE_TRIGGER_CHANCE = 0.50;
+export const STORY_DRY_STREAK_STEP = 0.15;
+export const STORY_PITY_DRY_STREAK = 4;
+export const STORY_FIRST_YEAR_TERMS = 12;
+export const STORY_FIRST_YEAR_TARGET = 2;
 export const STORY_MIGRATION_BOOST_VALUE = 0.12;
 
 function uniqueStrings(arr) {
@@ -90,18 +94,23 @@ function syncStoriesToLegacyArchive(state, stories) {
 export function ensureStoriesState(state) {
   if (!state || typeof state !== 'object') return null;
   const raw = state.stories && typeof state.stories === 'object' ? state.stories : {};
+  const rawPending = Array.isArray(raw.pending)
+    ? raw.pending.filter((p) => p && typeof p === 'object')
+    : [];
   const unlockedIds = uniqueStrings([
     ...(Array.isArray(raw.unlockedIds) ? raw.unlockedIds : []),
+    ...rawPending.map((p) => p.templateId),
     ...(state.legacy && Array.isArray(state.legacy.archiveStoryIds) ? state.legacy.archiveStoryIds : [])
   ]);
 
   const stories = {
     version: STORIES_STATE_VERSION,
-    pending: Array.isArray(raw.pending) ? raw.pending.map((p) => ({ ...p })) : [],
+    pending: rawPending.slice(0, MAX_PENDING_STORIES).map((p) => ({ ...p })),
     resolvedHistory: Array.isArray(raw.resolvedHistory) ? raw.resolvedHistory.slice(0, 24) : [],
     unlockedIds,
     nextSeq: Math.max(1, Math.floor(Number(raw.nextSeq) || 1)),
     lastTriggerTerm: typeof raw.lastTriggerTerm === 'number' ? raw.lastTriggerTerm : -99,
+    dryStreak: Math.max(0, Math.floor(Number(raw.dryStreak) || 0)),
     migrationBoostTerms: Math.max(0, Math.floor(Number(raw.migrationBoostTerms) || 0)),
     migrationBoostValue: Number(raw.migrationBoostValue) || 0
   };
@@ -244,11 +253,61 @@ function buildStoryInstance(state, tpl, cast, seq) {
   };
 }
 
+function computeStoryTriggerChance(state, stories) {
+  if (!state || !stories) {
+    return {
+      chance: STORY_BASE_TRIGGER_CHANCE,
+      pityReady: false,
+      firstYearBoostActive: false,
+      dryStreak: 0,
+      triggeredInRun: 0
+    };
+  }
+  const nowTerm = Math.floor(Number(state.totalTermsElapsed) || 0);
+  const triggeredInRun = Math.max(
+    stories.pending.length + stories.resolvedHistory.length,
+    Math.max(0, (stories.nextSeq || 1) - 1)
+  );
+  const dryStreak = Math.max(0, Math.floor(Number(stories.dryStreak) || 0));
+  const firstYearBoostActive = nowTerm <= STORY_FIRST_YEAR_TERMS && triggeredInRun < STORY_FIRST_YEAR_TARGET;
+  if (!firstYearBoostActive) {
+    return {
+      chance: STORY_BASE_TRIGGER_CHANCE,
+      pityReady: false,
+      firstYearBoostActive: false,
+      dryStreak,
+      triggeredInRun
+    };
+  }
+  const pityReady = dryStreak >= STORY_PITY_DRY_STREAK;
+  const chance = pityReady
+    ? 1
+    : Math.min(1, Number((STORY_BASE_TRIGGER_CHANCE + dryStreak * STORY_DRY_STREAK_STEP).toFixed(4)));
+  return {
+    chance,
+    pityReady,
+    firstYearBoostActive: true,
+    dryStreak,
+    triggeredInRun
+  };
+}
+
+/**
+ * 计算当前节气触发社员小故事的有效概率与保底状态：
+ * - 首年内（前 12 节气且本周目已触发数 < 2）：每跳过 1 个冷却外节气概率 +0.15，达到 4 节气未触发时保底必出（1.0）
+ * - 超出首年窗口或已触发满 2 篇后：恢复基础概率 0.50，保持前后期平滑节奏
+ */
+export function getStoryTriggerChance(state) {
+  const stories = ensureStoriesState(state);
+  return computeStoryTriggerChance(state, stories);
+}
+
 /**
  * 节气推进时尝试触发一篇社员小故事：
  * - 不弹模态框，仅加入 `state.stories.pending` 队列并点亮人物志图鉴 `unlockedIds`
+ * - 首年内（前 12 节气且已触发数 < 2）提供递增加权（+0.15/冷却外节气）与 4 节气保底
  * - 优先抽取尚未解锁过的故事模板，提升收集体验
- * - `offlineQuiet` 模式下照常入队，不丢故事
+ * - `offlineQuiet` 模式下严格遵守 `MAX_PENDING_STORIES` 上限保护，不溢出不丢图鉴
  */
 export function maybeTriggerVillagerStory(state, rng = Math.random, opts = {}) {
   if (!state || typeof state !== 'object') return null;
@@ -267,9 +326,15 @@ export function maybeTriggerVillagerStory(state, rng = Math.random, opts = {}) {
   if (stories.pending.length >= MAX_PENDING_STORIES) return null;
 
   const nowTerm = Math.floor(Number(state.totalTermsElapsed) || 0);
+  let pityReady = false;
   if (!opts.force) {
     if (nowTerm - stories.lastTriggerTerm < STORY_TRIGGER_COOLDOWN_TERMS) return null;
-    if (rng() > STORY_BASE_TRIGGER_CHANCE) return null;
+    const pacing = computeStoryTriggerChance(state, stories);
+    pityReady = pacing.pityReady;
+    if (!pityReady && rng() > pacing.chance) {
+      stories.dryStreak += 1;
+      return null;
+    }
   }
 
   const pendingTemplateIds = new Set(stories.pending.map((p) => p.templateId));
@@ -284,10 +349,18 @@ export function maybeTriggerVillagerStory(state, rng = Math.random, opts = {}) {
     return true;
   });
 
-  if (eligible.length === 0 && opts.force && !opts.templateId) {
-    eligible = VILLAGER_STORY_TEMPLATES.filter((tpl) => !pendingTemplateIds.has(tpl.id));
+  if (eligible.length === 0 && (opts.force || pityReady) && !opts.templateId) {
+    eligible = VILLAGER_STORY_TEMPLATES.filter(
+      (tpl) => !pendingTemplateIds.has(tpl.id) && matchesTemplateConditions(state, tpl)
+    );
+    if (eligible.length === 0) {
+      eligible = VILLAGER_STORY_TEMPLATES.filter((tpl) => !pendingTemplateIds.has(tpl.id));
+    }
   }
-  if (eligible.length === 0) return null;
+  if (eligible.length === 0) {
+    if (!opts.force) stories.dryStreak += 1;
+    return null;
+  }
 
   // 加权抽取：未解锁模板权重 3，已解锁模板权重 1
   const weighted = [];
@@ -296,7 +369,7 @@ export function maybeTriggerVillagerStory(state, rng = Math.random, opts = {}) {
     for (let i = 0; i < w; i++) weighted.push(tpl);
   }
 
-  // 尝试找到能成功选角的模板
+  // 尝试找到能成功选角的模板（保底/恒定 RNG 下加一层顺序兜底确保可成功选角）
   let chosenTpl = null;
   let chosenCast = null;
   for (let tries = 0; tries < 8; tries++) {
@@ -309,11 +382,25 @@ export function maybeTriggerVillagerStory(state, rng = Math.random, opts = {}) {
       break;
     }
   }
-  if (!chosenTpl || !chosenCast) return null;
+  if (!chosenTpl || !chosenCast) {
+    for (const candidate of eligible) {
+      const cast = castVillagersForTemplate(state, candidate, rng);
+      if (cast) {
+        chosenTpl = candidate;
+        chosenCast = cast;
+        break;
+      }
+    }
+  }
+  if (!chosenTpl || !chosenCast) {
+    if (!opts.force) stories.dryStreak += 1;
+    return null;
+  }
 
   const instance = buildStoryInstance(state, chosenTpl, chosenCast, stories.nextSeq);
   stories.nextSeq += 1;
   stories.lastTriggerTerm = nowTerm;
+  stories.dryStreak = 0;
   stories.pending.push(instance);
 
   if (!stories.unlockedIds.includes(chosenTpl.id)) {
@@ -322,7 +409,7 @@ export function maybeTriggerVillagerStory(state, rng = Math.random, opts = {}) {
   }
 
   if (!state.offlineQuiet && !state.activeModal) {
-    state.lastToast = `社员故事【${instance.title}】（${instance.leadName}）：打开「村志/农谚」抽屉查看并回应！`;
+    state.lastToast = `社员故事【${instance.title}】（${instance.leadName}）：打开「风物志」抽屉查看并回应！`;
   }
   return instance;
 }
@@ -527,6 +614,7 @@ export function getStoriesSummary(state) {
     unlockedIds: stories ? stories.unlockedIds : [],
     unlockedCount: unlockedSet.size,
     totalTemplates: VILLAGER_STORY_TEMPLATES.length,
+    dryStreak: stories ? stories.dryStreak : 0,
     themes,
     migrationBoost: getStoryMigrationBonus(state)
   };

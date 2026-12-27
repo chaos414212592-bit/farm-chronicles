@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-27T02:49:49.596Z",
-  "gitCommit": "f361138",
-  "totalScore": 94.07,
+  "timestamp": "2026-12-27T04:17:25.878Z",
+  "gitCommit": "e822c96",
+  "totalScore": 94.25,
   "hardFail": false,
   "hardFailReasons": [],
   "dimensions": {
@@ -31,41 +31,41 @@
         "casualWinRate": 1,
         "avgRescue": 0,
         "avgStarveTicks": 0,
-        "avgGoodsProduced": 3017,
-        "avgOrdersCompleted": 85.17,
+        "avgGoodsProduced": 3128.5,
+        "avgOrdersCompleted": 87.67,
         "avgAutomationUnlocked": 2.67,
-        "avgVillageScore": 63,
-        "avgStoriesResolved": 25.5,
+        "avgVillageScore": 63.33,
+        "avgStoriesResolved": 25.33,
         "avgAlmanacCollected": 24,
         "avgMaxSpecialtyStars": 5
       }
     },
     "engineering_perf": {
-      "score": 21.2,
+      "score": 21.17,
       "max": 25,
       "hardFail": false,
       "hardFailReasons": [],
       "breakdown": {
         "unitTests": 10,
-        "bundleSize": 7.2,
+        "bundleSize": 7.17,
         "moduleHealth": 4
       },
       "metrics": {
         "testsStatus": "passed",
-        "testFileCount": 15,
-        "testsTotal": 140,
-        "testsPassed": 140,
+        "testFileCount": 17,
+        "testsTotal": 157,
+        "testsPassed": 157,
         "testsFailed": 0,
         "buildStatus": "existing",
         "distExists": true,
         "jsChunkCount": 8,
-        "maxJsChunkKb": 350.97,
-        "totalJsKb": 1375.47,
+        "maxJsChunkKb": 350.95,
+        "totalJsKb": 1388.98,
         "totalCssKb": 188.44,
-        "totalGzipKb": 431.1,
+        "totalGzipKb": 435.31,
         "oversizedChunks": [],
-        "srcJsCount": 44,
-        "totalSrcLines": 35659,
+        "srcJsCount": 45,
+        "totalSrcLines": 36468,
         "largeModules": [
           {
             "file": "src/world3d/BuildingModels.js",
@@ -74,8 +74,8 @@
           },
           {
             "file": "src/world3d/Engine3D.js",
-            "lines": 3133,
-            "kb": 112.32
+            "lines": 3260,
+            "kb": 117.84
           },
           {
             "file": "src/world3d/TerrainAndFoliage.js",
@@ -84,8 +84,8 @@
           },
           {
             "file": "src/world3d/VillagerAnimator.js",
-            "lines": 2150,
-            "kb": 75.15
+            "lines": 2284,
+            "kb": 79.48
           },
           {
             "file": "src/world3d/VillagerModels3D.js",
@@ -94,8 +94,8 @@
           },
           {
             "file": "src/ui/app.js",
-            "lines": 2358,
-            "kb": 76.26
+            "lines": 2367,
+            "kb": 76.53
           },
           {
             "file": "src/engine/simulation.js",
@@ -144,7 +144,7 @@
       }
     },
     "content_depth": {
-      "score": 18.11,
+      "score": 18.32,
       "max": 20,
       "breakdown": {
         "buildings": 2.13,
@@ -152,7 +152,7 @@
         "orders": 2,
         "specialties": 2,
         "villagerRoster": 2,
-        "stories": 2.29,
+        "stories": 2.5,
         "almanacAndFestivals": 2.25,
         "techs": 1.78,
         "legacyPerks": 1.31,
@@ -165,7 +165,7 @@
         "orderTemplates": 20,
         "specialties": 10,
         "villagerRoster": 120,
-        "storyTemplates": 22,
+        "storyTemplates": 24,
         "almanacCards": 24,
         "festivals": 6,
         "techs": 8,
@@ -180,7 +180,7 @@
       101,
       202
     ],
-    "totalElapsedMs": 1717.65,
+    "totalElapsedMs": 1623.62,
     "byStrategy": {
       "steady": {
         "runs": 2,
@@ -188,41 +188,41 @@
         "avgVictoryYear": 1968,
         "avgFinalYear": 1968,
         "avgFinalGrain": 5000,
-        "avgFinalWorkpoints": 398,
+        "avgFinalWorkpoints": 369.5,
         "avgFinalPop": 14,
         "avgFinalReputation": 100,
         "avgRescueCount": 0,
-        "avgOrdersCompleted": 90.5,
-        "avgGoodsProduced": 2711.5,
+        "avgOrdersCompleted": 89,
+        "avgGoodsProduced": 2799,
         "avgAutomationUnlocked": 3,
-        "avgVillageScore": 57,
+        "avgVillageScore": 58,
         "avgStoriesResolved": 26,
         "avgAlmanacCollected": 24,
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 5000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 348.93
+        "avgElapsedMs": 302.65
       },
       "expander": {
         "runs": 2,
         "victoryRate": 1,
         "avgVictoryYear": 1968,
         "avgFinalYear": 1968,
-        "avgFinalGrain": 14000,
-        "avgFinalWorkpoints": 353,
+        "avgFinalGrain": 11684.5,
+        "avgFinalWorkpoints": 475,
         "avgFinalPop": 18,
         "avgFinalReputation": 100,
         "avgRescueCount": 0,
-        "avgOrdersCompleted": 89.5,
-        "avgGoodsProduced": 5391.5,
+        "avgOrdersCompleted": 93.5,
+        "avgGoodsProduced": 5545.5,
         "avgAutomationUnlocked": 3,
         "avgVillageScore": 83,
-        "avgStoriesResolved": 26,
+        "avgStoriesResolved": 25,
         "avgAlmanacCollected": 24,
         "avgMaxSpecialtyStars": 5,
-        "avgPeakGrain": 14000,
+        "avgPeakGrain": 11684.5,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 310.88
+        "avgElapsedMs": 299.37
       },
       "casual": {
         "runs": 2,
@@ -230,20 +230,20 @@
         "avgVictoryYear": 1969,
         "avgFinalYear": 1969,
         "avgFinalGrain": 2000,
-        "avgFinalWorkpoints": 355.5,
+        "avgFinalWorkpoints": 404.5,
         "avgFinalPop": 10,
         "avgFinalReputation": 100,
         "avgRescueCount": 0,
-        "avgOrdersCompleted": 75.5,
-        "avgGoodsProduced": 948,
+        "avgOrdersCompleted": 80.5,
+        "avgGoodsProduced": 1041,
         "avgAutomationUnlocked": 2,
         "avgVillageScore": 49,
-        "avgStoriesResolved": 24.5,
+        "avgStoriesResolved": 25,
         "avgAlmanacCollected": 24,
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 2000,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 193.99
+        "avgElapsedMs": 208.27
       }
     },
     "runs": [
@@ -254,20 +254,20 @@
         "victoryYear": 1968,
         "finalYear": 1968,
         "finalGrain": 5000,
-        "finalWorkpoints": 580,
+        "finalWorkpoints": 389,
         "finalPop": 14,
         "finalReputation": 100,
         "rescueCount": 0,
-        "ordersCompleted": 92,
-        "goodsProduced": 2910,
+        "ordersCompleted": 90,
+        "goodsProduced": 2868,
         "automationUnlocked": 3,
         "villageScore": 57,
-        "storiesResolved": 25,
+        "storiesResolved": 26,
         "almanacCollected": 24,
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 472.63
+        "elapsedMs": 397.39
       },
       {
         "strategy": "steady",
@@ -276,20 +276,20 @@
         "victoryYear": 1968,
         "finalYear": 1968,
         "finalGrain": 5000,
-        "finalWorkpoints": 216,
+        "finalWorkpoints": 350,
         "finalPop": 14,
         "finalReputation": 100,
         "rescueCount": 0,
-        "ordersCompleted": 89,
-        "goodsProduced": 2513,
+        "ordersCompleted": 88,
+        "goodsProduced": 2730,
         "automationUnlocked": 3,
-        "villageScore": 57,
-        "storiesResolved": 27,
+        "villageScore": 59,
+        "storiesResolved": 26,
         "almanacCollected": 24,
         "maxSpecialtyStars": 5,
         "peakGrain": 5000,
         "starveTicks": 0,
-        "elapsedMs": 225.22
+        "elapsedMs": 207.92
       },
       {
         "strategy": "expander",
@@ -297,21 +297,21 @@
         "victory": true,
         "victoryYear": 1968,
         "finalYear": 1968,
-        "finalGrain": 14000,
-        "finalWorkpoints": 439,
+        "finalGrain": 9369,
+        "finalWorkpoints": 493,
         "finalPop": 18,
         "finalReputation": 100,
         "rescueCount": 0,
         "ordersCompleted": 92,
-        "goodsProduced": 5488,
+        "goodsProduced": 5065,
         "automationUnlocked": 3,
         "villageScore": 83,
-        "storiesResolved": 26,
+        "storiesResolved": 24,
         "almanacCollected": 24,
         "maxSpecialtyStars": 5,
-        "peakGrain": 14000,
+        "peakGrain": 9369,
         "starveTicks": 0,
-        "elapsedMs": 335.89
+        "elapsedMs": 332.99
       },
       {
         "strategy": "expander",
@@ -320,12 +320,12 @@
         "victoryYear": 1968,
         "finalYear": 1968,
         "finalGrain": 14000,
-        "finalWorkpoints": 267,
+        "finalWorkpoints": 457,
         "finalPop": 18,
         "finalReputation": 100,
         "rescueCount": 0,
-        "ordersCompleted": 87,
-        "goodsProduced": 5295,
+        "ordersCompleted": 95,
+        "goodsProduced": 6026,
         "automationUnlocked": 3,
         "villageScore": 83,
         "storiesResolved": 26,
@@ -333,7 +333,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 14000,
         "starveTicks": 0,
-        "elapsedMs": 285.87
+        "elapsedMs": 265.74
       },
       {
         "strategy": "casual",
@@ -342,12 +342,12 @@
         "victoryYear": 1969,
         "finalYear": 1969,
         "finalGrain": 2000,
-        "finalWorkpoints": 281,
+        "finalWorkpoints": 303,
         "finalPop": 10,
         "finalReputation": 100,
         "rescueCount": 0,
-        "ordersCompleted": 74,
-        "goodsProduced": 888,
+        "ordersCompleted": 78,
+        "goodsProduced": 1038,
         "automationUnlocked": 2,
         "villageScore": 49,
         "storiesResolved": 25,
@@ -355,7 +355,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 235.12
+        "elapsedMs": 232.98
       },
       {
         "strategy": "casual",
@@ -364,20 +364,20 @@
         "victoryYear": 1969,
         "finalYear": 1969,
         "finalGrain": 2000,
-        "finalWorkpoints": 430,
+        "finalWorkpoints": 506,
         "finalPop": 10,
         "finalReputation": 100,
         "rescueCount": 0,
-        "ordersCompleted": 77,
-        "goodsProduced": 1008,
+        "ordersCompleted": 83,
+        "goodsProduced": 1044,
         "automationUnlocked": 2,
         "villageScore": 49,
-        "storiesResolved": 24,
+        "storiesResolved": 25,
         "almanacCollected": 24,
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 152.85
+        "elapsedMs": 183.57
       }
     ]
   },
@@ -386,7 +386,7 @@
       "id": "perf_large_source_modules",
       "perspective": "perf",
       "title": "存在 7 个超大单文件模块（>85 KB 或 >1800 行）",
-      "reason": "大文件列表：src/world3d/BuildingModels.js (101.58KB/2353行)、src/world3d/Engine3D.js (112.32KB/3133行)、src/world3d/TerrainAndFoliage.js (82.59KB/2281行)、src/world3d/VillagerAnimator.js (75.15KB/2150行)、src/world3d/VillagerModels3D.js (108.31KB/3066行)、src/ui/app.js (76.26KB/2358行)、src/engine/simulation.js (82.09KB/2140行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
+      "reason": "大文件列表：src/world3d/BuildingModels.js (101.58KB/2353行)、src/world3d/Engine3D.js (117.84KB/3260行)、src/world3d/TerrainAndFoliage.js (82.59KB/2281行)、src/world3d/VillagerAnimator.js (79.48KB/2284行)、src/world3d/VillagerModels3D.js (108.31KB/3066行)、src/ui/app.js (76.53KB/2367行)、src/engine/simulation.js (82.09KB/2140行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
       "severity": "low",
       "estimatedGain": 2,
       "suggestedFiles": [

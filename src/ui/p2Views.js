@@ -58,6 +58,20 @@ export function getP2BadgeCount(state) {
   };
 }
 
+/**
+ * 解析点击「风物志」按钮打开抽屉时的默认落页（无显式引导页签时按红点优先级）：
+ * 待读社员故事 (stories) > 可领节气/农谚奖励 (almanac) > 可购时代传承 (legacy) > 保持 currentTab
+ */
+export function resolveDefaultP2Tab(state, currentTab = 'almanac') {
+  const fallback = P2_TABS.some((t) => t.id === currentTab) ? currentTab : 'almanac';
+  if (!state || typeof state !== 'object') return fallback;
+  const badge = getP2BadgeCount(state);
+  if (badge.stories > 0) return 'stories';
+  if (badge.almanac > 0) return 'almanac';
+  if (badge.legacy > 0) return 'legacy';
+  return fallback;
+}
+
 /** 顶部 HUD 按钮缓存签名（用于 app.js topKey 失效检测） */
 export function getP2HudKey(state) {
   if (!state || typeof state !== 'object') return 'p2:none';
@@ -67,7 +81,7 @@ export function getP2HudKey(state) {
   return `p2:${badge.total}:${badge.stories}:${badge.almanac}:${badge.legacy}:${af ? `${af.id}.${af.completed}.${af.claimed}` : 'nofest'}:g${gen}`;
 }
 
-/** 顶部 HUD「风物志 / 村志传承」入口按钮（附综合角标） */
+/** 顶部 HUD「风物志」入口按钮（附综合角标） */
 export function renderP2HudButtonHtml({ state, mobile = false } = {}) {
   if (!state || typeof state !== 'object') return '';
   const badge = getP2BadgeCount(state);
@@ -77,8 +91,8 @@ export function renderP2HudButtonHtml({ state, mobile = false } = {}) {
   if (badge.almanac > 0) titleParts.push(`${badge.almanac} 项节气奖励可领`);
   if (badge.legacy > 0) titleParts.push(`${badge.legacy} 项村志传承可升`);
   const title = titleParts.length > 0
-    ? `风物与传承：${titleParts.join('、')}`
-    : '风物与传承（节气农谚 · 社员故事 · 时代传承）';
+    ? `风物志：${titleParts.join('、')}`
+    : '风物志（节气农谚 · 社员故事 · 时代传承）';
   return `<button id="btn-p2" class="p2-hud-btn ${badge.total > 0 ? 'has-badge' : ''} ${af && !af.claimed ? 'has-festival' : ''}" data-action="drawer" data-drawer="p2" data-p2-action="open-drawer" title="${esc(title)}" aria-label="${esc(title)}">
     ${icon('tab-chronicle', { size: 15 })}${mobile ? '' : '<span class="p2-hud-label">风物志</span>'}
     ${badge.total > 0 ? `<em class="p2-hud-badge tabular">${badge.total}</em>` : ''}

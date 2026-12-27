@@ -672,6 +672,62 @@ export const VILLAGER_STORY_TEMPLATES = [
         effects: { grain: 35, workpoints: 18, leadExp: 1 }
       }
     ]
+  },
+  {
+    id: 'story_first_furrow',
+    theme: 'mentorship',
+    badge: '开春头犁',
+    title: '青禾坡上的开年第一犁',
+    conditions: { seasons: ['春', '夏'], minPop: 4 },
+    cast: {
+      lead: { ageGroups: ['elder', 'adult'], specialties: ['grain', 'veteran'] },
+      partner: { ageGroups: ['youth', 'adult'] }
+    },
+    text: '春风刚吹软田埂，{lead}就领着{partner}踩着露水试犁头。老把式手把手教怎么看墒情定深浅：「浅了扎不住根，深了翻起生土，犁尖稳在四寸半才出好苗！」',
+    choices: [
+      {
+        id: 'mark_furrow_depth',
+        label: '在犁辕刻上刻度供全队传看',
+        hint: '{partner} 经验 +2，工分 +18，声望 +2',
+        outcomeText: '新老社员照着刻度齐刷刷开出笔直墒沟，开年头一茬活儿赢得满堂彩！',
+        effects: { partnerExp: 2, workpoints: 18, reputation: 2 }
+      },
+      {
+        id: 'extra_green_manure',
+        label: '趁墒多翻一轮河泥草灰压底肥',
+        hint: '农家肥 +2，全队士气 +4，{lead} 经验 +1',
+        outcomeText: '肥沃泥灰均匀翻进耕层，今年头茬庄稼的底气更足了！',
+        effects: { manure: 2, morale: 4, leadExp: 1 }
+      }
+    ]
+  },
+  {
+    id: 'story_winter_seed_hearth',
+    theme: 'craft',
+    badge: '围炉选种',
+    title: '冬夜火塘挑饱满穗种',
+    conditions: { seasons: ['秋', '冬'], minPop: 4 },
+    cast: {
+      lead: { ageGroups: ['adult', 'elder'], specialties: ['seed', 'grain', 'keeper'] },
+      partner: { ageGroups: ['youth', 'adult'] }
+    },
+    text: '窗外霜风阵阵，屋里炭火噼啪作响。{lead}在竹匾上摊开秋收留下的稻麦穗头，带着{partner}借着煤油灯一粒粒挑出最饱满匀称的良种，装进防潮瓦坛封口写上年份。',
+    choices: [
+      {
+        id: 'seal_seed_jars',
+        label: '单立一排「青禾良种坛」留待来年',
+        hint: '声望 +3，{lead} 经验 +1，{partner} 经验 +2',
+        outcomeText: '瓦坛码得整整齐齐，来年开春播下这批好种，准保出苗又齐又壮！',
+        effects: { reputation: 3, leadExp: 1, partnerExp: 2 }
+      },
+      {
+        id: 'roast_sweet_potatoes',
+        label: '火塘边烤一锅红薯慰劳选种社员',
+        hint: '全队体力 +8，全队士气 +5，工分 +14',
+        outcomeText: '香喷喷的烤红薯掰开冒热气，冬夜选种干得热火朝天！',
+        effects: { allStamina: 8, morale: 5, workpoints: 14 }
+      }
+    ]
   }
 ];
 

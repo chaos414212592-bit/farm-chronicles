@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { createInitialState } from '../src/data/initialState.js';
 import { SOLAR_TERMS } from '../src/data/solarTerms.js';
@@ -31,9 +34,14 @@ import {
 } from '../src/engine/solarFestivals.js';
 
 import {
+  MAX_PENDING_STORIES,
+  STORY_BASE_TRIGGER_CHANCE,
+  STORY_DRY_STREAK_STEP,
+  STORY_PITY_DRY_STREAK,
   VILLAGER_STORY_TEMPLATES,
   STORY_THEMES,
   ensureStoriesState,
+  getStoryTriggerChance,
   maybeTriggerVillagerStory,
   resolveVillagerStory,
   getStoryMigrationBonus,
@@ -44,9 +52,12 @@ import {
   getP2HudKey,
   getP2PanelKey,
   getP2BadgeCount,
+  resolveDefaultP2Tab,
   renderP2HudButtonHtml,
   renderP2DrawerHtml
 } from '../src/ui/p2Views.js';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function createMockStorage() {
   const map = new Map();
@@ -385,6 +396,7 @@ test('Legacy save compatibility: bare save without P2 fields upgrades cleanly wi
   assert.equal(getActiveFestival(oldSave).id, 'mangzhong_rush');
   assert.equal(getActiveFestival(oldSave).completed, true); // seasonGrainHarvested 240 >= 200
   assert.deepEqual(oldSave.stories.pending, []);
+  assert.equal(oldSave.stories.dryStreak, 0);
 });
 
 // =========================================================================
@@ -441,4 +453,215 @@ test('P2 UI renders all 3 tabs, HUD button badge counts, cache keys, and data-p2
   const hudKey2 = getP2HudKey(state);
   assert.notEqual(panelKeyBefore, panelKeyAfter);
   assert.notEqual(hudKey1, hudKey2);
+});
+
+// =========================================================================
+// 6. 首年温和保底、递增概率、离线待读上限、文案统一与红点落页优先级
+// =========================================================================
+test('Villager stories first-year pacing: progressive dryStreak (+0.15/term) and 4-term pity guarantee 2 stories in first 12 terms', () => {
+  // 1) 验证每跳过 1 个冷却外节气概率递增加权 +0.15，且可由递增概率提前触发
+  const stepState = createInitialState();
+  ensureLegacyState(stepState, null);
+  ensureStoriesState(stepState);
+  assert.equal(stepState.stories.dryStreak, 0);
+  assert.equal(getStoryTriggerChance(stepState).chance, STORY_BASE_TRIGGER_CHANCE);
+
+  // 第 1 节气：roll=0.60 > 0.50 -> 未触发，dryStreak 升至 1，概率变为 0.65
+  stepState.totalTermsElapsed = 1;
+  stepState.termIndex = 3;
+  assert.equal(maybeTriggerVillagerStory(stepState, () => 0.60), null);
+  assert.equal(stepState.stories.dryStreak, 1);
+  assert.equal(getStoryTriggerChance(stepState).chance, Number((STORY_BASE_TRIGGER_CHANCE + STORY_DRY_STREAK_STEP).toFixed(4)));
+
+  // 第 2 节气：roll=0.60 <= 0.65 -> 凭借递增加权成功触发，dryStreak 清零
+  stepState.totalTermsElapsed = 2;
+  stepState.termIndex = 4;
+  const triggeredByStep = maybeTriggerVillagerStory(stepState, () => 0.60);
+  assert.ok(triggeredByStep, 'progressive +0.15 dryStreak boost should trigger at roll=0.60');
+  assert.equal(stepState.stories.dryStreak, 0);
+
+  // 冷却期内（nowTerm - lastTriggerTerm < 2）不触发也不累加 dryStreak
+  stepState.totalTermsElapsed = 3;
+  stepState.termIndex = 5;
+  assert.equal(maybeTriggerVillagerStory(stepState, () => 0.999), null);
+  assert.equal(stepState.stories.dryStreak, 0);
+
+  // 2) 最差 RNG（恒返回 0.999）下完整推进首年 12 节气：
+  //    前 4 个冷却外节气未触发 -> dryStreak 达到 4 -> 第 5 节气保底触发第 1 篇；
+  //    冷却后再次连续 4 节气未触发 -> 第 11 节气保底触发第 2 篇；
+  //    首年 12 节气内稳定保证触发 2 篇具名社员故事，且满 2 篇后恢复基础概率 0.50。
+  const pityState = createInitialState();
+  ensureLegacyState(pityState, null);
+  ensureStoriesState(pityState);
+  const triggeredTerms = [];
+
+  for (let term = 1; term <= 12; term++) {
+    pityState.totalTermsElapsed = term;
+    pityState.termIndex = (2 + term) % 24;
+    const pacingBefore = getStoryTriggerChance(pityState);
+    if (term <= 4) {
+      assert.equal(pacingBefore.dryStreak, term - 1);
+      assert.equal(pacingBefore.pityReady, false);
+      assert.equal(
+        pacingBefore.chance,
+        Math.min(1, Number((STORY_BASE_TRIGGER_CHANCE + (term - 1) * STORY_DRY_STREAK_STEP).toFixed(4)))
+      );
+    } else if (term === 5) {
+      assert.equal(pacingBefore.dryStreak, STORY_PITY_DRY_STREAK);
+      assert.equal(pacingBefore.pityReady, true);
+      assert.equal(pacingBefore.chance, 1);
+    }
+
+    const inst = maybeTriggerVillagerStory(pityState, () => 0.999);
+    if (inst) {
+      triggeredTerms.push(term);
+      assert.equal(pityState.stories.dryStreak, 0);
+      assert.ok(inst.leadName && inst.leadName.length > 0);
+    }
+  }
+
+  assert.deepEqual(triggeredTerms, [5, 11]);
+  assert.equal(pityState.stories.pending.length, 2);
+
+  // 已触发满 2 篇后，即使 dryStreak >= 4 也不再启用首年保底（恢复基础 0.50 节奏）
+  pityState.stories.dryStreak = 5;
+  const postCapPacing = getStoryTriggerChance(pityState);
+  assert.equal(postCapPacing.firstYearBoostActive, false);
+  assert.equal(postCapPacing.pityReady, false);
+  assert.equal(postCapPacing.chance, STORY_BASE_TRIGGER_CHANCE);
+
+  // 超出前 12 节气窗口（即使 0 篇触发）也恢复基础概率
+  const lateState = createInitialState();
+  ensureStoriesState(lateState);
+  lateState.totalTermsElapsed = 15;
+  lateState.stories.dryStreak = 4;
+  const latePacing = getStoryTriggerChance(lateState);
+  assert.equal(latePacing.firstYearBoostActive, false);
+  assert.equal(latePacing.pityReady, false);
+  assert.equal(latePacing.chance, STORY_BASE_TRIGGER_CHANCE);
+});
+
+test('Offline multi-term catch-up enforces MAX_PENDING_STORIES without overflow, archive loss, or modal/toast pollution', () => {
+  const state = createInitialState();
+  ensureLegacyState(state, null);
+  ensureAlmanacState(state);
+  ensureStoriesState(state);
+
+  const initialToast = '离线前提示';
+  state.lastToast = initialToast;
+  state.offlineQuiet = true;
+
+  const unlockedSeen = new Set();
+  for (let step = 1; step <= 20; step++) {
+    state.totalTermsElapsed = step;
+    state.termIndex = (2 + step) % 24;
+    if (state.termIndex === 0) state.year += 1;
+    onAlmanacTermAdvance(state);
+    const story = maybeTriggerVillagerStory(state, () => 0.05);
+    if (story) unlockedSeen.add(story.templateId);
+    assert.ok(state.stories.pending.length <= MAX_PENDING_STORIES);
+    assert.equal(state.activeModal, null);
+  }
+
+  assert.equal(state.stories.pending.length, MAX_PENDING_STORIES);
+  assert.equal(state.lastToast, initialToast, 'offlineQuiet must keep lastToast untouched');
+  for (const id of unlockedSeen) {
+    assert.ok(state.stories.unlockedIds.includes(id));
+    assert.ok(state.legacy.archiveStoryIds.includes(id));
+  }
+
+  // 防御性校验：即使外部旧档传入超过上限的 pending，ensureStoriesState 也裁剪上限且保留全部已解锁图鉴
+  const overflowIds = ['story_seed_listening', 'story_ox_whisper', 'story_canal_level', 'story_compost_heat'];
+  const dirtySave = createInitialState();
+  ensureLegacyState(dirtySave, null);
+  dirtySave.stories = {
+    pending: overflowIds.map((tplId, idx) => ({ id: `story_${idx + 1}`, templateId: tplId })),
+    unlockedIds: ['story_seed_listening']
+  };
+  ensureStoriesState(dirtySave);
+  assert.equal(dirtySave.stories.pending.length, MAX_PENDING_STORIES);
+  for (const id of overflowIds) {
+    assert.ok(dirtySave.stories.unlockedIds.includes(id), `unlockedIds should retain ${id}`);
+    assert.ok(dirtySave.legacy.archiveStoryIds.includes(id), `legacy archive should retain ${id}`);
+  }
+});
+
+test('Unified 风物志 copy across villagerStories, solarFestivals, and p2Views (no legacy 村志/农谚 wording)', () => {
+  const storiesSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/villagerStories.js'), 'utf8');
+  assert.equal(storiesSrc.includes('村志/农谚'), false, 'villagerStories.js must not contain stale 村志/农谚 copy');
+
+  const state = createInitialState();
+  ensureLegacyState(state, null);
+  ensureAlmanacState(state);
+  ensureStoriesState(state);
+
+  // 触发社员故事提示使用「风物志」
+  const inst = maybeTriggerVillagerStory(state, () => 0.1, { force: true, templateId: 'story_seed_listening' });
+  assert.ok(inst);
+  assert.ok(state.lastToast.includes('风物志'), `expected story toast to mention 风物志, got: ${state.lastToast}`);
+  assert.equal(state.lastToast.includes('村志/农谚'), false);
+
+  // 节气盛事开启提示与农谚点亮提示均与「风物志」一致
+  state.termIndex = 4; // 清明（节气盛事）
+  state.totalTermsElapsed = 2;
+  onAlmanacTermAdvance(state);
+  assert.ok(state.lastToast.includes('风物志'), `expected festival toast to mention 风物志, got: ${state.lastToast}`);
+
+  state.termIndex = 3; // 春分（普通农谚卡点亮）
+  state.totalTermsElapsed = 3;
+  onAlmanacTermAdvance(state);
+  assert.ok(state.lastToast.includes('风物志'), `expected almanac toast to mention 风物志, got: ${state.lastToast}`);
+
+  // 按钮 tooltip 与文案一致
+  const hudBtn = renderP2HudButtonHtml({ state, mobile: false });
+  assert.ok(hudBtn.includes('风物志'));
+  assert.equal(hudBtn.includes('村志/农谚'), false);
+});
+
+test('resolveDefaultP2Tab follows badge priority (stories > almanac > legacy > currentTab) and is wired in app.js', () => {
+  const state = createInitialState();
+  ensureLegacyState(state, null);
+  ensureAlmanacState(state);
+  ensureStoriesState(state);
+
+  // 0) 无红点时保持 currentTab（非法值回退 almanac）
+  assert.equal(resolveDefaultP2Tab(state, 'legacy'), 'legacy');
+  assert.equal(resolveDefaultP2Tab(state, 'stories'), 'stories');
+  assert.equal(resolveDefaultP2Tab(state, 'almanac'), 'almanac');
+  assert.equal(resolveDefaultP2Tab(state, 'invalid_tab'), 'almanac');
+  assert.equal(resolveDefaultP2Tab(null, 'stories'), 'stories');
+
+  // 1) 仅有可购时代传承 -> 落页 legacy
+  state.legacy.points = 50;
+  assert.equal(resolveDefaultP2Tab(state, 'almanac'), 'legacy');
+
+  // 2) 同时有可领节气奖励 + 可购时代传承 -> 优先落页 almanac
+  state.termIndex = 4; // 清明抢种大会战
+  state.tiles.find((t) => t.id === 'B2').cropId = 'soybean';
+  onAlmanacTermAdvance(state);
+  assert.equal(getP2BadgeCount(state).almanac, 1);
+  assert.equal(resolveDefaultP2Tab(state, 'legacy'), 'almanac');
+
+  // 3) 三者皆有（待读故事 + 可领节气奖 + 可购传承）-> 最高优先级落页 stories
+  const story = maybeTriggerVillagerStory(state, () => 0.1, { force: true, templateId: 'story_oil_lamp_notes' });
+  assert.ok(story);
+  assert.equal(resolveDefaultP2Tab(state, 'almanac'), 'stories');
+
+  // 4) 读完故事后 -> 回落到次优先级 almanac
+  assert.equal(resolveVillagerStory(state, story.id, story.choices[0].id).ok, true);
+  assert.equal(resolveDefaultP2Tab(state, 'stories'), 'almanac');
+
+  // 5) 领完节气奖后 -> 回落到 legacy
+  assert.equal(claimFestivalReward(state).ok, true);
+  assert.equal(resolveDefaultP2Tab(state, 'stories'), 'legacy');
+
+  // 6) 村志点不足后无任何红点 -> 保持传入的 currentTab
+  state.legacy.points = 0;
+  assert.equal(resolveDefaultP2Tab(state, 'stories'), 'stories');
+  assert.equal(resolveDefaultP2Tab(state, 'legacy'), 'legacy');
+
+  // 7) 验证 app.js 打开 p2 抽屉接入 resolveDefaultP2Tab 且优先尊重 data-guide-tab
+  const appJs = fs.readFileSync(path.join(REPO_ROOT, 'src/ui/app.js'), 'utf8');
+  assert.match(appJs, /import\s*\{[\s\S]*resolveDefaultP2Tab[\s\S]*\}\s*from\s*'\.\/p2Views\.js'/);
+  assert.match(appJs, /if\s*\(openDrawer === 'p2'\)\s*\{\s*p2Tab = guideTab \|\| resolveDefaultP2Tab\(state, p2Tab\);/);
 });

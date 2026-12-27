@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T02:49:58.318Z",
+  "updatedAt": "2026-12-27T04:17:35.024Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -51,7 +51,7 @@
       "title": "10× 地图极限拉远性能实拍复验与 Draw Call / LOD 预算审计",
       "perspective": "perf",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3,
       "riskCost": 1.4,
@@ -78,9 +78,11 @@
         "未破坏 shadowMap.autoUpdate = false 与共享材质防释放约束"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 5,
+      "source": "seed",
+      "completedRound": 5,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-visual-01",
@@ -239,7 +241,7 @@
       "title": "农事劳作微反馈增强——挥锄扬土与浇水飞沫 3D 粒子效果",
       "perspective": "visual",
       "kind": "explore",
-      "status": "open",
+      "status": "done",
       "severity": "low",
       "expectedGain": 2.8,
       "riskCost": 1.8,
@@ -263,9 +265,11 @@
         "粒子复用固定对象池，无每帧新建 Geometry/Material"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 5,
+      "source": "seed",
+      "completedRound": 5,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-visual-06",
@@ -431,7 +435,7 @@
       "title": "农谚收集与社员小故事触发节奏优化（平衡前后期触达与红点反馈）",
       "perspective": "player",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 3.8,
       "riskCost": 1.2,
@@ -462,9 +466,11 @@
         "p2Systems.test.js 覆盖节奏边界并全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 5,
+      "source": "seed",
+      "completedRound": 5,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-player-03",

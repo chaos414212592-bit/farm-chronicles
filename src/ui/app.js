@@ -114,6 +114,7 @@ import {
 import {
   getP2HudKey,
   getP2PanelKey,
+  resolveDefaultP2Tab,
   renderP2DrawerHtml
 } from './p2Views.js';
 
@@ -778,6 +779,9 @@ function handleInteriorAction(act) {
   if (act.kind === 'open_drawer') {
     sfx.tap();
     openDrawer = act.drawer;
+    if (openDrawer === 'p2') {
+      p2Tab = resolveDefaultP2Tab(state, p2Tab);
+    }
     panelMode = 'none';
     cropPickerOpen = false;
   } else if (act.kind === 'upgrade_building') {
@@ -1890,6 +1894,9 @@ document.addEventListener('click', (e) => {
       exitBuildFlow();
       clearVillagerSelection();
       openDrawer = el.dataset.drawer || 'ledger';
+      if (openDrawer === 'p2') {
+        p2Tab = el.dataset.guideTab || resolveDefaultP2Tab(state, p2Tab);
+      }
       panelMode = 'none';
       cropPickerOpen = false;
       world3d?.setSelectedTile?.(null);
@@ -1904,7 +1911,9 @@ document.addEventListener('click', (e) => {
       openDrawer = openDrawer === targetDrawer ? null : targetDrawer;
       if (openDrawer) {
         if (openDrawer === 'p1' && guideTab) p1Tab = guideTab;
-        if (openDrawer === 'p2' && guideTab) p2Tab = guideTab;
+        if (openDrawer === 'p2') {
+          p2Tab = guideTab || resolveDefaultP2Tab(state, p2Tab);
+        }
         if (openDrawer === 'p1') {
           const activeGuide = getGuideStep(state);
           if (activeGuide && activeGuide.actionDrawer === 'p1') {

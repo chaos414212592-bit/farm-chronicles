@@ -19,6 +19,7 @@ import {
 } from './TerrainAndFoliage.js';
 import { buildNodeGroup, buildGhostGroup } from './BuildingModels.js';
 import { VillagerAnimator } from './VillagerAnimator.js';
+import { createWorkParticlesSystem } from './WorkParticles3D.js';
 import { isCanalUnlocked } from '../engine/simulation.js';
 import { isWinterTerm, getSolarTerm } from '../data/solarTerms.js';
 
@@ -60,6 +61,18 @@ const BURST_POOL_SIZE = 48;
 const BURST_EMIT_COUNT = 14;
 const WEATHER_COUNT = 160;
 const SMOKE_POOL_SIZE = 16;
+
+// 10× 全景高空拉远降频阈值（镜头距离超过 85m 时对远距微观装饰隔帧更新）
+export const FAR_PANORAMA_DIST = 85;
+
+// 模块级复用 scratch 对象，消除每帧热循环（鸭群曲线采样、烟囱位置、标签投影）堆分配
+const _duckPt = new THREE.Vector3();
+const _duckTan = new THREE.Vector3();
+const _smokePosScratch = new THREE.Vector3();
+const _projScratch = new THREE.Vector3();
+const _projOut = { x: 0, y: 0 };
+
+let _activeWorld3D = null;
 
 const BURST_PALETTES = {
   harvest: [0xffd447, 0xffb703, 0xfff3b0],
@@ -295,6 +308,7 @@ export class FarmWorld3D {
     this.interiorScene = null;
     this.interiorHotspots = [];
     this._interiorActionGroups = new Map();
+    this._interiorActionList = [];
     this._hoveredInteriorId = null;
     this.interiorLoadSeq = 0;
     this.interiorLoading = false;
@@ -307,6 +321,13 @@ export class FarmWorld3D {
 
     this.animRefs = this._createEmptyAnimRefs();
     this.villagerAnimator = new VillagerAnimator();
+    this.workParticles = createWorkParticlesSystem(96);
+    this.outdoorScene.add(this.workParticles.group);
+    this._villagerHooks = {
+      onWorkImpact: (ev) => {
+        if (ev && this.workParticles) this.workParticles.emit(ev.kind, ev.x, ev.y, ev.z);
+      }
+    };
     this.lastCanalState = null;
     this.lastEntityLayoutSig = null;
     this.lastRoadsSig = null;
@@ -314,7 +335,7 @@ export class FarmWorld3D {
     this.pointerNDC = new THREE.Vector2();
     this.keys = new Set();
 
-    // 复用临时对象，避免每帧 GC
+    // 复用临时对象与远距降频计数，避免每帧 GC
     this._tmpVec = new THREE.Vector3();
     this._tmpVec2 = new THREE.Vector3();
     this._tmpDummy = new THREE.Object3D();
@@ -325,10 +346,51 @@ export class FarmWorld3D {
     this._villagerHeadPos = new THREE.Vector3();
     this._tmpVillagerMatch = { villagerId: null, root: null, hit: null };
     this._villagerHoverPayload = { villagerId: null, screenX: 0, screenY: 0 };
+    this._frameCount = 0;
+    this._smokeSkippedDt = 0;
+    this._weatherSkippedDt = 0;
 
     this._bindControls();
     this._onResize();
     window.addEventListener('resize', () => this._onResize());
+    this._registerRenderBudgetHook();
+  }
+
+  _registerRenderBudgetHook() {
+    _activeWorld3D = this;
+    if (typeof window === 'undefined') return;
+    const desc = Object.getOwnPropertyDescriptor(window, '__farm3dStats');
+    if (desc && !desc.configurable) return;
+    Object.defineProperty(window, '__farm3dStats', {
+      value: function farm3dRenderBudgetStats() {
+        return _activeWorld3D ? _activeWorld3D.getRenderBudgetStats() : null;
+      },
+      writable: false,
+      enumerable: true,
+      configurable: true
+    });
+  }
+
+  /**
+   * 轻量渲染预算诊断快照（供近景/远景 Draw Call 与三角形审计采集）
+   */
+  getRenderBudgetStats() {
+    const info = this.renderer && this.renderer.info;
+    const renderInfo = info && info.render;
+    const memInfo = info && info.memory;
+    const isInterior = this.mode === 'interior' && Boolean(this.interiorScene);
+    const activeCam = isInterior ? this.interiorCam : this.outdoorCam;
+    const villagers = this.animRefs && this.animRefs.villagers;
+    const shadowMap = this.renderer && this.renderer.shadowMap;
+    return {
+      calls: renderInfo && Number.isFinite(renderInfo.calls) ? renderInfo.calls : 0,
+      triangles: renderInfo && Number.isFinite(renderInfo.triangles) ? renderInfo.triangles : 0,
+      geometries: memInfo && Number.isFinite(memInfo.geometries) ? memInfo.geometries : 0,
+      textures: memInfo && Number.isFinite(memInfo.textures) ? memInfo.textures : 0,
+      cameraDist: activeCam && Number.isFinite(activeCam.dist) ? activeCam.dist : 0,
+      villagerCount: Array.isArray(villagers) ? villagers.length : 0,
+      shadowAutoUpdate: Boolean(shadowMap && shadowMap.autoUpdate)
+    };
   }
 
   _collectSharedMaterials() {
@@ -2040,7 +2102,7 @@ export class FarmWorld3D {
     if (hit) {
       const tileId = hit.object.userData.tileId;
       const p = this.entityPosMap.get(tileId);
-      const ripplePos = hit.point || (p ? new THREE.Vector3(p.x, getTerrainHeight(p.x, p.z), p.z) : null);
+      const ripplePos = hit.point || (p ? (this._tmpVec || _projScratch).set(p.x, getTerrainHeight(p.x, p.z), p.z) : null);
       if (ripplePos) this.spawnTapRipple(ripplePos, true);
       if (this.callbacks.onSelectTile) {
         this.callbacks.onSelectTile(tileId);
@@ -2485,6 +2547,9 @@ export class FarmWorld3D {
       this.disposeGroup(this.interiorHitRoot);
     }
     this._interiorActionGroups.clear();
+    if (Array.isArray(this._interiorActionList)) {
+      this._interiorActionList.length = 0;
+    }
     this._hoveredInteriorId = null;
     this.interiorHotspots = [];
   }
@@ -2493,6 +2558,9 @@ export class FarmWorld3D {
     this._clearInteriorScene();
     this.interiorScene = built ? built.scene : null;
     this.interiorHotspots = (built && built.hotspots) || [];
+    if (!Array.isArray(this._interiorActionList)) {
+      this._interiorActionList = [];
+    }
 
     // 收集室内互动根节点用于桌面悬停轻脉动
     if (this.interiorScene) {
@@ -2508,6 +2576,7 @@ export class FarmWorld3D {
         if (actId && !this._interiorActionGroups.has(actId)) {
           child.userData._origScale = child.scale.clone();
           this._interiorActionGroups.set(actId, child);
+          this._interiorActionList.push({ id: actId, group: child });
         }
       }
     }
@@ -2665,17 +2734,18 @@ export class FarmWorld3D {
     }
   }
 
-  projectToScreen(vec3) {
-    const v = vec3.clone().project(this.camera);
-    if (v.z > 1) return null;
-    return {
-      x: (v.x * 0.5 + 0.5) * this.canvas.clientWidth,
-      y: (-v.y * 0.5 + 0.5) * this.canvas.clientHeight
-    };
+  projectToScreen(vec3, out) {
+    if (!vec3 || !this.camera || !this.canvas) return null;
+    _projScratch.copy(vec3).project(this.camera);
+    if (_projScratch.z > 1) return null;
+    const target = out || _projOut;
+    target.x = (_projScratch.x * 0.5 + 0.5) * this.canvas.clientWidth;
+    target.y = (-_projScratch.y * 0.5 + 0.5) * this.canvas.clientHeight;
+    return target;
   }
 
   _updateKeyboard(dt) {
-    if (this.mode === 'interior') return;
+    if (this.mode === 'interior' || !this.keys || this.keys.size === 0) return;
     const cam = this.outdoorCam;
     const speed = (cam.dist * 0.95 + 4.0) * dt;
     const cosY = Math.cos(cam.yaw), sinY = Math.sin(cam.yaw);
@@ -2710,7 +2780,7 @@ export class FarmWorld3D {
   }
 
   _updateWeatherPoints(timeSec, dt) {
-    if (!this.weatherPoints.visible) return;
+    if (!this.weatherPoints || !this.weatherPoints.visible) return;
     const posAttr = this.weatherPoints.geometry.attributes.position;
     const arr = posAttr.array;
     const mode = this.weatherMode;
@@ -2773,25 +2843,30 @@ export class FarmWorld3D {
   }
 
   _updateChimneySmoke(timeSec, dt) {
-    const chimneys = this.animRefs.chimneys;
+    if (!Array.isArray(this.smokePuffs) || this.smokePuffs.length === 0) return;
+    const chimneys = this.animRefs && this.animRefs.chimneys;
+    const poolLen = this.smokePuffs.length;
     if (chimneys && chimneys.length > 0) {
-      this._smokeTimer += dt;
+      this._smokeTimer = (this._smokeTimer || 0) + dt;
       const emitInterval = Math.max(0.24, 0.42 / Math.min(3, chimneys.length));
       if (this._smokeTimer >= emitInterval) {
         this._smokeTimer = 0;
-        const ch = chimneys[this._smokeChimneyIdx % chimneys.length];
-        this._smokeChimneyIdx = (this._smokeChimneyIdx + 1) % chimneys.length;
+        const chIdx = (this._smokeChimneyIdx || 0) % chimneys.length;
+        const ch = chimneys[chIdx];
+        this._smokeChimneyIdx = (chIdx + 1) % chimneys.length;
 
         let cx = 0, cy = 0, cz = 0;
         if (ch && typeof ch.getWorldPosition === 'function') {
-          ch.getWorldPosition(this._tmpVec);
-          cx = this._tmpVec.x; cy = this._tmpVec.y; cz = this._tmpVec.z;
+          const tmpPos = this._tmpVec || _smokePosScratch;
+          ch.getWorldPosition(tmpPos);
+          cx = tmpPos.x; cy = tmpPos.y; cz = tmpPos.z;
         } else if (ch) {
           cx = ch.x || 0; cy = ch.y || 0; cz = ch.z || 0;
         }
 
-        const puff = this.smokePuffs[this._smokeCursor];
-        this._smokeCursor = (this._smokeCursor + 1) % SMOKE_POOL_SIZE;
+        const cursor = (this._smokeCursor || 0) % poolLen;
+        const puff = this.smokePuffs[cursor];
+        this._smokeCursor = (cursor + 1) % poolLen;
         puff.active = true;
         puff.age = 0;
         puff.maxAge = 3.0 + Math.random() * 1.1;
@@ -2805,7 +2880,7 @@ export class FarmWorld3D {
       }
     }
 
-    for (let i = 0; i < SMOKE_POOL_SIZE; i++) {
+    for (let i = 0; i < poolLen; i++) {
       const p = this.smokePuffs[i];
       if (!p.active) continue;
       p.age += dt;
@@ -2828,6 +2903,7 @@ export class FarmWorld3D {
   }
 
   _updateTapRipples(dt) {
+    if (!Array.isArray(this.tapRipples) || this.tapRipples.length === 0) return;
     for (let i = 0; i < this.tapRipples.length; i++) {
       const r = this.tapRipples[i];
       if (!r.mesh.visible) continue;
@@ -2845,7 +2921,7 @@ export class FarmWorld3D {
   }
 
   _updateBurstPool(dt) {
-    if (!this._burstDirty) return;
+    if (!this._burstDirty || !Array.isArray(this._burstSlots) || !this.burstMesh) return;
     let anyActive = false;
     const dummy = this._tmpDummy;
 
@@ -2882,9 +2958,23 @@ export class FarmWorld3D {
   }
 
   _updateInteriorHoverPulse(timeSec, dt) {
-    if (this._interiorActionGroups.size === 0) return;
+    const list = this._interiorActionList;
     const lerpK = 1 - Math.exp(-14 * dt);
     const pulse = 1 + 0.032 * (0.5 + 0.5 * Math.sin(timeSec * 6.0));
+    if (Array.isArray(list) && list.length > 0) {
+      for (let i = 0; i < list.length; i++) {
+        const entry = list[i];
+        const grp = entry.group;
+        const orig = grp.userData._origScale;
+        if (!orig) continue;
+        const mul = entry.id === this._hoveredInteriorId ? pulse : 1.0;
+        grp.scale.x += (orig.x * mul - grp.scale.x) * lerpK;
+        grp.scale.y += (orig.y * mul - grp.scale.y) * lerpK;
+        grp.scale.z += (orig.z * mul - grp.scale.z) * lerpK;
+      }
+      return;
+    }
+    if (!this._interiorActionGroups || this._interiorActionGroups.size === 0) return;
     for (const [id, grp] of this._interiorActionGroups.entries()) {
       const orig = grp.userData._origScale;
       if (!orig) continue;
@@ -2897,13 +2987,14 @@ export class FarmWorld3D {
 
   renderFrame(timeSec, dt) {
     const safeDt = clamp(dt || 0.016, 0.0001, 0.08);
+    this._frameCount = (this._frameCount || 0) + 1;
     this._updateKeyboard(safeDt);
 
     const isInterior = this.mode === 'interior' && Boolean(this.interiorScene);
     const cam = isInterior ? this.interiorCam : this.outdoorCam;
 
     // 释放后的惯性滑行 + 软边界平滑回弹
-    if (this._pointerCount === 0) {
+    if (this._pointerCount === 0 && this.vel) {
       const decay = Math.exp(-7.5 * safeDt);
       if (isInterior) {
         if (Math.abs(this.vel.yaw) > 0.01) {
@@ -2981,37 +3072,60 @@ export class FarmWorld3D {
     if (isInterior) {
       this._updateInteriorHoverPulse(timeSec, safeDt);
     } else {
+      // 高空全景（cameraDist > 85m）对非显著微观装饰自动隔帧降频，降低极限拉远 CPU/GPU 开销
+      const isFarPanorama = cam.dist > FAR_PANORAMA_DIST;
+      const runMicroAnim = !isFarPanorama || (this._frameCount & 1) === 0;
+
       // 室外动态生态、相机跟随阴影与季节氛围更新
       this._updateShadowCenter(cam.tx, cam.tz, false);
       this._updateLightingLerp(safeDt);
 
-      if (this.mats.windUniform) {
+      if (this.mats && this.mats.windUniform) {
         this.mats.windUniform.value = timeSec;
       }
-      if (this.mats.textures && this.mats.textures.waterBump) {
+      if (this.mats && this.mats.textures && this.mats.textures.waterBump) {
         this.mats.textures.waterBump.offset.x = (timeSec * 0.14) % 1;
         this.mats.textures.waterBump.offset.y = (timeSec * 0.05) % 1;
       }
 
-      for (const flag of this.animRefs.flags) {
-        flag.rotation.y = Math.sin(timeSec * 4.8) * 0.24;
+      const flags = this.animRefs && this.animRefs.flags;
+      if (runMicroAnim && flags && flags.length) {
+        const flagRotY = Math.sin(timeSec * 4.8) * 0.24;
+        for (let i = 0; i < flags.length; i++) {
+          flags[i].rotation.y = flagRotY;
+        }
       }
-      for (const drone of this.animRefs.drones) {
-        drone.position.y = 3.45 + Math.sin(timeSec * 3.5) * 0.16;
-        drone.rotation.y = timeSec * 0.8;
-      }
-      this.villagerAnimator.update(
-        this.animRefs.villagers,
-        timeSec,
-        safeDt,
-        this.camera,
-        getTerrainHeight,
-        this._lastState
-      );
 
-      if (this.animRefs.animals && this.animRefs.animals.length) {
-        for (let i = 0; i < this.animRefs.animals.length; i++) {
-          const animal = this.animRefs.animals[i];
+      const drones = this.animRefs && this.animRefs.drones;
+      if (drones && drones.length) {
+        const droneY = 3.45 + Math.sin(timeSec * 3.5) * 0.16;
+        const droneRotY = timeSec * 0.8;
+        for (let i = 0; i < drones.length; i++) {
+          const drone = drones[i];
+          drone.position.y = droneY;
+          drone.rotation.y = droneRotY;
+        }
+      }
+
+      if (this.villagerAnimator && this.animRefs && this.animRefs.villagers) {
+        this.villagerAnimator.update(
+          this.animRefs.villagers,
+          timeSec,
+          safeDt,
+          this.camera,
+          getTerrainHeight,
+          this._lastState,
+          this._villagerHooks
+        );
+      }
+      if (this.workParticles) {
+        this.workParticles.update(safeDt, this.outdoorCam ? this.outdoorCam.dist : 0);
+      }
+
+      const animals = this.animRefs && this.animRefs.animals;
+      if (runMicroAnim && animals && animals.length) {
+        for (let i = 0; i < animals.length; i++) {
+          const animal = animals[i];
           if (animal.userData.baseY === undefined) animal.userData.baseY = animal.position.y;
           if (animal.userData.baseRotY === undefined) animal.userData.baseRotY = animal.rotation.y;
           const ph = timeSec * 1.9 + (animal.userData.phase ?? i * 1.7);
@@ -3021,9 +3135,10 @@ export class FarmWorld3D {
         }
       }
 
-      if (this.animRefs.readyIcons && this.animRefs.readyIcons.length) {
-        for (let i = 0; i < this.animRefs.readyIcons.length; i++) {
-          const icon = this.animRefs.readyIcons[i];
+      const readyIcons = this.animRefs && this.animRefs.readyIcons;
+      if (readyIcons && readyIcons.length) {
+        for (let i = 0; i < readyIcons.length; i++) {
+          const icon = readyIcons[i];
           if (icon.userData.baseY === undefined) icon.userData.baseY = icon.position.y;
           if (icon.userData.baseScale === undefined) icon.userData.baseScale = icon.scale.x || 1;
           const ph = timeSec * 3.2 + (icon.userData.phase ?? i * 1.3);
@@ -3033,16 +3148,17 @@ export class FarmWorld3D {
         }
       }
 
-      if (this.canalDucks.length > 0 && this.canalCurve) {
-        for (let i = 0; i < this.canalDucks.length; i++) {
+      if (runMicroAnim && this.canalDucks && this.canalDucks.length > 0 && this.canalCurve) {
+        const duckCount = this.canalDucks.length;
+        for (let i = 0; i < duckCount; i++) {
           const duck = this.canalDucks[i];
-          const offset = duck.userData.u ?? duck.userData.curveOffset ?? (i / this.canalDucks.length);
+          const offset = duck.userData.u ?? duck.userData.curveOffset ?? (i / duckCount);
           const speed = duck.userData.speed ?? 0.012;
           const lateral = duck.userData.lateral ?? 0;
           const phase = duck.userData.phase ?? i * 2.1;
           const u = 0.05 + ((((timeSec * speed + offset) % 0.88) + 0.88) % 0.88);
-          const pt = this.canalCurve.getPointAt(u);
-          const tan = this.canalCurve.getTangentAt(u);
+          const pt = this.canalCurve.getPointAt(u, _duckPt);
+          const tan = this.canalCurve.getTangentAt(u, _duckTan);
           const tLen = Math.hypot(tan.x, tan.z) || 1;
           const nx = -tan.z / tLen;
           const nz = tan.x / tLen;
@@ -3057,7 +3173,7 @@ export class FarmWorld3D {
         }
       }
 
-      if (this.selectionRing.visible) {
+      if (this.selectionRing && this.selectionRing.visible) {
         const baseR = this.selectionRing.userData.baseR || 5;
         const wave = Math.sin(timeSec * 4.2);
         const r = baseR * (1 + wave * 0.028);
@@ -3074,12 +3190,13 @@ export class FarmWorld3D {
             this._selectedVillagerRef = fig;
           }
           if (fig && fig.visible !== false) {
-            fig.getWorldPosition(this._villagerWorldPos);
-            const gy = getTerrainHeight(this._villagerWorldPos.x, this._villagerWorldPos.z);
+            const vPos = this._villagerWorldPos || (this._villagerWorldPos = new THREE.Vector3());
+            fig.getWorldPosition(vPos);
+            const gy = getTerrainHeight(vPos.x, vPos.z);
             this.villagerSelectionRing.position.set(
-              this._villagerWorldPos.x,
-              Math.max(gy, this._villagerWorldPos.y) + 0.08,
-              this._villagerWorldPos.z
+              vPos.x,
+              Math.max(gy, vPos.y) + 0.08,
+              vPos.z
             );
             const vWave = Math.sin(timeSec * 4.6);
             const vSc = 1 + vWave * 0.06;
@@ -3095,7 +3212,7 @@ export class FarmWorld3D {
         }
       }
 
-      if (this._isPlacementMode() && this._placement && this.buildOverlayRoot.visible) {
+      if (this._isPlacementMode() && this._placement && this.buildOverlayRoot && this.buildOverlayRoot.visible) {
         if (this._ghostFollowCenter && (this.mode === 'build' || this.mode === 'move')) {
           this._snapWorldToPreviewGrid(this.outdoorCam.tx, this.outdoorCam.tz);
           if (
@@ -3122,8 +3239,18 @@ export class FarmWorld3D {
 
       this._updateTapRipples(safeDt);
       this._updateBurstPool(safeDt);
-      this._updateWeatherPoints(timeSec, safeDt);
-      this._updateChimneySmoke(timeSec, safeDt);
+      if (runMicroAnim) {
+        const weatherDt = (this._weatherSkippedDt || 0) + safeDt;
+        this._weatherSkippedDt = 0;
+        this._updateWeatherPoints(timeSec, weatherDt);
+
+        const smokeDt = (this._smokeSkippedDt || 0) + safeDt;
+        this._smokeSkippedDt = 0;
+        this._updateChimneySmoke(timeSec, smokeDt);
+      } else {
+        this._weatherSkippedDt = (this._weatherSkippedDt || 0) + safeDt;
+        this._smokeSkippedDt = (this._smokeSkippedDt || 0) + safeDt;
+      }
     }
 
     const activeScene = isInterior && this.interiorScene ? this.interiorScene : this.outdoorScene;

@@ -384,11 +384,14 @@ export function onAlmanacTermAdvance(state) {
       activatedFestival = getActiveFestival(state);
       emitFeedbackSafe(state, { type: 'festival', text: festDef.name, tone: 'gold' });
       if (!state.offlineQuiet && !state.activeModal) {
-        state.lastToast = `节气盛事【${festDef.name}】开启！${festDef.buffLabel} · 目标：${festDef.goalLabel}`;
+        state.lastToast = `节气盛事【${festDef.name}】开启！${festDef.buffLabel} · 目标：${festDef.goalLabel}（可到「风物志」查看）`;
       }
     }
   } else if (newlyLitCard && !state.offlineQuiet && !state.activeModal) {
-    state.lastToast = `点亮农谚卡【${newlyLitCard.name}】：「${newlyLitCard.proverb}」`;
+    const seasonReady = newlyReadySeasons.includes(newlyLitCard.season);
+    state.lastToast = seasonReady
+      ? `点亮农谚卡【${newlyLitCard.name}】：「${newlyLitCard.proverb}」 · ${newlyLitCard.season}季图鉴已集齐，快去「风物志」领奖！`
+      : `点亮农谚卡【${newlyLitCard.name}】：「${newlyLitCard.proverb}」（已收录至「风物志」）`;
   }
 
   almanac.lastProcessedTerm = Math.floor(Number(state.totalTermsElapsed) || 0);

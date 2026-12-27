@@ -1,6 +1,6 @@
 {
-  "roundNumber": 4,
-  "plannedAt": "2026-12-27T02:34:13.421Z",
+  "roundNumber": 5,
+  "plannedAt": "2026-12-27T04:03:14.498Z",
   "mode": "balanced",
   "requiresHumanReview": false,
   "humanCheckpointEvery": 3,
@@ -12,18 +12,18 @@
   },
   "autoEvalFindingsMerged": {
     "addedCount": 0,
-    "mergedCount": 4
+    "mergedCount": 2
   },
   "selected": [
     {
-      "id": "evo-player-01",
-      "title": "新手前 5 分钟阶梯引导强化（自然引出任务板、工坊村务与风物志）",
+      "id": "evo-player-02",
+      "title": "农谚收集与社员小故事触发节奏优化（平衡前后期触达与红点反馈）",
       "perspective": "player",
       "kind": "exploit",
       "status": "open",
-      "severity": "high",
-      "expectedGain": 4.5,
-      "riskCost": 1.4,
+      "severity": "medium",
+      "expectedGain": 3.8,
+      "riskCost": 1.2,
       "consensusCount": 3,
       "nominatedBy": [
         "player"
@@ -39,29 +39,30 @@
         "round2-4panel:player"
       ],
       "filesHint": [
-        "src/ui/hudViews.js",
+        "src/engine/solarFestivals.js",
+        "src/engine/villagerStories.js",
+        "src/ui/p2Views.js",
         "src/ui/app.js",
-        "src/styles/hud.css",
-        "src/engine/simulation.js"
+        "tests/p2Systems.test.js"
       ],
-      "rationale": "目前系统入口较丰富，新玩家开局易忽略公社任务板、P1 工坊村务与 P2 风物志；通过渐进式角落老支书目标提示按阶段解锁高亮，提升前 5 分钟目标感与爽感。；[player] getGuideStep 仅覆盖传统 6 步未引出任务板/工坊/风物志，且移动端默认折叠引导条。；[player] getGuideStep 未引出任务板/工坊/风物志，引导条不支持直达抽屉，移动端首局默认折叠。",
+      "rationale": "微调 22 篇社员小故事与节气农谚的触发保底间隔和冷却上限，防止前 1 年零故事或离线归来一次性堆满待读卡片，确保持续的情绪价值供给。；[player] 社员故事缺首年温和保底、文案写为村志抽屉未统一为风物志，点击 #btn-p2 未按红点优先级落页。；[player] 增加首年温和保底与未触发递增概率、统一风物志文案、点击 #btn-p2 按红点优先级落页。",
       "acceptanceCriteria": [
-        "开局至首收期间按阶段自然引导点击任务板、查看工坊与领取首张农谚卡",
-        "不新增阻断性全屏模态弹窗，保留老玩家零打扰体验"
+        "首年稳定触发至少 1–2 篇具名社员小故事，离线追赶时待读队列有合理上限",
+        "p2Systems.test.js 覆盖节奏边界并全绿"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "seed",
-      "score": 13.272,
+      "score": 8.5267,
       "scoreBreakdown": {
-        "ucbWeight": 1.8296,
-        "expectedGain": 4.5,
-        "riskCost": 1.4,
-        "valueRatio": 3.2143,
-        "severityMult": 1.3,
-        "stalenessBoost": 1.24,
-        "antiRepeatFactor": 1,
+        "ucbWeight": 1.6812,
+        "expectedGain": 3.8,
+        "riskCost": 1.2,
+        "valueRatio": 3.1667,
+        "severityMult": 1,
+        "stalenessBoost": 1.3,
+        "antiRepeatFactor": 0.88,
         "consensusCount": 3,
         "consensusBoost": 1.4
       },
@@ -72,150 +73,120 @@
       "executionMode": "parallel"
     },
     {
-      "id": "evo-visual-02",
-      "title": "修复 FI11 附近纯色圆球树冠质感，升级为分层多簇手绘树叶与季节变色纹理",
-      "perspective": "visual",
+      "id": "evo-perf-02",
+      "title": "10× 地图极限拉远性能实拍复验与 Draw Call / LOD 预算审计",
+      "perspective": "perf",
       "kind": "exploit",
       "status": "open",
       "severity": "medium",
-      "expectedGain": 3.5,
-      "riskCost": 1.3,
+      "expectedGain": 3,
+      "riskCost": 1.4,
       "consensusCount": 2,
       "nominatedBy": [
-        "visual"
+        "perf"
       ],
       "sources": [
         "seed",
-        "round2-4panel"
+        "round1-4panel"
       ],
       "nominationKeys": [
-        "seed:visual",
-        "round2-4panel:visual"
+        "seed:perf",
+        "round1-4panel:perf"
       ],
       "filesHint": [
+        "src/world3d/Engine3D.js",
         "src/world3d/TerrainAndFoliage.js",
-        "src/world3d/TextureFactory.js"
+        "src/world3d/VillagerModels3D.js"
       ],
-      "rationale": "实拍中 FI11 地块周边少量阔叶树仍呈偏平滑的纯色球体树冠，缺少笔触层次与受光变化；升级为多簇错落树冠与宣纸水彩噪点贴图可显著提升大世界手绘感。；[visual] 5 个林木材质均为纯色无贴图且阔叶林仅 3 个未扰动十二面体，升级水彩叶簇贴图 + bumpMap + 5 簇错落几何 + setColorAt 微色差且不增 Draw Call。",
+      "rationale": "300×228m 10× 全景地图在极限拉远视角下需持续核验 Draw Call、InstancedMesh 批处理与社员 LOD 切换阈值，确保中低端设备帧率平稳且保持 shadowMap.autoUpdate = false。；[perf] 消除 canalDucks 每帧 Vector3 堆分配，冻结静态 InstancedMesh matrixAutoUpdate。",
       "acceptanceCriteria": [
-        "FI11 周边林木树冠具备多簇剪影与季节色差，无明显塑胶纯色球体感",
-        "不显著增加 Draw Call（保持实例化或几何合并）"
+        "记录极限拉远与近景两档 renderer.info.render.calls 与 triangles 指标",
+        "未破坏 shadowMap.autoUpdate = false 与共享材质防释放约束"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "seed",
-      "score": 7.0783,
+      "score": 6.2737,
       "scoreBreakdown": {
-        "ucbWeight": 2.0078,
-        "expectedGain": 3.5,
-        "riskCost": 1.3,
-        "valueRatio": 2.6923,
+        "ucbWeight": 1.8767,
+        "expectedGain": 3,
+        "riskCost": 1.4,
+        "valueRatio": 2.1429,
         "severityMult": 1,
-        "stalenessBoost": 1.24,
-        "antiRepeatFactor": 0.88,
+        "stalenessBoost": 1.3,
+        "antiRepeatFactor": 1,
         "consensusCount": 2,
         "consensusBoost": 1.2
       },
       "sequential": false,
       "conflictWith": [],
       "conflictFiles": [],
-      "workerSlot": "slot-2-visual",
+      "workerSlot": "slot-2-perf",
       "executionMode": "parallel"
-    },
-    {
-      "id": "evo-player-03",
-      "title": "S2（1979–1992 联产承包与自由市集）玩法原型与跨时代数据结构预研",
-      "perspective": "player",
-      "kind": "explore",
-      "status": "open",
-      "severity": "medium",
-      "expectedGain": 4.2,
-      "riskCost": 2.4,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "player"
-      ],
-      "sources": [
-        "seed"
-      ],
-      "nominationKeys": [
-        "seed:player"
-      ],
-      "filesHint": [
-        "docs/02-跨时代科技树与历史里程碑.md",
-        "docs/03-经济循环与数值框架.md",
-        "src/data/tech.js"
-      ],
-      "rationale": "随着第一阶段（1965–1978 集体公社）闭环趋于完善，需提前预研 S2 联产承包责任制、现金货币与自由赶集的数据结构及平滑时代迁移接口，为中长期内容演进铺路。",
-      "acceptanceCriteria": [
-        "产出 S2 时代切换状态机与兼容 S1 旧档的数据字段设计方案",
-        "零破坏现有 S1 科技树与通关判定单测"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed",
-      "score": 3.9702,
-      "scoreBreakdown": {
-        "ucbWeight": 1.8296,
-        "expectedGain": 4.2,
-        "riskCost": 2.4,
-        "valueRatio": 1.75,
-        "severityMult": 1,
-        "stalenessBoost": 1.24,
-        "antiRepeatFactor": 1,
-        "consensusCount": 1,
-        "consensusBoost": 1
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-3-player",
-      "executionMode": "parallel"
-    }
-  ],
-  "deferredTop5": [
-    {
-      "id": "evo-player-02",
-      "title": "农谚收集与社员小故事触发节奏优化（平衡前后期触达与红点反馈）",
-      "perspective": "player",
-      "kind": "exploit",
-      "score": 10.058,
-      "deferReason": "file_conflict",
-      "conflictWith": [
-        "evo-player-01"
-      ],
-      "conflictFiles": [
-        "src/ui/app.js"
-      ]
-    },
-    {
-      "id": "evo-perf-02",
-      "title": "10× 地图极限拉远性能实拍复验与 Draw Call / LOD 预算审计",
-      "perspective": "perf",
-      "kind": "exploit",
-      "score": 5.8339,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
-    },
-    {
-      "id": "perf_large_source_modules",
-      "title": "存在 6 个超大单文件模块（>85 KB 或 >1800 行）",
-      "perspective": "perf",
-      "kind": "exploit",
-      "score": 5.2937,
-      "deferReason": "lower_priority",
-      "conflictWith": [],
-      "conflictFiles": []
     },
     {
       "id": "evo-visual-05",
       "title": "农事劳作微反馈增强——挥锄扬土与浇水飞沫 3D 粒子效果",
       "perspective": "visual",
       "kind": "explore",
-      "score": 2.6584,
+      "status": "open",
+      "severity": "low",
+      "expectedGain": 2.8,
+      "riskCost": 1.8,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "seed"
+      ],
+      "nominationKeys": [
+        "seed:visual"
+      ],
+      "filesHint": [
+        "src/world3d/VillagerAnimator.js",
+        "src/world3d/Engine3D.js"
+      ],
+      "rationale": "在社员挥锄触地与泼水关键帧触发轻量对象池粒子（扬土尘粒/水花），提升近景观察劳作时的解压手感，同时用 InstancedMesh 控制零 GC 抖动。",
+      "acceptanceCriteria": [
+        "近景 LOD 下可见挥锄扬土粒子，远景自动降级关闭以节省性能",
+        "粒子复用固定对象池，无每帧新建 Geometry/Material"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "seed",
+      "score": 2.6277,
+      "scoreBreakdown": {
+        "ucbWeight": 1.893,
+        "expectedGain": 2.8,
+        "riskCost": 1.8,
+        "valueRatio": 1.5556,
+        "severityMult": 0.78,
+        "stalenessBoost": 1.3,
+        "antiRepeatFactor": 0.88,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": true,
+      "conflictWith": [
+        "evo-perf-02"
+      ],
+      "conflictFiles": [
+        "src/world3d/Engine3D.js"
+      ],
+      "workerSlot": "slot-3-visual",
+      "executionMode": "sequential"
+    }
+  ],
+  "deferredTop5": [
+    {
+      "id": "perf_large_source_modules",
+      "title": "存在 6 个超大单文件模块（>85 KB 或 >1800 行）",
+      "perspective": "perf",
+      "kind": "exploit",
+      "score": 5.6928,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -225,31 +196,33 @@
       "title": "作物（5 种）与科技树（6 项）具备向 S2 时代延展空间",
       "perspective": "player",
       "kind": "exploit",
-      "score": 1.6753,
+      "score": 1.4202,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "perf_css_size",
+      "title": "样式表产物总计 169.13 KB，可精简冗余规则",
+      "perspective": "perf",
+      "kind": "exploit",
+      "score": 0.6598,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "visual_audit_mobile_label_under_fatigue",
+      "title": "390×844 竖屏初始机位下左上「劳累·一键休整」与大队部 3D 标签轻微重叠",
+      "perspective": "visual",
+      "kind": "exploit",
+      "score": 0.563,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
     }
   ],
   "perspectiveSnapshot": {
-    "visual": {
-      "id": "visual",
-      "name": "3D 美术、动画与 UI 手感",
-      "focus": "实拍视觉瑕疵、场景生活感、弹窗遮挡、触控流畅度",
-      "baseWeight": 1.12,
-      "pulls": 4,
-      "ewmaReward": 1.204,
-      "reworkCount": 0,
-      "acceptedCount": 4,
-      "revertedCount": 0,
-      "lastPulledRound": 3,
-      "explorationBonus": 0.5886,
-      "reworkPenalty": 0,
-      "rawUcb": 1.7926,
-      "ucbScore": 2.0078,
-      "acceptRate": 1,
-      "rank": 1
-    },
     "balance": {
       "id": "balance",
       "name": "数值与系统策划",
@@ -261,10 +234,28 @@
       "acceptedCount": 3,
       "revertedCount": 0,
       "lastPulledRound": 3,
-      "explorationBonus": 0.6581,
+      "explorationBonus": 0.6904,
       "reworkPenalty": 0,
-      "rawUcb": 1.7991,
-      "ucbScore": 1.961,
+      "rawUcb": 1.8314,
+      "ucbScore": 1.9962,
+      "acceptRate": 1,
+      "rank": 1
+    },
+    "visual": {
+      "id": "visual",
+      "name": "3D 美术、动画与 UI 手感",
+      "focus": "实拍视觉瑕疵、场景生活感、弹窗遮挡、触控流畅度",
+      "baseWeight": 1.15,
+      "pulls": 5,
+      "ewmaReward": 1.0824,
+      "reworkCount": 0,
+      "acceptedCount": 5,
+      "revertedCount": 0,
+      "lastPulledRound": 4,
+      "explorationBonus": 0.5637,
+      "reworkPenalty": 0,
+      "rawUcb": 1.6461,
+      "ucbScore": 1.893,
       "acceptRate": 1,
       "rank": 2
     },
@@ -279,10 +270,10 @@
       "acceptedCount": 1,
       "revertedCount": 0,
       "lastPulledRound": 2,
-      "explorationBonus": 0.9307,
+      "explorationBonus": 0.9764,
       "reworkPenalty": 0,
-      "rawUcb": 1.7763,
-      "ucbScore": 1.8296,
+      "rawUcb": 1.822,
+      "ucbScore": 1.8767,
       "acceptRate": 1,
       "rank": 3
     },
@@ -290,23 +281,23 @@
       "id": "player",
       "name": "休闲玩家体验与留存",
       "focus": "前 5 分钟爽感、目标引导、情绪价值、离线与日常循环",
-      "baseWeight": 1.03,
-      "pulls": 1,
-      "ewmaReward": 0.8456,
+      "baseWeight": 1.09,
+      "pulls": 3,
+      "ewmaReward": 0.852,
       "reworkCount": 0,
-      "acceptedCount": 1,
+      "acceptedCount": 3,
       "revertedCount": 0,
-      "lastPulledRound": 2,
-      "explorationBonus": 0.9307,
+      "lastPulledRound": 4,
+      "explorationBonus": 0.6904,
       "reworkPenalty": 0,
-      "rawUcb": 1.7763,
-      "ucbScore": 1.8296,
+      "rawUcb": 1.5424,
+      "ucbScore": 1.6812,
       "acceptRate": 1,
       "rank": 4
     }
   },
   "committed": true,
   "verdict": "ACCEPT",
-  "totalDelta": 0.94,
-  "committedAt": "2026-12-27T02:49:58.312Z"
+  "totalDelta": 0.18,
+  "committedAt": "2026-12-27T04:17:35.022Z"
 }

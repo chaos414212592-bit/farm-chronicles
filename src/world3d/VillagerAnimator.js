@@ -34,6 +34,10 @@ export const LOD_MID_DIST = 35;
 export const LOD_FAR_DIST = 70;
 export const LOD_MID_DIST_SQ = LOD_MID_DIST * LOD_MID_DIST;
 export const LOD_FAR_DIST_SQ = LOD_FAR_DIST * LOD_FAR_DIST;
+export const WORK_IMPACT_MAX_DIST = 45;
+export const WORK_IMPACT_MAX_DIST_SQ = WORK_IMPACT_MAX_DIST * WORK_IMPACT_MAX_DIST;
+export const WORK_IMPACT_TRIGGER_THRESHOLD = 0.82;
+export const WORK_IMPACT_REARM_THRESHOLD = 0.25;
 
 export const CROSSFADE_CACHE_TTL = 2.5;
 export const CROSSFADE_DURATION = 0.35;
@@ -559,7 +563,10 @@ export function evalIdleTargetPose(timeSec, phaseOffset, personality, outPose = 
     pose: outPose,
     talkIntensity: talkGate,
     effortIntensity: 0,
-    weightShiftScale: 1.0
+    weightShiftScale: 1.0,
+    impactKind: null,
+    impactSignal: 0,
+    impactCycle: 0
   };
 }
 
@@ -609,7 +616,10 @@ export function evalClipboardTargetPose(timeSec, phaseOffset, personality, outPo
     pose: outPose,
     talkIntensity: 0,
     effortIntensity: writeBurst * lookDownWeight,
-    weightShiftScale: 0.7
+    weightShiftScale: 0.7,
+    impactKind: null,
+    impactSignal: 0,
+    impactCycle: 0
   };
 }
 
@@ -661,7 +671,10 @@ export function evalSickleTargetPose(timeSec, phaseOffset, personality, outPose 
     pose: outPose,
     talkIntensity: 0,
     effortIntensity: clamp(Math.max(0, sweep), 0, 1),
-    weightShiftScale: 0.35
+    weightShiftScale: 0.35,
+    impactKind: 'chaff',
+    impactSignal: Math.max(0, sweep),
+    impactCycle: Math.floor(ph / (Math.PI * 2) - 0.22)
   };
 }
 
@@ -708,7 +721,10 @@ export function evalCarryTargetPose(timeSec, phaseOffset, personality, outPose =
     pose: outPose,
     talkIntensity: 0,
     effortIntensity: clamp(Math.abs(sway) * 0.45, 0, 0.5),
-    weightShiftScale: 0.65
+    weightShiftScale: 0.65,
+    impactKind: null,
+    impactSignal: Math.max(0, Math.sin(ph)),
+    impactCycle: Math.floor(ph / (Math.PI * 2) - 0.22)
   };
 }
 
@@ -801,7 +817,10 @@ export function evalStrikeTargetPose(timeSec, phaseOffset, personality, tool, ou
     pose: outPose,
     talkIntensity: 0,
     effortIntensity: clamp(imp * 1.05 + (l > 0.75 ? (l - 0.75) * 1.4 : 0), 0, 1),
-    weightShiftScale: 0.25
+    weightShiftScale: 0.25,
+    impactKind: 'dirt',
+    impactSignal: impact,
+    impactCycle: Math.floor(u - 0.78)
   };
 }
 
@@ -871,7 +890,10 @@ export function evalWalkTargetPose(timeSec, personality = DEFAULT_WALK_PERSONALI
     pose: outPose,
     talkIntensity: 0,
     effortIntensity: 0.22,
-    weightShiftScale: 0.0
+    weightShiftScale: 0.0,
+    impactKind: null,
+    impactSignal: 0,
+    impactCycle: 0
   };
 }
 
@@ -893,7 +915,11 @@ export function evaluateActionTargetPose(rig, timeSec, phaseOffset, personality,
     return evalSickleTargetPose(timeSec, phaseOffset, personality, outPose);
   }
   if (rig.tool === 'bucket' || rig.tool === 'basket') {
-    return evalCarryTargetPose(timeSec, phaseOffset, personality, outPose);
+    const res = evalCarryTargetPose(timeSec, phaseOffset, personality, outPose);
+    if (rig.tool === 'bucket') {
+      res.impactKind = 'water';
+    }
+    return res;
   }
   return evalStrikeTargetPose(timeSec, phaseOffset, personality, rig.tool, outPose);
 }
@@ -1271,6 +1297,8 @@ export class VillagerAnimator {
       secondaryActive: false,
       commuteRef,
       commute,
+      workImpactArmed: false,
+      lastImpactCycle: null,
       ik: {
         lastSampleTime: -Infinity,
         bodyDrop: 0,
@@ -1788,6 +1816,88 @@ export class VillagerAnimator {
   }
 
   /**
+   * 计算社员脚前农具冲击点的世界坐标并回调 onWorkImpact（零每帧临时对象分配）
+   */
+  _invokeWorkImpact(fig, kind, wx, wy, wz, getTerrainHeight, onWorkImpact) {
+    const e = fig.matrixWorld.elements;
+    const xLen = Math.hypot(e[0], e[2]) || 1;
+    const ux = e[0] / xLen;
+    const uz = e[2] / xLen;
+    const zLen = Math.hypot(e[8], e[10]) || 1;
+    const fx = e[8] / zLen;
+    const fz = e[10] / zLen;
+    const scaleXZ = Math.max(0.5, fig.scale?.x || 1);
+    const scaleY = Math.max(0.5, fig.scale?.y || 1);
+
+    let forwardDist = 0.62;
+    let sideOffset = -0.05;
+    let heightOffset = 0.05;
+    if (kind === 'chaff') {
+      forwardDist = 0.50;
+      sideOffset = -0.08;
+      heightOffset = 0.28;
+    } else if (kind === 'water') {
+      forwardDist = 0.44;
+      sideOffset = -0.22;
+      heightOffset = 0.34;
+    }
+
+    const ix = wx + (fx * forwardDist + ux * sideOffset) * scaleXZ;
+    const iz = wz + (fz * forwardDist + uz * sideOffset) * scaleXZ;
+    let groundY = wy;
+    if (typeof getTerrainHeight === 'function') {
+      const th = getTerrainHeight(ix, iz);
+      if (Number.isFinite(th)) groundY = th;
+    }
+    const iy = groundY + heightOffset * scaleY;
+
+    onWorkImpact({ kind, x: ix, y: iy, z: iz });
+  }
+
+  /**
+   * 仅在近景（LOD 0 且 <= 45m）、非通勤/待机态的农作冲击峰值上升沿触发一次回调
+   */
+  _handleWorkImpact(fig, state, lod, distSq, effectiveMode, actionResult, wx, wy, wz, rawGap, getTerrainHeight, onWorkImpact) {
+    const kind = actionResult.impactKind;
+    if (
+      !kind ||
+      effectiveMode === 'walk' ||
+      effectiveMode === 'idle' ||
+      lod.tier !== 0 ||
+      distSq > WORK_IMPACT_MAX_DIST_SQ
+    ) {
+      state.workImpactArmed = false;
+      state.lastImpactCycle = null;
+      return;
+    }
+
+    const signal = actionResult.impactSignal;
+    const cycle = actionResult.impactCycle;
+
+    // 首帧或经历较长跳帧/入镜：先对齐周期相位，不误触发
+    if (state.lastImpactCycle === null || rawGap > 0.35) {
+      state.lastImpactCycle = cycle;
+      state.workImpactArmed = signal < 0.5;
+      return;
+    }
+
+    const cycleCrossed = cycle === state.lastImpactCycle + 1;
+    if (state.workImpactArmed && (signal >= WORK_IMPACT_TRIGGER_THRESHOLD || cycleCrossed)) {
+      state.workImpactArmed = false;
+      state.lastImpactCycle = cycle;
+      if (onWorkImpact) {
+        this._invokeWorkImpact(fig, kind, wx, wy, wz, getTerrainHeight, onWorkImpact);
+      }
+      return;
+    }
+
+    state.lastImpactCycle = cycle;
+    if (!state.workImpactArmed && signal < WORK_IMPACT_REARM_THRESHOLD) {
+      state.workImpactArmed = true;
+    }
+  }
+
+  /**
    * 每帧驱动所有社员动画
    * @param {THREE.Object3D[]} villagers
    * @param {number} timeSec
@@ -1795,13 +1905,15 @@ export class VillagerAnimator {
    * @param {THREE.Camera|null} camera
    * @param {((x:number, z:number)=>number)|null} getTerrainHeight
    * @param {object|null} worldState
+   * @param {{ onWorkImpact?: (event: { kind: 'dirt'|'water'|'chaff', x: number, y: number, z: number }) => void }|null} [hooks]
    */
-  update(villagers, timeSec, dt, camera = null, getTerrainHeight = null, worldState = null) {
+  update(villagers, timeSec, dt, camera = null, getTerrainHeight = null, worldState = null, hooks = null) {
     if (!Array.isArray(villagers) || villagers.length === 0) return;
 
     this._frameIndex++;
     const safeDt = clamp(Number.isFinite(dt) && dt > 0 ? dt : 0.016, 0.0001, 0.08);
     const commuteSpeedMul = worldState && worldState.speed >= 2 ? 1.35 : 1.0;
+    const onWorkImpact = hooks && typeof hooks.onWorkImpact === 'function' ? hooks.onWorkImpact : null;
 
     // 季节与天气装扮全局判定（每帧计算一次，零对象分配）
     const rawTermIndex = worldState && Number.isFinite(worldState.termIndex)
@@ -1901,6 +2013,8 @@ export class VillagerAnimator {
 
       // 视锥外直接跳过
       if (lod.tier === 'culled') {
+        state.workImpactArmed = false;
+        state.lastImpactCycle = null;
         continue;
       }
 
@@ -1921,9 +2035,11 @@ export class VillagerAnimator {
         phaseOffset
       );
 
-      // >35m 时重置次级动作至静息态并跳过次级弹簧与 IK
+      // >35m 时重置次级动作至静息态并跳过次级弹簧与 IK（同时停用近景农作冲击发射）
       if (!lod.runSecondary) {
         this._resetSecondaryToRest(rig, state);
+        state.workImpactArmed = false;
+        state.lastImpactCycle = null;
       }
 
       // >70m 跳过表情/眨眼（若刚好闭眼先恢复睁眼）
@@ -1956,6 +2072,8 @@ export class VillagerAnimator {
           elapsed: 0,
           duration: CROSSFADE_DURATION
         };
+        state.workImpactArmed = false;
+        state.lastImpactCycle = null;
       }
       state.lastMode = effectiveMode;
       state.lastTool = rig.tool;
@@ -1968,6 +2086,22 @@ export class VillagerAnimator {
         state.personality,
         this._scratchTargetPose,
         effectiveMode
+      );
+
+      // A2. 近景农作冲击瞬态粒子发射钩子（每周期上升沿至多触发 1 次）
+      this._handleWorkImpact(
+        fig,
+        state,
+        lod,
+        distSq,
+        effectiveMode,
+        actionResult,
+        wx,
+        wy,
+        wz,
+        rawGap,
+        getTerrainHeight,
+        onWorkImpact
       );
 
       // B. 程序化微动层
