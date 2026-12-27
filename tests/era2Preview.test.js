@@ -14,18 +14,22 @@ import {
   ERA2_MARKET_GOODS,
   ERA2_MARKET_SHOCKS,
   ERA2_CARRYOVER_RULES,
+  ERA2_BADGES,
   createHouseholdPlotContract,
   settleContractHarvest,
   simulateFreeMarketPrices,
   getMarketQuote,
   calculateEra2Carryover,
+  evaluateEra2Badges,
   getEra2PreviewSummary
 } from '../src/data/era2Preview.js';
-import { plantCrop, researchTech, harvestField } from '../src/engine/simulation.js';
+import { plantCrop, researchTech, harvestField, getMilestones, getGuideStep } from '../src/engine/simulation.js';
+import { getVillageChronicleHighlights } from '../src/engine/sim/milestoneCheck.js';
 import { ensureLegacyState } from '../src/engine/legacy.js';
 import {
   renderP2DrawerHtml,
   renderEra2RoadmapSection,
+  renderVillageChronicleBadgesSection,
   getP2PanelKey
 } from '../src/ui/p2Views.js';
 
@@ -313,4 +317,220 @@ test('p2Views renders S2 roadmap card inside legacy tab and invalidates cache ke
   const cardHtml = renderEra2RoadmapSection(state);
   assert.ok(cardHtml.includes('过渡农技已研 1/2'));
   assert.ok(cardHtml.includes('本周目可种'));
+});
+
+// =========================================================================
+// 5. S2 时代特色勋章（5 枚逐项解锁）与零副作用兼容性
+// =========================================================================
+test('ERA2_BADGES defines 5 valid badges and evaluateEra2Badges unlocks each item accurately', () => {
+  assert.equal(ERA2_BADGES.length, 5);
+  const iconSet = new Set(ICON_NAMES);
+  const idSet = new Set();
+  for (const b of ERA2_BADGES) {
+    assert.ok(!idSet.has(b.id), `duplicate badge id: ${b.id}`);
+    idSet.add(b.id);
+    assert.ok(iconSet.has(b.icon), `badge ${b.id} uses unknown icon ${b.icon}`);
+    assert.ok(b.title && b.eraTag && b.conditionText && b.flavor);
+    assert.ok(b.target >= 1);
+  }
+
+  // 空/旧档兼容：零报错且 0/5
+  const emptyEval = evaluateEra2Badges(null);
+  assert.equal(emptyEval.unlockedCount, 0);
+  assert.equal(emptyEval.total, 5);
+  assert.equal(emptyEval.completionPct, 0);
+
+  const state = createInitialState();
+  state.grain = 2000;
+  state.workpoints = 3000;
+  state.termIndex = 5; // 谷雨
+
+  const findBadge = (res, id) => res.badges.find((b) => b.id === id);
+
+  // 初始状态 0/5
+  const r0 = evaluateEra2Badges(state);
+  assert.equal(r0.unlockedCount, 0);
+  assert.equal(r0.total, 5);
+  assert.ok(r0.badges.every((b) => b.unlocked === false && b.progress === 0 && b.target === 1 && typeof b.summary === 'string'));
+
+  // 1) 「茶香满坡」：熟田种植江南绿茶解锁
+  const field = state.tiles.find((t) => t.kind === 'field' && t.fog === 'unlocked');
+  assert.equal(plantCrop(state, field.id, 'tea').ok, true);
+  const r1 = evaluateEra2Badges(state);
+  assert.equal(r1.unlockedCount, 1);
+  assert.equal(findBadge(r1, 'tea_slope_fragrance').unlocked, true);
+  assert.equal(findBadge(r1, 'tea_slope_fragrance').progress, 1);
+  assert.ok(findBadge(r1, 'tea_slope_fragrance').summary.includes('茶田'));
+
+  // 仅持有绿茶库存/历史销量亦可解锁「茶香满坡」
+  const stockOnlyState = createInitialState();
+  stockOnlyState.market = { specialtyStock: { tea: 12 }, soldLifetime: { tea: 0 }, totalTrades: 0 };
+  assert.equal(findBadge(evaluateEra2Badges(stockOnlyState), 'tea_slope_fragrance').unlocked, true);
+
+  // 2) 「集市活水」：完成集市成交或建成自由集市摊位均可解锁
+  state.market = { specialtyStock: { tea: 0 }, soldLifetime: { tea: 0 }, totalTrades: 1 };
+  const r2a = evaluateEra2Badges(state);
+  assert.equal(r2a.unlockedCount, 2);
+  assert.equal(findBadge(r2a, 'market_living_water').unlocked, true);
+  assert.ok(findBadge(r2a, 'market_living_water').summary.includes('1 笔'));
+
+  state.tiles.push({ id: 'M_TEST', name: '自由集市摊位', kind: 'market_stall', type: 'market_stall', fog: 'unlocked' });
+  const r2b = evaluateEra2Badges(state);
+  assert.equal(findBadge(r2b, 'market_living_water').unlocked, true);
+  assert.ok(findBadge(r2b, 'market_living_water').summary.includes('摊位 1 座'));
+
+  // 3) 「红砖新瓦」：在建 preview 不解锁，落成 unlocked 解锁
+  const kiln = { id: 'K_TEST', name: '社办砖瓦窑', kind: 'brick_kiln', type: 'brick_kiln', fog: 'preview' };
+  state.tiles.push(kiln);
+  const r3Preview = evaluateEra2Badges(state);
+  assert.equal(findBadge(r3Preview, 'red_brick_new_tile').unlocked, false);
+  assert.ok(findBadge(r3Preview, 'red_brick_new_tile').summary.includes('施工中'));
+
+  kiln.fog = 'unlocked';
+  const r3Done = evaluateEra2Badges(state);
+  assert.equal(r3Done.unlockedCount, 3);
+  assert.equal(findBadge(r3Done, 'red_brick_new_tile').unlocked, true);
+  assert.equal(findBadge(r3Done, 'red_brick_new_tile').progress, 1);
+
+  // 4) 「铁牛下田」：在建 preview 不解锁，落成 unlocked 解锁
+  const station = { id: 'TS_TEST', name: '拖拉机农机站', kind: 'tractor_station', type: 'tractor_station', fog: 'preview' };
+  state.tiles.push(station);
+  assert.equal(findBadge(evaluateEra2Badges(state), 'iron_ox_in_field').unlocked, false);
+  station.fog = 'unlocked';
+  const r4Done = evaluateEra2Badges(state);
+  assert.equal(r4Done.unlockedCount, 4);
+  assert.equal(findBadge(r4Done, 'iron_ox_in_field').unlocked, true);
+
+  // 5) 「联产先声」：研发联产承包责任制科技解锁 -> 5/5 满额
+  state.tiles.push({ id: 'R_TEST', name: '赤脚农技站', kind: 'research', type: 'research', fog: 'unlocked', maxWorkers: 2 });
+  state.techs.push('dwarf_wheat', 'hybrid_rice');
+  assert.equal(researchTech(state, 'contract_responsibility').ok, true);
+  const r5Done = evaluateEra2Badges(state);
+  assert.equal(r5Done.unlockedCount, 5);
+  assert.equal(r5Done.total, 5);
+  assert.equal(r5Done.completionPct, 100);
+  assert.equal(findBadge(r5Done, 'contract_herald').unlocked, true);
+  assert.equal(r5Done.unlockedIds.length, 5);
+
+  // getEra2PreviewSummary 同步携带 badges 评估
+  const preview = getEra2PreviewSummary(state);
+  assert.equal(preview.badges.unlockedCount, 5);
+  assert.equal(preview.badges.total, 5);
+});
+
+// =========================================================================
+// 6. 本局年度经营年鉴 getVillageChronicleHighlights 汇总与零副作用校验
+// =========================================================================
+test('getVillageChronicleHighlights aggregates metrics safely with zero side effects and preserves milestone exports', () => {
+  // 1) 极简旧档 / 冻结对象零副作用验证
+  const frozenLegacySave = Object.freeze({
+    year: 1970,
+    seasonGrainHarvested: 420,
+    goods: Object.freeze({ flour: 15, oil: 5 }),
+    villagers: Object.freeze([
+      Object.freeze({ id: 'v1', name: '陈大柱' }),
+      Object.freeze({ id: 'v2', name: '林秀兰', specialty: Object.freeze({ id: 'tech', stars: 3, exp: 0 }) })
+    ])
+  });
+  const legacyHl = getVillageChronicleHighlights(frozenLegacySave);
+  assert.equal(legacyHl.year, 1970);
+  assert.equal(legacyHl.yearsElapsed, 6);
+  assert.equal(legacyHl.totalGrainHarvested, 420);
+  assert.equal(legacyHl.processedGoodsTotal, 20);
+  assert.equal(legacyHl.ordersCompleted, 0);
+  assert.equal(legacyHl.starredVillagersCount, 1);
+  assert.equal(legacyHl.maxVillagerStars, 3);
+  assert.equal(legacyHl.topVillager.name, '林秀兰');
+  assert.equal(legacyHl.era2BadgesUnlocked, 0);
+  assert.equal(legacyHl.era2BadgesTotal, 5);
+  assert.equal(legacyHl.items.length, 6);
+
+  // 2) 完整存档汇总准确性
+  const state = createInitialState();
+  state.year = 1976;
+  state.redFlags = 2;
+  state.legacy.generation = 2;
+  state.legacy.runStats.totalGrainHarvested = 3450;
+  state.processing.producedTotal = { flour: 120, oil: 45, baskets: 30 };
+  state.orderBoard.completedCount = 9;
+  state.villageReview.bestScore = 82;
+  state.market = { specialtyStock: { tea: 18 }, soldLifetime: { tea: 6 }, totalTrades: 4 };
+  state.villagers[0].specialty = { id: 'veteran', stars: 4, exp: 0 };
+  state.villagers[1].specialty = { id: 'rice', stars: 2, exp: 0 };
+  state.tiles.push({ id: 'K1', kind: 'brick_kiln', fog: 'unlocked' });
+  state.techs.push('contract_responsibility');
+
+  const hl = getVillageChronicleHighlights(state);
+  assert.equal(hl.year, 1976);
+  assert.equal(hl.generation, 2);
+  assert.equal(hl.totalGrainHarvested, 3450);
+  assert.equal(hl.processedGoodsTotal, 195);
+  assert.equal(hl.ordersCompleted, 9);
+  assert.ok(hl.peakVillageScore >= 82);
+  assert.equal(hl.villageTierLabel, '卫生模范村');
+  assert.equal(hl.starredVillagersCount, 2);
+  assert.equal(hl.eliteVillagersCount, 1);
+  assert.equal(hl.maxVillagerStars, 4);
+  assert.equal(hl.marketTradesCount, 4);
+  assert.equal(hl.era2BadgesUnlocked, 4); // 茶香满坡(库存) + 集市活水(成交) + 红砖新瓦 + 联产先声
+  assert.equal(hl.era2BadgesTotal, 5);
+
+  // 既有里程碑与 simulation.js re-export 完全不受影响
+  const milestones = getMilestones(state);
+  assert.equal(milestones.length, 4);
+  assert.ok(getGuideStep(state).title);
+});
+
+// =========================================================================
+// 7. p2Views 时代传承页渲染年鉴与 S2 勋章展板 + 缓存键刷新
+// =========================================================================
+test('p2Views renders chronicle highlights & S2 badges board in legacy tab and invalidates panel key on badge changes', () => {
+  const state = createInitialState();
+  ensureLegacyState(state, null);
+
+  const keyInitial = getP2PanelKey(state, 'legacy', false);
+  const drawerHtmlInitial = renderP2DrawerHtml(state, { activeTab: 'legacy', mobile: false });
+  assert.ok(drawerHtmlInitial.includes('青禾村经营年鉴 &amp; S2 改革先声勋章'));
+  assert.ok(drawerHtmlInitial.includes('累计收粮'));
+  assert.ok(drawerHtmlInitial.includes('工坊加工'));
+  assert.ok(drawerHtmlInitial.includes('公社订单'));
+  assert.ok(drawerHtmlInitial.includes('村容峰值'));
+  assert.ok(drawerHtmlInitial.includes('在队星级社员'));
+  assert.ok(drawerHtmlInitial.includes('茶香满坡'));
+  assert.ok(drawerHtmlInitial.includes('集市活水'));
+  assert.ok(drawerHtmlInitial.includes('红砖新瓦'));
+  assert.ok(drawerHtmlInitial.includes('铁牛下田'));
+  assert.ok(drawerHtmlInitial.includes('联产先声'));
+  assert.ok(drawerHtmlInitial.includes('未达成'));
+  assert.ok(drawerHtmlInitial.includes('达成条件：'));
+  assert.ok(drawerHtmlInitial.includes('已点亮 <strong>0</strong> / 5 枚'));
+
+  // 种植江南绿茶（不改地块数与科技列表）-> 缓存键必须失效
+  const field = state.tiles.find((t) => t.kind === 'field' && t.fog === 'unlocked');
+  field.cropId = 'tea';
+  const keyAfterTea = getP2PanelKey(state, 'legacy', false);
+  assert.notEqual(keyInitial, keyAfterTea);
+
+  // 建成自由集市摊位 + 社办砖瓦窑 + 拖拉机农机站 + 研发联产承包 + 提升订单与社员星级 -> 缓存键再次刷新
+  state.tiles.push(
+    { id: 'M1', kind: 'market_stall', fog: 'unlocked' },
+    { id: 'K1', kind: 'brick_kiln', fog: 'unlocked' },
+    { id: 'T1', kind: 'tractor_station', fog: 'unlocked' }
+  );
+  state.techs.push('contract_responsibility');
+  state.orderBoard.completedCount = 5;
+  state.processing.producedTotal = { flour: 60, oil: 20, baskets: 12 };
+  state.villagers[0].specialty = { id: 'veteran', stars: 3, exp: 0 };
+
+  const keyAllDone = getP2PanelKey(state, 'legacy', false);
+  assert.notEqual(keyAfterTea, keyAllDone);
+
+  const boardHtml = renderVillageChronicleBadgesSection(state);
+  assert.ok(boardHtml.includes('已点亮 <strong>5</strong> / 5 枚'));
+  assert.ok(boardHtml.includes('勋章 5/5 · 100%'));
+  assert.ok(boardHtml.includes('data-badge-state="unlocked"'));
+  assert.ok(!boardHtml.includes('data-badge-state="locked"'));
+  assert.ok(boardHtml.includes('92 份'));
+  assert.ok(boardHtml.includes('5 单'));
+  assert.ok(boardHtml.includes('1 人（最高 3★）'));
 });

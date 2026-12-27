@@ -1,9 +1,11 @@
 import { BUILDING_CATALOG } from '../../data/buildingCatalog.js';
 import { WORKSHOP_KINDS } from '../../data/processing.js';
+import { evaluateEra2Badges } from '../../data/era2Preview.js';
 import { isBlueprintUnlocked } from '../gridSystem.js';
 import { getOrderProgress } from '../orders.js';
 import { getAutomationSummary } from '../automation.js';
 import { getAlmanacSummary } from '../solarFestivals.js';
+import { evaluateVillageScore, VILLAGE_SCORE_TIERS } from '../villageScore.js';
 import {
   addChronicle,
   hasTech,
@@ -268,4 +270,155 @@ export function checkVictory(state) {
       }
     };
   }
+}
+
+function clampNonNegInt(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function resolveVillageTierLabel(score) {
+  let label = VILLAGE_SCORE_TIERS[0] ? VILLAGE_SCORE_TIERS[0].label : '待整治';
+  for (let i = 0; i < VILLAGE_SCORE_TIERS.length; i++) {
+    if (score >= VILLAGE_SCORE_TIERS[i].min) {
+      label = VILLAGE_SCORE_TIERS[i].label;
+    }
+  }
+  return label;
+}
+
+/**
+ * 汇总本局年度经营年鉴亮点（累计收粮 / 加工品 / 订单 / 村容峰值 / 在队星级社员 / S2 勋章达成数）
+ * 纯只读查询：零副作用、完全兼容缺少新字段的旧存档。
+ */
+export function getVillageChronicleHighlights(state) {
+  const s = state && typeof state === 'object' ? state : {};
+  const year = Math.max(1965, Math.floor(Number(s.year) || 1965));
+  const yearsElapsed = Math.max(1, year - 1965 + 1);
+  const generation = Math.max(1, Math.floor(Number(s.legacy && s.legacy.generation) || 1));
+
+  // 1) 累计收粮（优先取跨季累计统计，兼容旧档回退到本季收粮）
+  const trackedGrain = clampNonNegInt(s.legacy && s.legacy.runStats && s.legacy.runStats.totalGrainHarvested);
+  const seasonGrain = clampNonNegInt(s.seasonGrainHarvested);
+  const totalGrainHarvested = Math.max(trackedGrain, seasonGrain);
+
+  // 2) 工坊加工品累计（优先取 processing.producedTotal，兼容旧档回退到当前 goods 库存）
+  const producedRaw = s.processing && typeof s.processing.producedTotal === 'object' && s.processing.producedTotal
+    ? s.processing.producedTotal
+    : {};
+  const goodsRaw = s.goods && typeof s.goods === 'object' ? s.goods : {};
+  const goodKeySet = new Set(['flour', 'oil', 'baskets', ...Object.keys(producedRaw), ...Object.keys(goodsRaw)]);
+  const processedBreakdown = {};
+  let processedGoodsTotal = 0;
+  for (const k of goodKeySet) {
+    const val = Math.max(clampNonNegInt(producedRaw[k]), clampNonNegInt(goodsRaw[k]));
+    processedBreakdown[k] = val;
+    processedGoodsTotal += val;
+  }
+
+  // 3) 公社任务订单完成数
+  const ordersCompleted = Math.max(
+    clampNonNegInt(s.orderBoard && s.orderBoard.completedCount),
+    clampNonNegInt(s.legacy && s.legacy.runStats && s.legacy.runStats.ordersCompleted)
+  );
+
+  // 4) 村容峰值评分（零副作用实时测算 + 历史季末评比最高值）
+  const scoreEval = evaluateVillageScore(s);
+  const currentVillageScore = clampNonNegInt(scoreEval && scoreEval.score);
+  const recordedBestScore = clampNonNegInt(s.villageReview && s.villageReview.bestScore);
+  const peakVillageScore = Math.max(recordedBestScore, currentVillageScore);
+  const villageTierLabel = resolveVillageTierLabel(peakVillageScore);
+
+  // 5) 在队星级社员统计（2★及以上为星级骨干，同步统计最高星级与代表人物）
+  const villagers = Array.isArray(s.villagers) ? s.villagers : [];
+  let starredVillagersCount = 0;
+  let eliteVillagersCount = 0;
+  let maxVillagerStars = 0;
+  let topVillager = null;
+  for (let i = 0; i < villagers.length; i++) {
+    const v = villagers[i];
+    if (!v || typeof v !== 'object') continue;
+    const rawStars = v.specialty && typeof v.specialty === 'object' ? Number(v.specialty.stars) : 1;
+    const stars = Math.max(1, Math.min(5, Math.floor(Number.isFinite(rawStars) && rawStars > 0 ? rawStars : 1)));
+    if (stars >= 2) starredVillagersCount += 1;
+    if (stars >= 3) eliteVillagersCount += 1;
+    if (stars > maxVillagerStars) {
+      maxVillagerStars = stars;
+      topVillager = { name: v.name || '社员', stars };
+    }
+  }
+
+  // 6) S2 时代过渡特色勋章
+  const era2Badges = evaluateEra2Badges(s);
+  const marketTradesCount = clampNonNegInt(s.market && s.market.totalTrades);
+  const redFlags = clampNonNegInt(s.redFlags);
+
+  const items = [
+    {
+      id: 'grain',
+      label: '累计收粮',
+      value: totalGrainHarvested,
+      display: `${totalGrainHarvested} 斤`,
+      active: totalGrainHarvested > 0
+    },
+    {
+      id: 'processed',
+      label: '工坊加工',
+      value: processedGoodsTotal,
+      display: `${processedGoodsTotal} 份`,
+      active: processedGoodsTotal > 0
+    },
+    {
+      id: 'orders',
+      label: '公社订单',
+      value: ordersCompleted,
+      display: `${ordersCompleted} 单`,
+      active: ordersCompleted > 0
+    },
+    {
+      id: 'villageScore',
+      label: '村容峰值',
+      value: peakVillageScore,
+      display: `${peakVillageScore} 分 · ${villageTierLabel}`,
+      active: peakVillageScore >= 45
+    },
+    {
+      id: 'starredVillagers',
+      label: '在队星级社员',
+      value: starredVillagersCount,
+      display: starredVillagersCount > 0 ? `${starredVillagersCount} 人（最高 ${maxVillagerStars}★）` : `0/${villagers.length} 人`,
+      active: starredVillagersCount > 0
+    },
+    {
+      id: 'era2Badges',
+      label: 'S2 先声勋章',
+      value: era2Badges.unlockedCount,
+      display: `${era2Badges.unlockedCount}/${era2Badges.total} 枚`,
+      active: era2Badges.unlockedCount > 0
+    }
+  ];
+
+  return {
+    year,
+    yearsElapsed,
+    generation,
+    totalGrainHarvested,
+    processedGoodsTotal,
+    processedBreakdown,
+    ordersCompleted,
+    currentVillageScore,
+    peakVillageScore,
+    villageTierLabel,
+    population: villagers.length,
+    starredVillagersCount,
+    eliteVillagersCount,
+    maxVillagerStars,
+    topVillager,
+    marketTradesCount,
+    redFlags,
+    era2BadgesUnlocked: era2Badges.unlockedCount,
+    era2BadgesTotal: era2Badges.total,
+    era2Badges,
+    items
+  };
 }

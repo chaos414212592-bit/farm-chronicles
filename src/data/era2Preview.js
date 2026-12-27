@@ -666,11 +666,171 @@ export function calculateEra2Carryover(state) {
   };
 }
 
+/** S2 时代过渡特色勋章目录（5 枚有历史温度的改革先声勋章） */
+export const ERA2_BADGES = Object.freeze([
+  Object.freeze({
+    id: 'tea_slope_fragrance',
+    title: '茶香满坡',
+    eraTag: '茶园兴村',
+    icon: 'season-spring',
+    target: 1,
+    conditionText: '在熟田或梯田种下「江南绿茶」，或已采收/售出绿茶特产',
+    flavor: '明前雨前新芽吐绿，江淮山坡飘出第一缕致富茶香。'
+  }),
+  Object.freeze({
+    id: 'market_living_water',
+    title: '集市活水',
+    eraTag: '集市活水',
+    icon: 'abacus',
+    target: 1,
+    conditionText: '建成至少 1 座「自由集市摊位」或完成至少 1 笔自由集市成交',
+    flavor: '蓝白布棚一字排开，粮油竹茶随行就市，青禾村活了筋骨。'
+  }),
+  Object.freeze({
+    id: 'red_brick_new_tile',
+    title: '红砖新瓦',
+    eraTag: '砖窑兴建',
+    icon: 'tab-build',
+    target: 1,
+    conditionText: '建成并落成至少 1 座「社办砖瓦窑」',
+    flavor: '马蹄窑火昼夜不熄，青砖红瓦从土坯泥墙里烧出了新村气象。'
+  }),
+  Object.freeze({
+    id: 'iron_ox_in_field',
+    title: '铁牛下田',
+    eraTag: '农机先驱',
+    icon: 'tractor',
+    target: 1,
+    conditionText: '建成并落成至少 1 座「拖拉机农机站」',
+    flavor: '东方红铁牛轰鸣驶入连片稻田，机耕联作掀开现代农事序幕。'
+  }),
+  Object.freeze({
+    id: 'contract_herald',
+    title: '联产先声',
+    eraTag: '红手印启航',
+    icon: 'red-handprint',
+    target: 1,
+    conditionText: '研发「联产承包责任制」农政科技',
+    flavor: '一纸红手印写下时代拐点：交够国家的，留足集体的，剩下都是自己的。'
+  })
+]);
+
+/**
+ * 实时评估 S2 过渡特色勋章达成情况（纯函数、零副作用、兼容旧存档）
+ */
+export function evaluateEra2Badges(state) {
+  const s = state && typeof state === 'object' ? state : {};
+  const tiles = Array.isArray(s.tiles) ? s.tiles : [];
+  const techs = Array.isArray(s.techs) ? s.techs : [];
+  const market = s.market && typeof s.market === 'object' ? s.market : {};
+
+  let teaFieldCount = 0;
+  let marketStallCount = 0;
+  let brickKilnUnlocked = 0;
+  let brickKilnPreview = 0;
+  let tractorStationUnlocked = 0;
+  let tractorStationPreview = 0;
+
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    if (!t || typeof t !== 'object') continue;
+    if (t.kind === 'field' && t.fog === 'unlocked' && t.cropId === 'tea') {
+      teaFieldCount += 1;
+    } else if (t.kind === 'market_stall' && t.fog === 'unlocked') {
+      marketStallCount += 1;
+    } else if (t.kind === 'brick_kiln') {
+      if (t.fog === 'unlocked') brickKilnUnlocked += 1;
+      else if (t.fog === 'preview') brickKilnPreview += 1;
+    } else if (t.kind === 'tractor_station') {
+      if (t.fog === 'unlocked') tractorStationUnlocked += 1;
+      else if (t.fog === 'preview') tractorStationPreview += 1;
+    }
+  }
+
+  const teaStock = Math.max(0, Math.floor(Number(market.specialtyStock && market.specialtyStock.tea) || 0));
+  const teaSold = Math.max(0, Math.floor(Number(market.soldLifetime && market.soldLifetime.tea) || 0));
+  const marketTrades = Math.max(0, Math.floor(Number(market.totalTrades) || 0));
+  const hasContractTech = techs.includes('contract_responsibility');
+
+  const evaluations = {
+    tea_slope_fragrance: () => {
+      const unlocked = teaFieldCount > 0 || teaStock > 0 || teaSold > 0;
+      const summary = teaFieldCount > 0
+        ? `在种 ${teaFieldCount} 块茶田`
+        : teaSold > 0
+          ? `已售绿茶 ${teaSold} 斤`
+          : teaStock > 0
+            ? `库存绿茶 ${teaStock} 斤`
+            : '尚未种植江南绿茶';
+      return { unlocked, progress: unlocked ? 1 : 0, summary };
+    },
+    market_living_water: () => {
+      const unlocked = marketStallCount > 0 || marketTrades > 0;
+      const summary = marketStallCount > 0 && marketTrades > 0
+        ? `摊位 ${marketStallCount} 座 · 成交 ${marketTrades} 笔`
+        : marketStallCount > 0
+          ? `已落成摊位 ${marketStallCount} 座`
+          : marketTrades > 0
+            ? `集市已成交 ${marketTrades} 笔`
+            : '尚未建摊或成交';
+      return { unlocked, progress: unlocked ? 1 : 0, summary };
+    },
+    red_brick_new_tile: () => {
+      const unlocked = brickKilnUnlocked > 0;
+      const summary = unlocked
+        ? `已落成 ${brickKilnUnlocked} 座砖瓦窑`
+        : brickKilnPreview > 0
+          ? `砖瓦窑施工中（${brickKilnPreview} 座）`
+          : '尚未建成社办砖瓦窑';
+      return { unlocked, progress: unlocked ? 1 : 0, summary };
+    },
+    iron_ox_in_field: () => {
+      const unlocked = tractorStationUnlocked > 0;
+      const summary = unlocked
+        ? `已落成 ${tractorStationUnlocked} 座农机站`
+        : tractorStationPreview > 0
+          ? `农机站施工中（${tractorStationPreview} 座）`
+          : '尚未建成拖拉机农机站';
+      return { unlocked, progress: unlocked ? 1 : 0, summary };
+    },
+    contract_herald: () => {
+      const unlocked = hasContractTech;
+      const summary = unlocked ? '已研联产承包责任制' : '待研发联产承包责任制';
+      return { unlocked, progress: unlocked ? 1 : 0, summary };
+    }
+  };
+
+  const badges = ERA2_BADGES.map((def) => {
+    const res = evaluations[def.id] ? evaluations[def.id]() : { unlocked: false, progress: 0, summary: '待达成' };
+    return {
+      ...def,
+      unlocked: Boolean(res.unlocked),
+      progress: Math.max(0, Math.min(def.target, Math.floor(Number(res.progress) || 0))),
+      target: def.target,
+      summary: res.summary
+    };
+  });
+
+  const unlockedIds = badges.filter((b) => b.unlocked).map((b) => b.id);
+  const unlockedCount = unlockedIds.length;
+  const total = badges.length;
+  const completionPct = total > 0 ? Math.round((unlockedCount / total) * 100) : 0;
+
+  return {
+    badges,
+    unlockedCount,
+    total,
+    completionPct,
+    unlockedIds
+  };
+}
+
 /** 供 UI 抽屉（p2Views）直接消费的 S2 前瞻综合视图数据 */
 export function getEra2PreviewSummary(state) {
   const s = state && typeof state === 'object' ? state : {};
   const techs = Array.isArray(s.techs) ? s.techs : [];
   const carryover = calculateEra2Carryover(s);
+  const badges = evaluateEra2Badges(s);
   const market = simulateFreeMarketPrices({
     year: Math.max(1979, Number(s.year) || 1979),
     termIndex: Number(s.termIndex) || 0,
@@ -710,6 +870,7 @@ export function getEra2PreviewSummary(state) {
     bridgeTechs,
     techBlueprints: ERA2_TECH_BLUEPRINTS,
     carryover,
+    badges,
     market,
     spotlightMarket
   };

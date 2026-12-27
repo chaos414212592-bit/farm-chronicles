@@ -218,3 +218,126 @@ test('desktop top HUD preserves text labels, keeps .hud-quick-btns transparent o
   assert.match(hudViewsJs, /<div class="hud-quick-btns"[^>]*>[\s\S]*renderOrdersHudButtonHtml[\s\S]*renderP1HudButtonHtml[\s\S]*renderP2HudButtonHtml[\s\S]*id="btn-mute"[\s\S]*<\/div>/);
 });
 
+test('build catalog grid cards enforce equal-height flex alignment, 3-line description clamp, and bottom-anchored footer', () => {
+  const sheetsCss = readRepoFile('src/styles/sheets.css');
+
+  assert.match(sheetsCss, /\.build-grid\s*\{[^}]*align-items\s*:\s*stretch;/);
+  assert.match(
+    sheetsCss,
+    /\.bp-card\s*\{[^}]*display\s*:\s*flex;[^}]*flex-direction\s*:\s*column;[^}]*height\s*:\s*100%;/
+  );
+  assert.match(
+    sheetsCss,
+    /\.bp-desc\s*\{[^}]*-webkit-line-clamp\s*:\s*3;[^}]*overflow\s*:\s*hidden;/
+  );
+  assert.match(sheetsCss, /\.bp-foot\s*\{[^}]*margin-top\s*:\s*auto;/);
+  assert.match(sheetsCss, /\.bp-aura-chip\s*\{[^}]*text-overflow\s*:\s*ellipsis;/);
+});
+
+test('p1.css provides Jianghuai hand-painted ledger styling for Free Market classes matching marketView.js', () => {
+  const p1Css = readRepoFile('src/styles/p1.css');
+  const marketViewJs = readRepoFile('src/ui/marketView.js');
+
+  for (const cls of [
+    'market-panel',
+    'market-banner',
+    'market-safety-bar',
+    'market-items-grid',
+    'market-supplies-grid',
+    'market-item-card',
+    'market-supply-card',
+    'market-item-actions',
+    'market-log-section'
+  ]) {
+    assert.ok(marketViewJs.includes(cls), `Expected marketView.js to emit .${cls}`);
+    assert.ok(p1Css.includes(`.${cls}`), `Expected p1.css to style .${cls}`);
+  }
+
+  assert.match(p1Css, /\.market-item-card\.trend-up\s*\{[^}]*border-top\s*:/);
+  assert.match(p1Css, /\.market-item-card\.trend-down\s*\{[^}]*border-top\s*:/);
+  assert.match(p1Css, /\.market-item-card\.trend-flat\s*\{[^}]*border-top\s*:/);
+  assert.match(p1Css, /\.market-item-actions\s*\{[^}]*margin-top\s*:\s*auto;/);
+
+  const p1Portrait = extractMediaBlocks(p1Css, /@media\s*\(max-width:\s*768px\)/).join('\n');
+  assert.match(p1Portrait, /\.market-items-grid,\s*\.market-supplies-grid\s*\{[^}]*grid-template-columns\s*:\s*1fr;/);
+});
+
+test('sound.js exports playMarketDeal and playFestivalChime with headless Node safety and mute-switch gating', async () => {
+  const { sfx, playMarketDeal, playFestivalChime } = await import('../src/ui/sound.js');
+
+  assert.equal(typeof sfx.playMarketDeal, 'function');
+  assert.equal(typeof sfx.playFestivalChime, 'function');
+  assert.equal(typeof playMarketDeal, 'function');
+  assert.equal(typeof playFestivalChime, 'function');
+
+  // 1) Headless Node environment without window / AudioContext: must degrade cleanly without throwing
+  assert.doesNotThrow(() => playMarketDeal());
+  assert.doesNotThrow(() => playFestivalChime());
+  assert.doesNotThrow(() => sfx.playMarketDeal());
+  assert.doesNotThrow(() => sfx.playFestivalChime());
+
+  // 2) Mock WebAudio context verifies note synthesis and mute switch enforcement
+  let oscCount = 0;
+  class MockAudioContext {
+    constructor() {
+      this.currentTime = 0;
+      this.state = 'running';
+      this.destination = {};
+    }
+    resume() {
+      return Promise.resolve();
+    }
+    createOscillator() {
+      oscCount += 1;
+      return {
+        type: 'sine',
+        frequency: {
+          setValueAtTime() {},
+          exponentialRampToValueAtTime() {}
+        },
+        connect() {},
+        start() {},
+        stop() {}
+      };
+    }
+    createGain() {
+      return {
+        gain: {
+          setValueAtTime() {},
+          linearRampToValueAtTime() {},
+          exponentialRampToValueAtTime() {}
+        },
+        connect() {}
+      };
+    }
+  }
+
+  const prevWindow = globalThis.window;
+  const wasMuted = sfx.isMuted();
+  try {
+    globalThis.window = { AudioContext: MockAudioContext };
+    if (sfx.isMuted()) sfx.toggleMute();
+
+    oscCount = 0;
+    playMarketDeal();
+    assert.ok(oscCount >= 4, `Expected playMarketDeal to schedule >= 4 tones (abacus double-tap + wood echo), got ${oscCount}`);
+
+    oscCount = 0;
+    playFestivalChime();
+    assert.ok(oscCount >= 6, `Expected playFestivalChime to schedule >= 6 tones (3-step pentatonic chord chime), got ${oscCount}`);
+
+    // Mute must suppress all new tones
+    sfx.toggleMute();
+    assert.equal(sfx.isMuted(), true);
+    oscCount = 0;
+    playMarketDeal();
+    playFestivalChime();
+    assert.equal(oscCount, 0, 'Muted state must block playMarketDeal and playFestivalChime tones');
+  } finally {
+    if (sfx.isMuted() !== wasMuted) sfx.toggleMute();
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+});
+
+

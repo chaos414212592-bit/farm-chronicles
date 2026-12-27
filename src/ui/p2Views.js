@@ -13,7 +13,8 @@ import {
 } from '../engine/legacy.js';
 import { getAlmanacSummary } from '../engine/solarFestivals.js';
 import { getStoriesSummary, STORY_THEMES } from '../engine/villagerStories.js';
-import { getEra2PreviewSummary } from '../data/era2Preview.js';
+import { getEra2PreviewSummary, evaluateEra2Badges } from '../data/era2Preview.js';
+import { getVillageChronicleHighlights } from '../engine/sim/milestoneCheck.js';
 
 export const P2_TABS = [
   { id: 'almanac', label: '节气农谚', icon: 'season-spring' },
@@ -108,6 +109,12 @@ export function getP2PanelKey(state, tab = 'almanac', mobile = false) {
   const st = state.stories || {};
   const leg = state.legacy || {};
   const af = alm.activeFestival;
+  const era2Badges = evaluateEra2Badges(state);
+  const era2BadgeSig = `${era2Badges.unlockedCount}/${era2Badges.total}:${era2Badges.badges.map((b) => `${b.unlocked ? 1 : 0}.${b.progress}.${b.summary}`).join(',')}`;
+  const hl = activeTab === 'legacy' ? getVillageChronicleHighlights(state) : null;
+  const hlSig = hl
+    ? `${hl.totalGrainHarvested}.${hl.processedGoodsTotal}.${hl.ordersCompleted}.${hl.peakVillageScore}.${hl.starredVillagersCount}.${hl.maxVillagerStars}.${hl.marketTradesCount}`
+    : '';
   return [
     'drawer|p2',
     activeTab,
@@ -133,7 +140,9 @@ export function getP2PanelKey(state, tab = 'almanac', mobile = false) {
     leg.points || 0,
     LEGACY_PERKS.map((p) => (leg.perks && leg.perks[p.id]) || 0).join('.'),
     Array.isArray(state.techs) ? state.techs.join(',') : '',
-    Array.isArray(state.tiles) ? state.tiles.filter((t) => t && t.kind === 'field' && t.fog === 'unlocked').length : 0
+    Array.isArray(state.tiles) ? state.tiles.filter((t) => t && t.kind === 'field' && t.fog === 'unlocked').length : 0,
+    era2BadgeSig,
+    hlSig
   ].join('|');
 }
 
@@ -429,8 +438,75 @@ function renderLegacyTab(state) {
         </div>
       ` : ''}
 
+      ${renderVillageChronicleBadgesSection(state)}
+
       ${renderEra2RoadmapSection(state)}
     </div>`;
+}
+
+/** 青禾村经营年鉴 & S2 改革先声勋章精简展板（紧邻时代传承页 S2 预告卡） */
+export function renderVillageChronicleBadgesSection(state) {
+  const hl = getVillageChronicleHighlights(state);
+  const badges = hl.era2Badges;
+  const topHint = hl.topVillager && hl.maxVillagerStars >= 2
+    ? ` · 骨干标兵：${hl.topVillager.name}（${hl.maxVillagerStars}★）`
+    : '';
+
+  return `
+    <div class="p2-section-bar p2-era2-bar p2-chronicle-badges-bar">
+      <div class="p2-section-title">青禾村经营年鉴 &amp; S2 改革先声勋章</div>
+      <div class="p2-section-stat tabular">已点亮 <strong>${badges.unlockedCount}</strong> / ${badges.total} 枚</div>
+    </div>
+    <section class="p2-era2-card p2-chronicle-badges-card" aria-label="青禾村经营年鉴与 S2 改革先声勋章">
+      <header class="p2-era2-head">
+        <div class="p2-era2-seal" aria-hidden="true">
+          <strong>年鉴</strong>
+          <span>${hl.year}年</span>
+        </div>
+        <div class="p2-era2-head-body">
+          <div class="p2-era2-title-row">
+            <h4>青禾村年度经营年鉴 · 改革先声</h4>
+            <span class="p2-era2-tier tabular">勋章 ${badges.unlockedCount}/${badges.total} · ${badges.completionPct}%</span>
+          </div>
+          <p class="p2-era2-tagline">第 ${hl.generation} 世 · 耕耘第 ${hl.yearsElapsed} 载 · 在队 ${hl.population} 人${esc(topHint)}</p>
+          <div class="p2-progress p2-era2-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${badges.completionPct}">
+            <div class="p2-progress-fill" style="width:${badges.completionPct}%"></div>
+          </div>
+        </div>
+      </header>
+
+      <div class="p2-era2-subhead">
+        <span>本局经营年鉴速览</span>
+        <span class="tabular">集市成交 ${hl.marketTradesCount} 笔 · 流动红旗 ${hl.redFlags} 面</span>
+      </div>
+      <div class="p2-breakdown-grid p2-chronicle-kpis">
+        ${hl.items.map((row) => `
+          <div class="p2-breakdown-row ${row.active ? 'has-pts' : ''}" data-highlight-id="${esc(row.id)}">
+            <span class="p2-bd-label">${esc(row.label)}</span>
+            <strong class="p2-bd-pts tabular">${esc(row.display)}</strong>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="p2-era2-subhead">
+        <span>S2 改革先声勋章</span>
+        <span class="tabular">点亮进度 ${badges.unlockedCount}/${badges.total}</span>
+      </div>
+      <div class="p2-era2-crops p2-era2-badges-grid">
+        ${badges.badges.map((b) => `
+          <article class="p2-era2-crop p2-era2-badge ${b.unlocked ? 'live unlocked' : 'planned locked'}" data-badge-id="${esc(b.id)}" data-badge-state="${b.unlocked ? 'unlocked' : 'locked'}">
+            <div class="p2-era2-crop-top">
+              ${icon(b.unlocked ? 'check-seal' : 'circle-open', { size: 12 })}
+              ${icon(b.icon, { size: 13 })}
+              <strong>${esc(b.title)}</strong>
+              <span class="p2-era2-pill ${b.unlocked ? 'live' : 'planned'}">${b.unlocked ? '已点亮' : '未达成'}</span>
+            </div>
+            <div class="p2-era2-crop-meta tabular">${esc(b.eraTag)} · ${esc(b.summary)}（${b.progress}/${b.target}）</div>
+            <p>${b.unlocked ? `${esc(b.flavor)}（达成：${esc(b.conditionText)}）` : `达成条件：${esc(b.conditionText)}`}</p>
+          </article>
+        `).join('')}
+      </div>
+    </section>`;
 }
 
 /** 第二时代前瞻 · 1979–1992 联产承包与自由市集路线卡片（零阻断弹窗，内嵌于时代传承页底部） */

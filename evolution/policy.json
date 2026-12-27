@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "round": 8,
+  "round": 9,
   "humanCheckpointEvery": 3,
   "exploreRatio": 0.25,
   "ucbC": 0.85,
@@ -27,39 +27,39 @@
       "id": "player",
       "name": "休闲玩家体验与留存",
       "focus": "前 5 分钟爽感、目标引导、情绪价值、离线与日常循环",
-      "baseWeight": 1.21,
-      "pulls": 7,
-      "ewmaReward": 0.8774,
+      "baseWeight": 1.24,
+      "pulls": 8,
+      "ewmaReward": 0.8287,
       "reworkCount": 0,
-      "acceptedCount": 7,
+      "acceptedCount": 8,
       "revertedCount": 0,
-      "lastPulledRound": 7
+      "lastPulledRound": 9
     },
     "visual": {
       "id": "visual",
       "name": "3D 美术、动画与 UI 手感",
       "focus": "实拍视觉瑕疵、场景生活感、弹窗遮挡、触控流畅度",
-      "baseWeight": 1.21,
-      "pulls": 7,
-      "ewmaReward": 0.9822,
+      "baseWeight": 1.24,
+      "pulls": 8,
+      "ewmaReward": 0.8968,
       "reworkCount": 0,
-      "acceptedCount": 7,
+      "acceptedCount": 8,
       "revertedCount": 0,
-      "lastPulledRound": 8
+      "lastPulledRound": 9
     },
     "perf": {
       "id": "perf",
       "name": "工程性能与首屏加载",
       "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
-      "baseWeight": 1.18,
-      "pulls": 6,
-      "ewmaReward": 0.9533,
+      "baseWeight": 1.21,
+      "pulls": 7,
+      "ewmaReward": 0.8781,
       "reworkCount": 0,
-      "acceptedCount": 6,
+      "acceptedCount": 7,
       "revertedCount": 0,
-      "lastPulledRound": 8
+      "lastPulledRound": 9
     }
   },
   "recentReflections": [],
-  "updatedAt": "2026-12-27T05:27:14.707Z"
+  "updatedAt": "2026-12-27T05:51:24.700Z"
 }

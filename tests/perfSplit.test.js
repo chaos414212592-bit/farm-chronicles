@@ -2,10 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 
 import { FarmWorld3D, loadInteriorScenesModule } from '../src/world3d/Engine3D.js';
+import {
+  VILLAGER_ROSTER,
+  APPEARANCE_ENUMS,
+  getRosterById
+} from '../src/data/villagerRoster.js';
+import { icon, ICON_NAMES } from '../src/ui/icons.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -223,26 +230,33 @@ test('async loader rejection degrades gracefully without unhandled rejection and
   }
 });
 
-test('built dist/assets JS chunks are all <= 450 KB and InteriorScenes is isolated from initial preload', () => {
+test('built dist/assets JS chunks are all <= 440 KB, total gzip <= 425 KB, and InteriorScenes is isolated from initial preload', () => {
   const distAssetsDir = path.join(REPO_ROOT, 'dist', 'assets');
   if (!fs.existsSync(distAssetsDir)) {
     return;
   }
-  const jsFiles = fs.readdirSync(distAssetsDir).filter((f) => f.endsWith('.js'));
+  const allAssets = fs.readdirSync(distAssetsDir);
+  const jsFiles = allAssets.filter((f) => f.endsWith('.js'));
   assert.ok(jsFiles.length >= 6, `Expected fine-grained JS chunks, found ${jsFiles.length}`);
 
   let hasInteriorChunk = false;
   let hasThreeCore = false;
   let hasThreeVendor = false;
+  let totalGzipBytes = 0;
 
-  for (const name of jsFiles) {
-    const sizeKb = fs.statSync(path.join(distAssetsDir, name)).size / 1024;
-    assert.ok(sizeKb <= 450, `Chunk ${name} is ${sizeKb.toFixed(2)} KB (exceeds 450 KB limit)`);
+  for (const name of allAssets) {
+    const buf = fs.readFileSync(path.join(distAssetsDir, name));
+    totalGzipBytes += zlib.gzipSync(buf, { level: 6 }).length;
+    if (!name.endsWith('.js')) continue;
+    const sizeKb = buf.length / 1024;
+    assert.ok(sizeKb <= 440, `Chunk ${name} is ${sizeKb.toFixed(2)} KB (exceeds 440 KB budget)`);
     if (name.startsWith('InteriorScenes-')) hasInteriorChunk = true;
     if (name.startsWith('vendor-three-core-')) hasThreeCore = true;
     if (name.startsWith('vendor-three-') && !name.startsWith('vendor-three-core-')) hasThreeVendor = true;
   }
 
+  const totalGzipKb = totalGzipBytes / 1024;
+  assert.ok(totalGzipKb <= 425, `Total dist/assets gzip is ${totalGzipKb.toFixed(2)} KB (exceeds 425 KB budget)`);
   assert.equal(hasInteriorChunk, true, 'Expected separate lazy InteriorScenes-*.js chunk');
   assert.equal(hasThreeCore, true, 'Expected separate vendor-three-core-*.js chunk');
   assert.equal(hasThreeVendor, true, 'Expected separate vendor-three-*.js chunk');
@@ -251,3 +265,34 @@ test('built dist/assets JS chunks are all <= 450 KB and InteriorScenes is isolat
   assert.match(distHtml, /src="\.\/assets\/index-[^"]+\.js"/);
   assert.doesNotMatch(distHtml, /InteriorScenes-[^"]+\.js/, 'InteriorScenes chunk must not be preloaded in index.html');
 });
+
+test('compact villagerRoster decodes all 120 characters losslessly with valid enums and scales', () => {
+  assert.equal(VILLAGER_ROSTER.length, 120);
+  const first = getRosterById('char_001');
+  assert.ok(first);
+  assert.equal(first.name, '陈大柱');
+  assert.equal(first.role, '生产队长');
+  assert.equal(first.tier, 'strong');
+  assert.equal(first.efficiency, 1.15);
+  assert.equal(first.appearance.hat, 'liberation_cap');
+  assert.deepEqual(first.appearance.bodyScale, { h: 1.06, w: 1.07 });
+
+  const last = getRosterById('char_120');
+  assert.ok(last);
+  assert.ok(last.name.length >= 2 && last.bio.length >= 8);
+  for (const [k, vals] of Object.entries(APPEARANCE_ENUMS)) {
+    assert.ok(vals.includes(last.appearance[k]), `char_120.${k} must be a valid enum value`);
+  }
+});
+
+test('compact icons.js expands every SVG cleanly with zero residual tokens and preserves aliases', () => {
+  assert.ok(ICON_NAMES.length >= 80);
+  for (const name of ICON_NAMES) {
+    const svg = icon(name);
+    assert.match(svg, /^<svg class="ui-ico" width="16" height="16" viewBox="0 0 20 20"[\s\S]+<\/svg>$/);
+    assert.doesNotMatch(svg, /[~!@$^`|?#_%]/, `Icon "${name}" must not leak raw compact tokens`);
+  }
+  assert.equal(icon('wheat'), icon('crop-wheat'), 'wheat icon alias must match crop-wheat byte-for-byte');
+  assert.match(icon('unknown-fallback-name'), /<circle cx="10" cy="10" r="2\.2"/);
+});
+

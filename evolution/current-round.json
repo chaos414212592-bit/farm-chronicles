@@ -1,8 +1,8 @@
 {
-  "roundNumber": 8,
-  "plannedAt": "2026-12-27T05:15:02.031Z",
+  "roundNumber": 9,
+  "plannedAt": "2026-12-27T05:27:18.350Z",
   "mode": "balanced",
-  "requiresHumanReview": false,
+  "requiresHumanReview": true,
   "humanCheckpointEvery": 3,
   "budget": {
     "batchSize": 3,
@@ -12,18 +12,18 @@
   },
   "autoEvalFindingsMerged": {
     "addedCount": 0,
-    "mergedCount": 1
+    "mergedCount": 0
   },
   "selected": [
     {
-      "id": "evo-perf-05",
-      "title": "3D 建筑与地形模块按职责拆分（BuildingModels + TerrainAndFoliage 降至 <1800 行/<85 KB）",
+      "id": "evo-perf-07",
+      "title": "生产包 Gzip 深度瘦身与微信 H5 首屏提速（总 gzip 451 KB 压降至 <=415 KB）",
       "perspective": "perf",
       "kind": "exploit",
       "status": "open",
       "severity": "high",
-      "expectedGain": 4.8,
-      "riskCost": 1.5,
+      "expectedGain": 4.5,
+      "riskCost": 1.1,
       "consensusCount": 1,
       "nominatedBy": [
         "perf"
@@ -35,26 +35,26 @@
         "review-panel:perf"
       ],
       "filesHint": [
-        "src/world3d/BuildingModels.js",
-        "src/world3d/TerrainAndFoliage.js",
-        "src/world3d/buildings/",
-        "src/world3d/terrain/"
+        "vite.config.js",
+        "src/data/villagerRoster.js",
+        "src/ui/icons.js",
+        "tests/perfSplit.test.js"
       ],
-      "rationale": "BuildingModels.js (2353行/102KB) 与 TerrainAndFoliage.js (2281行/83KB) 超出模块健康阈值；按地标建筑、农田工坊、地形沙盘与林木植被拆分独立子模块，消除大文件拖累。",
+      "rationale": "当前总 gzip 450.97 KB（满分线 260 KB），压缩名录重复键结构、精简 SVG 冗余属性与开启生产构建压缩优化可显著削减 gzip 体积、提升 engineering_perf 并加快微信 H5 首屏加载。",
       "acceptanceCriteria": [
-        "两个文件均 <= 1700 行且 <= 80 KB",
-        "所有 3D 模型构建与 foliageVisuals 测试全绿"
+        "总 gzip 体积显著下降（目标净减 >= 25 KB）且所有 chunk <= 450 KB",
+        "120 位社员数据与全部图标 100% 等价无损，npm test 全绿"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "review-panel",
-      "score": 9.0865,
+      "score": 12.2772,
       "scoreBreakdown": {
-        "ucbWeight": 1.7118,
-        "expectedGain": 4.8,
-        "riskCost": 1.5,
-        "valueRatio": 3.2,
+        "ucbWeight": 1.8092,
+        "expectedGain": 4.5,
+        "riskCost": 1.1,
+        "valueRatio": 4.0909,
         "severityMult": 1.3,
         "stalenessBoost": 1.45,
         "antiRepeatFactor": 0.88,
@@ -68,68 +68,14 @@
       "executionMode": "parallel"
     },
     {
-      "id": "evo-perf-06",
-      "title": "核心引擎、主控 UI 与仿真引擎模块化拆分（Engine3D + app + simulation 超大模块清零）",
-      "perspective": "perf",
+      "id": "evo-visual-08",
+      "title": "营造图鉴卡片网格等高对齐修复（Round 6 实拍瑕疵）+ 集市算盘与丰收程序化音效",
+      "perspective": "visual",
       "kind": "exploit",
       "status": "open",
-      "severity": "high",
-      "expectedGain": 5.2,
-      "riskCost": 1.7,
-      "consensusCount": 1,
-      "nominatedBy": [
-        "perf"
-      ],
-      "sources": [
-        "review-panel"
-      ],
-      "nominationKeys": [
-        "review-panel:perf"
-      ],
-      "filesHint": [
-        "src/world3d/Engine3D.js",
-        "src/ui/app.js",
-        "src/engine/simulation.js",
-        "src/world3d/engine/",
-        "src/ui/controllers/",
-        "src/engine/sim/"
-      ],
-      "rationale": "将剩余 3 个超大文件（Engine3D.js 3260行、app.js 2367行、simulation.js 2140行）按职责拆出交互拾取/相机/环境渲染、抽屉控制器、建筑与节气结算子模块，使超大模块归零拿满 moduleHealth 6/6。",
-      "acceptanceCriteria": [
-        "src 下 0 个文件超过 1800 行或 85 KB",
-        "shadowMap.autoUpdate=false 与全部单测全绿"
-      ],
-      "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "review-panel",
-      "score": 8.6856,
-      "scoreBreakdown": {
-        "ucbWeight": 1.7118,
-        "expectedGain": 5.2,
-        "riskCost": 1.7,
-        "valueRatio": 3.0588,
-        "severityMult": 1.3,
-        "stalenessBoost": 1.45,
-        "antiRepeatFactor": 0.88,
-        "consensusCount": 1,
-        "consensusBoost": 1
-      },
-      "sequential": false,
-      "conflictWith": [],
-      "conflictFiles": [],
-      "workerSlot": "slot-2-perf",
-      "executionMode": "parallel"
-    },
-    {
-      "id": "evo-visual-07",
-      "title": "江淮村庄四季生态活态：盘旋飞燕白鹭与四季氛围微粒（春瓣/夏萤/秋叶/冬雪，零 GC 对象池）",
-      "perspective": "visual",
-      "kind": "explore",
-      "status": "open",
       "severity": "medium",
-      "expectedGain": 3.8,
-      "riskCost": 1.3,
+      "expectedGain": 3.5,
+      "riskCost": 1,
       "consensusCount": 1,
       "nominatedBy": [
         "visual"
@@ -141,40 +87,89 @@
         "review-panel:visual"
       ],
       "filesHint": [
-        "src/world3d/AmbientLife3D.js",
-        "src/world3d/Engine3D.js",
-        "tests/ambientLife.test.js"
+        "src/styles/sheets.css",
+        "src/styles/p1.css",
+        "src/ui/audio.js",
+        "tests/uiLayering.test.js"
       ],
-      "rationale": "在 10x 全景沙盘上空加入低开销 InstancedMesh 盘旋飞鸟与随节气切换的轻量飘落微粒，增强微缩世界生机感且严格零 GC 抖动、无 transmission。",
+      "rationale": "修复 Round 6 浏览器实拍发现的营造图鉴道路卡与 S2 地标卡同行高度不齐留白瑕疵，保持 CSS <= 130 KiB，并在 WebAudio 音效引擎补齐集市成交算盘声与节气庆典钟磬微反馈。",
       "acceptanceCriteria": [
-        "纯 InstancedMesh 对象池，远景自动休眠",
-        "ambientLife.test.js 覆盖四季切换与零分配护栏"
+        "CSS 总大小维持 <= 130 KiB 且营造图鉴卡片底部对齐整齐",
+        "audio.js 新增集市与庆典程序化音效且静音开关完全生效"
       ],
       "createdRound": 0,
       "attempts": 0,
       "lastTouchedRound": 0,
       "source": "review-panel",
-      "score": 7.642,
+      "score": 8.2389,
       "scoreBreakdown": {
-        "ucbWeight": 1.803,
-        "expectedGain": 3.8,
-        "riskCost": 1.3,
-        "valueRatio": 2.9231,
+        "ucbWeight": 1.8448,
+        "expectedGain": 3.5,
+        "riskCost": 1,
+        "valueRatio": 3.5,
+        "severityMult": 1,
+        "stalenessBoost": 1.45,
+        "antiRepeatFactor": 0.88,
+        "consensusCount": 1,
+        "consensusBoost": 1
+      },
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-2-visual",
+      "executionMode": "parallel"
+    },
+    {
+      "id": "evo-player-08",
+      "title": "S2 时代经营年鉴与特色勋章（茶园兴村/集市活水/农机先驱里程碑与村志展板）",
+      "perspective": "player",
+      "kind": "explore",
+      "status": "open",
+      "severity": "medium",
+      "expectedGain": 3.6,
+      "riskCost": 1.2,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "player"
+      ],
+      "sources": [
+        "review-panel"
+      ],
+      "nominationKeys": [
+        "review-panel:player"
+      ],
+      "filesHint": [
+        "src/data/era2Preview.js",
+        "src/engine/sim/milestoneCheck.js",
+        "src/ui/p2Views.js",
+        "tests/era2Preview.test.js"
+      ],
+      "rationale": "在风物志时代传承页扩展青禾村经营年鉴与 S2 特色勋章进度（茶园栽种、集市成交、砖瓦窑/农机站落成），给予中后期玩家清晰的收集成就与长期留存反馈。",
+      "acceptanceCriteria": [
+        "经营年鉴与 S2 勋章可基于实时存档准确计算并在风物志展示",
+        "era2Preview.test.js 覆盖全部勋章判定并全绿"
+      ],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "review-panel",
+      "score": 7.4733,
+      "scoreBreakdown": {
+        "ucbWeight": 1.718,
+        "expectedGain": 3.6,
+        "riskCost": 1.2,
+        "valueRatio": 3,
         "severityMult": 1,
         "stalenessBoost": 1.45,
         "antiRepeatFactor": 1,
         "consensusCount": 1,
         "consensusBoost": 1
       },
-      "sequential": true,
-      "conflictWith": [
-        "evo-perf-06"
-      ],
-      "conflictFiles": [
-        "src/world3d/Engine3D.js"
-      ],
-      "workerSlot": "slot-3-visual",
-      "executionMode": "sequential"
+      "sequential": false,
+      "conflictWith": [],
+      "conflictFiles": [],
+      "workerSlot": "slot-3-player",
+      "executionMode": "parallel"
     }
   ],
   "deferredTop5": [
@@ -183,17 +178,27 @@
       "title": "S2 三大新地标光环实装（农机站增产/砖瓦窑加速/集市摊位工分）与自由集市交易入口接通",
       "perspective": "balance",
       "kind": "exploit",
-      "score": 8.1396,
+      "score": 8.2015,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
     },
     {
-      "id": "perf_large_source_modules",
-      "title": "存在 6 个超大单文件模块（>85 KB 或 >1800 行）",
+      "id": "evo-perf-08",
+      "title": "3D 建筑子模块共享几何/材质复用瘦身（压降 world3d chunk 体积与运行时内存）",
       "perspective": "perf",
       "kind": "exploit",
-      "score": 5.0967,
+      "score": 7.3105,
+      "deferReason": "lower_priority",
+      "conflictWith": [],
+      "conflictFiles": []
+    },
+    {
+      "id": "evo-visual-09",
+      "title": "3D 村落近景光影微动精修（古渠粼粼微光与砖瓦窑炭火/集市灯笼柔和呼吸，零新增 Draw Call）",
+      "perspective": "visual",
+      "kind": "explore",
+      "score": 6.6695,
       "deferReason": "lower_priority",
       "conflictWith": [],
       "conflictFiles": []
@@ -211,10 +216,10 @@
       "acceptedCount": 4,
       "revertedCount": 0,
       "lastPulledRound": 6,
-      "explorationBonus": 0.6731,
+      "explorationBonus": 0.6861,
       "reworkPenalty": 0,
-      "rawUcb": 1.7146,
-      "ucbScore": 1.9204,
+      "rawUcb": 1.7276,
+      "ucbScore": 1.935,
       "acceptRate": 1,
       "rank": 1
     },
@@ -222,17 +227,17 @@
       "id": "visual",
       "name": "3D 美术、动画与 UI 手感",
       "focus": "实拍视觉瑕疵、场景生活感、弹窗遮挡、触控流畅度",
-      "baseWeight": 1.18,
-      "pulls": 6,
-      "ewmaReward": 0.9591,
+      "baseWeight": 1.21,
+      "pulls": 7,
+      "ewmaReward": 0.9822,
       "reworkCount": 0,
-      "acceptedCount": 6,
+      "acceptedCount": 7,
       "revertedCount": 0,
-      "lastPulledRound": 5,
-      "explorationBonus": 0.5689,
+      "lastPulledRound": 8,
+      "explorationBonus": 0.5424,
       "reworkPenalty": 0,
-      "rawUcb": 1.528,
-      "ucbScore": 1.803,
+      "rawUcb": 1.5246,
+      "ucbScore": 1.8448,
       "acceptRate": 1,
       "rank": 2
     },
@@ -240,17 +245,17 @@
       "id": "perf",
       "name": "工程性能与首屏加载",
       "focus": "主包拆包、Draw Call/LOD、构建速度、测试覆盖",
-      "baseWeight": 1.12,
-      "pulls": 4,
-      "ewmaReward": 0.8553,
+      "baseWeight": 1.18,
+      "pulls": 6,
+      "ewmaReward": 0.9533,
       "reworkCount": 0,
-      "acceptedCount": 4,
+      "acceptedCount": 6,
       "revertedCount": 0,
-      "lastPulledRound": 7,
-      "explorationBonus": 0.6731,
+      "lastPulledRound": 8,
+      "explorationBonus": 0.5799,
       "reworkPenalty": 0,
-      "rawUcb": 1.5284,
-      "ucbScore": 1.7118,
+      "rawUcb": 1.5332,
+      "ucbScore": 1.8092,
       "acceptRate": 1,
       "rank": 3
     },
@@ -265,16 +270,16 @@
       "acceptedCount": 7,
       "revertedCount": 0,
       "lastPulledRound": 7,
-      "explorationBonus": 0.5321,
+      "explorationBonus": 0.5424,
       "reworkPenalty": 0,
-      "rawUcb": 1.4095,
-      "ucbScore": 1.7055,
+      "rawUcb": 1.4198,
+      "ucbScore": 1.718,
       "acceptRate": 1,
       "rank": 4
     }
   },
   "committed": true,
   "verdict": "ACCEPT",
-  "totalDelta": 1.95,
-  "committedAt": "2026-12-27T05:27:14.706Z"
+  "totalDelta": 0.23,
+  "committedAt": "2026-12-27T05:51:24.699Z"
 }
