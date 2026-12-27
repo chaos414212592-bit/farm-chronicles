@@ -1,27 +1,29 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T01:49:16.575Z",
+  "updatedAt": "2026-12-27T02:11:03.496Z",
   "items": [
     {
       "id": "evo-perf-01",
       "title": "主 JS 包 1.32 MB 动态拆包（InteriorScenes / villagerPortrait / villagerRoster 懒加载）",
       "perspective": "perf",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 5,
       "riskCost": 1.6,
-      "consensusCount": 2,
+      "consensusCount": 3,
       "nominatedBy": [
         "perf"
       ],
       "sources": [
         "seed",
-        "round1-4panel"
+        "round1-4panel",
+        "round2-4panel"
       ],
       "nominationKeys": [
         "seed:perf",
-        "round1-4panel:perf"
+        "round1-4panel:perf",
+        "round2-4panel:perf"
       ],
       "filesHint": [
         "vite.config.js",
@@ -31,16 +33,18 @@
         "src/data/villagerRoster.js",
         "src/world3d/Engine3D.js"
       ],
-      "rationale": "当前 dist 主 JS chunk 达 1.32 MB，超出 Vite 500 KB 警戒线，通过 manualChunks 拆分 three  vendor 并按需动态 import 内景、社员立绘与 120 人名录可显著降低首屏解析耗时。；[perf] 当前 dist 主 JS 达 1289 KB 导致 bundleSize 仅 3.99/9；拆出 three 与 world3d/抽屉 chunk 并动态 import InteriorScenes 可直接拿满拆包分并加快微信 H5 首屏。",
+      "rationale": "当前 dist 主 JS chunk 达 1.32 MB，超出 Vite 500 KB 警戒线，通过 manualChunks 拆分 three  vendor 并按需动态 import 内景、社员立绘与 120 人名录可显著降低首屏解析耗时。；[perf] 当前 dist 主 JS 达 1289 KB 导致 bundleSize 仅 3.99/9；拆出 three 与 world3d/抽屉 chunk 并动态 import InteriorScenes 可直接拿满拆包分并加快微信 H5 首屏。；[perf] 当前单 chunk 1308 KB > 500 KB 失 3.69 分；拆分 vendor-three-core / vendor-three 与 world3d/UI 并动态 import InteriorScenes 可压至 <=450 KB 拿满 5/5 分。",
       "acceptanceCriteria": [
         "npm run build 产物单业务 chunk 体积显著下降且首屏可正常进村",
         "内景切换与社员名录抽屉按需加载无白屏与报错",
         "npm test 全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 2,
+      "source": "seed",
+      "completedRound": 2,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-perf-02",
@@ -123,23 +127,25 @@
       "kind": "exploit",
       "status": "open",
       "severity": "medium",
-      "expectedGain": 3.4,
+      "expectedGain": 3.5,
       "riskCost": 1.3,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "visual"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round2-4panel"
       ],
       "nominationKeys": [
-        "seed:visual"
+        "seed:visual",
+        "round2-4panel:visual"
       ],
       "filesHint": [
         "src/world3d/TerrainAndFoliage.js",
         "src/world3d/TextureFactory.js"
       ],
-      "rationale": "实拍中 FI11 地块周边少量阔叶树仍呈偏平滑的纯色球体树冠，缺少笔触层次与受光变化；升级为多簇错落树冠与宣纸水彩噪点贴图可显著提升大世界手绘感。",
+      "rationale": "实拍中 FI11 地块周边少量阔叶树仍呈偏平滑的纯色球体树冠，缺少笔触层次与受光变化；升级为多簇错落树冠与宣纸水彩噪点贴图可显著提升大世界手绘感。；[visual] 5 个林木材质均为纯色无贴图且阔叶林仅 3 个未扰动十二面体，升级水彩叶簇贴图 + bumpMap + 5 簇错落几何 + setColorAt 微色差且不增 Draw Call。",
       "acceptanceCriteria": [
         "FI11 周边林木树冠具备多簇剪影与季节色差，无明显塑胶纯色球体感",
         "不显著增加 Draw Call（保持实例化或几何合并）"
@@ -192,33 +198,39 @@
       "title": "季节服饰与天气装扮升级（冬季棉袄与雨天蓑衣/斗笠/油纸伞）",
       "perspective": "visual",
       "kind": "explore",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
-      "expectedGain": 3.8,
+      "expectedGain": 3.9,
       "riskCost": 2,
-      "consensusCount": 1,
+      "consensusCount": 2,
       "nominatedBy": [
         "visual"
       ],
       "sources": [
-        "seed"
+        "seed",
+        "round2-4panel"
       ],
       "nominationKeys": [
-        "seed:visual"
+        "seed:visual",
+        "round2-4panel:visual"
       ],
       "filesHint": [
         "src/world3d/VillagerModels3D.js",
-        "src/world3d/TextureFactory.js"
+        "src/world3d/TextureFactory.js",
+        "src/world3d/VillagerAnimator.js",
+        "tests/villagerAnimator.test.js"
       ],
-      "rationale": "结合二十四节气与雨雪天气为社员增加冬季厚棉袄配饰与雨天蓑衣/油纸伞切换，强化四季流转的视觉叙事与情绪温度。",
+      "rationale": "结合二十四节气与雨雪天气为社员增加冬季厚棉袄配饰与雨天蓑衣/油纸伞切换，强化四季流转的视觉叙事与情绪温度。；[visual] Engine3D 已传入 worldState(termIdx/weather)，在骨骼预挂默认隐藏的棉袄围领/蓑衣/油纸伞/临时斗笠并由 VillagerAnimator 零分配切换显隐。",
       "acceptanceCriteria": [
         "冬季节气与降雨天气下社员外观正确切换，复用共享材质不触发重复 dispose",
         "villagerAnimator 相关单测保持全绿"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 2,
+      "source": "seed",
+      "completedRound": 2,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-visual-05",
@@ -334,17 +346,19 @@
       "severity": "high",
       "expectedGain": 5.2,
       "riskCost": 1.7,
-      "consensusCount": 2,
+      "consensusCount": 3,
       "nominatedBy": [
         "balance"
       ],
       "sources": [
         "seed",
-        "round1-4panel"
+        "round1-4panel",
+        "round2-4panel"
       ],
       "nominationKeys": [
         "seed:balance",
-        "round1-4panel:balance"
+        "round1-4panel:balance",
+        "round2-4panel:balance"
       ],
       "filesHint": [
         "src/data/processing.js",
@@ -352,9 +366,10 @@
         "src/engine/simulation.js",
         "src/data/crops.js",
         "src/data/tech.js",
-        "src/engine/processing.js"
+        "src/engine/processing.js",
+        "tests/p1Systems.test.js"
       ],
-      "rationale": "依据稳健流/扩建流/挂机流三类无头 AI 基线跑局数据，微调加工转化率、自动化委任解锁节奏与丰歉年节气倍率，避免前期卡死或后期工分通货膨胀。；[balance] 三策略平均通关年份 1965.67 过早，且 expander seed 101 因自动加工抽干口粮触发 3 次返销粮；需补充良种门槛与口粮安全留底线。",
+      "rationale": "依据稳健流/扩建流/挂机流三类无头 AI 基线跑局数据，微调加工转化率、自动化委任解锁节奏与丰歉年节气倍率，避免前期卡死或后期工分通货膨胀。；[balance] 三策略平均通关年份 1965.67 过早，且 expander seed 101 因自动加工抽干口粮触发 3 次返销粮；需补充良种门槛与口粮安全留底线。；[balance] processing/automation 缺口粮留底线致 expander 4.5 次返销粮；科技成本与工分节奏偏快致 avgVictoryYear=1965.67。",
       "acceptanceCriteria": [
         "三策略在 1968–1977 理想通关区间表现均衡且返销粮率受控",
         "加工、自动化、订单与节气系统实际激活率较基线提升"
@@ -373,17 +388,19 @@
       "severity": "high",
       "expectedGain": 4.5,
       "riskCost": 1.4,
-      "consensusCount": 2,
+      "consensusCount": 3,
       "nominatedBy": [
         "player"
       ],
       "sources": [
         "seed",
-        "round1-4panel"
+        "round1-4panel",
+        "round2-4panel"
       ],
       "nominationKeys": [
         "seed:player",
-        "round1-4panel:player"
+        "round1-4panel:player",
+        "round2-4panel:player"
       ],
       "filesHint": [
         "src/ui/hudViews.js",
@@ -391,7 +408,7 @@
         "src/styles/hud.css",
         "src/engine/simulation.js"
       ],
-      "rationale": "目前系统入口较丰富，新玩家开局易忽略公社任务板、P1 工坊村务与 P2 风物志；通过渐进式角落老支书目标提示按阶段解锁高亮，提升前 5 分钟目标感与爽感。；[player] getGuideStep 仅覆盖传统 6 步未引出任务板/工坊/风物志，且移动端默认折叠引导条。",
+      "rationale": "目前系统入口较丰富，新玩家开局易忽略公社任务板、P1 工坊村务与 P2 风物志；通过渐进式角落老支书目标提示按阶段解锁高亮，提升前 5 分钟目标感与爽感。；[player] getGuideStep 仅覆盖传统 6 步未引出任务板/工坊/风物志，且移动端默认折叠引导条。；[player] getGuideStep 未引出任务板/工坊/风物志，引导条不支持直达抽屉，移动端首局默认折叠。",
       "acceptanceCriteria": [
         "开局至首收期间按阶段自然引导点击任务板、查看工坊与领取首张农谚卡",
         "不新增阻断性全屏模态弹窗，保留老玩家零打扰体验"
@@ -408,27 +425,30 @@
       "kind": "exploit",
       "status": "open",
       "severity": "medium",
-      "expectedGain": 3.6,
+      "expectedGain": 3.8,
       "riskCost": 1.2,
-      "consensusCount": 2,
+      "consensusCount": 3,
       "nominatedBy": [
         "player"
       ],
       "sources": [
         "seed",
-        "round1-4panel"
+        "round1-4panel",
+        "round2-4panel"
       ],
       "nominationKeys": [
         "seed:player",
-        "round1-4panel:player"
+        "round1-4panel:player",
+        "round2-4panel:player"
       ],
       "filesHint": [
         "src/engine/solarFestivals.js",
         "src/engine/villagerStories.js",
         "src/ui/p2Views.js",
-        "src/ui/app.js"
+        "src/ui/app.js",
+        "tests/p2Systems.test.js"
       ],
-      "rationale": "微调 22 篇社员小故事与节气农谚的触发保底间隔和冷却上限，防止前 1 年零故事或离线归来一次性堆满待读卡片，确保持续的情绪价值供给。；[player] 社员故事缺首年温和保底、文案写为村志抽屉未统一为风物志，点击 #btn-p2 未按红点优先级落页。",
+      "rationale": "微调 22 篇社员小故事与节气农谚的触发保底间隔和冷却上限，防止前 1 年零故事或离线归来一次性堆满待读卡片，确保持续的情绪价值供给。；[player] 社员故事缺首年温和保底、文案写为村志抽屉未统一为风物志，点击 #btn-p2 未按红点优先级落页。；[player] 增加首年温和保底与未触发递增概率、统一风物志文案、点击 #btn-p2 按红点优先级落页。",
       "acceptanceCriteria": [
         "首年稳定触发至少 1–2 篇具名社员小故事，离线追赶时待读队列有合理上限",
         "p2Systems.test.js 覆盖节奏边界并全绿"
@@ -477,21 +497,23 @@
       "title": "移动端微信竖屏/横屏顶部 3 按钮紧凑排版与安全区防遮挡优化",
       "perspective": "player",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
-      "expectedGain": 4.6,
+      "expectedGain": 4.8,
       "riskCost": 1.3,
-      "consensusCount": 2,
+      "consensusCount": 3,
       "nominatedBy": [
         "player"
       ],
       "sources": [
         "seed",
-        "round1-4panel"
+        "round1-4panel",
+        "round2-4panel"
       ],
       "nominationKeys": [
         "seed:player",
-        "round1-4panel:player"
+        "round1-4panel:player",
+        "round2-4panel:player"
       ],
       "filesHint": [
         "src/styles/hud.css",
@@ -500,15 +522,17 @@
         "src/ui/hudViews.js",
         "src/styles/orders.css"
       ],
-      "rationale": "在 375px–414px 微信内置浏览器竖屏与刘海横屏下，顶部栏挂载任务板、工坊村务、风物志 3 枚徽章按钮易发生挤压换行或触及顶部安全区，需精细化紧凑排版与触控热区。；[player] 375–390px 微信竖屏下顶栏新增 3 按钮后挤压 .term-box 且缺 <=768px 图标化规则，角标易碰安全区。",
+      "rationale": "在 375px–414px 微信内置浏览器竖屏与刘海横屏下，顶部栏挂载任务板、工坊村务、风物志 3 枚徽章按钮易发生挤压换行或触及顶部安全区，需精细化紧凑排版与触控热区。；[player] 375–390px 微信竖屏下顶栏新增 3 按钮后挤压 .term-box 且缺 <=768px 图标化规则，角标易碰安全区。；[player] 375–390px 微信竖屏与 844×390 横屏下顶部 3 按钮挤压 .term-box 且高仅 32px，需图标化紧凑样式、>=36px 触控热区、角标内收并保护 1121–1400px 桌面断点。",
       "acceptanceCriteria": [
         "390×844 竖屏与 844×390 横屏顶部 3 按钮单行对齐无换行、无裁切、徽章清晰",
         "所有按钮触控热区 >= 36px 且不遮挡节气/口粮核心读数"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 2,
+      "source": "seed",
+      "completedRound": 2,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "perf_oversized_js_chunk",
@@ -517,7 +541,7 @@
       "kind": "exploit",
       "status": "open",
       "severity": "high",
-      "expectedGain": 3.63,
+      "expectedGain": 3.69,
       "riskCost": 1.5,
       "consensusCount": 1,
       "nominatedBy": [
@@ -535,7 +559,7 @@
         "src/ui/villagerPortrait.js",
         "src/data/villagerRoster.js"
       ],
-      "rationale": "检测到 1 个超过 500 KB 的 JS chunk（index-RCZ8RNo8.js 1289.02KB），建议通过 Vite manualChunks 拆分 three.js 供应商包并动态导入室内场景/立绘/长名录。",
+      "rationale": "检测到 1 个超过 500 KB 的 JS chunk（index-RCZ8RNo8.js 1289.02KB），建议通过 Vite manualChunks 拆分 three.js 供应商包并动态导入室内场景/立绘/长名录。；[perf] 检测到 1 个超过 500 KB 的 JS chunk（index-BA7BAmBR.js 1308.06KB），建议通过 Vite manualChunks 拆分 three.js 供应商包并动态导入室内场景/立绘/长名录。",
       "acceptanceCriteria": [],
       "createdRound": 0,
       "attempts": 0,
@@ -673,26 +697,29 @@
       "perspective": "balance",
       "kind": "exploit",
       "status": "open",
-      "severity": "medium",
-      "expectedGain": 3.2,
+      "severity": "high",
+      "expectedGain": 3.6,
       "riskCost": 1.5,
-      "consensusCount": 2,
+      "consensusCount": 3,
       "nominatedBy": [
         "balance"
       ],
       "sources": [
         "evaluator",
-        "round1-4panel"
+        "round1-4panel",
+        "round2-4panel"
       ],
       "nominationKeys": [
         "evaluator:balance",
-        "round1-4panel:balance"
+        "round1-4panel:balance",
+        "round2-4panel:balance"
       ],
       "filesHint": [
         "src/data/orders.js",
-        "src/engine/orders.js"
+        "src/engine/orders.js",
+        "tests/orders.test.js"
       ],
-      "rationale": "短时间内连续交付数十单使工分与声望快速封顶（100），削弱了中后期加工品高奖订单的稀缺价值。；[balance] deliverOrder 每次交付后立刻 refillOrders 导致同节气无限连刷数十单并瞬间封顶声望 100；改为节气推进统一补单或设每节气补单上限。",
+      "rationale": "短时间内连续交付数十单使工分与声望快速封顶（100），削弱了中后期加工品高奖订单的稀缺价值。；[balance] deliverOrder 每次交付后立刻 refillOrders 导致同节气无限连刷数十单并瞬间封顶声望 100；改为节气推进统一补单或设每节气补单上限。；[balance] deliverOrder 瞬时 refillOrders 导致单局均 54.67 单且首年声望封顶 100；改为节气推进统一补单并回调常规单声望系数。",
       "acceptanceCriteria": [],
       "createdRound": 0,
       "attempts": 0,
@@ -708,25 +735,28 @@
       "severity": "medium",
       "expectedGain": 2.5,
       "riskCost": 1.5,
-      "consensusCount": 2,
+      "consensusCount": 3,
       "nominatedBy": [
         "perf"
       ],
       "sources": [
         "evaluator",
-        "round1-4panel"
+        "round1-4panel",
+        "round2-4panel"
       ],
       "nominationKeys": [
         "evaluator:perf",
-        "round1-4panel:perf"
+        "round1-4panel:perf",
+        "round2-4panel:perf"
       ],
       "filesHint": [
         "src/world3d/BuildingModels.js",
         "src/world3d/Engine3D.js",
         "src/world3d/TerrainAndFoliage.js",
-        "src/world3d/VillagerModels3D.js"
+        "src/world3d/VillagerModels3D.js",
+        "src/world3d/VillagerAnimator.js"
       ],
-      "rationale": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (91.58KB/2595行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (66.8KB/2091行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。；[perf] 6 个超大模块扣减 moduleHealth 分且易引发并发冲突。",
+      "rationale": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (91.58KB/2595行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (66.8KB/2091行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。；[perf] 6 个超大模块扣减 moduleHealth 分且易引发并发冲突。；[perf] 超大模块达 7 个，拆 4 个纯 3D 模块可回收 modularityPts 并冻结静态 InstancedMesh 矩阵。；[perf] 大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (97.44KB/2756行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerAnimator.js (70.97KB/2052行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (68.4KB/2139行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
       "acceptanceCriteria": [],
       "createdRound": 0,
       "attempts": 0,
@@ -771,7 +801,7 @@
       "kind": "exploit",
       "status": "open",
       "severity": "low",
-      "expectedGain": 0.39,
+      "expectedGain": 0.4,
       "riskCost": 1.5,
       "consensusCount": 1,
       "nominatedBy": [
@@ -787,7 +817,96 @@
         "src/styles/sheets.css",
         "src/styles/hud.css"
       ],
-      "rationale": "dist/assets/*.css 合计 169.13 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。",
+      "rationale": "dist/assets/*.css 合计 169.13 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。；[perf] dist/assets/*.css 合计 170.05 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "balance_rescue_rate",
+      "title": "激进扩建期存在断粮返销粮风险（全策略均 1.5 次 / 扩建流 4.5 次）",
+      "perspective": "balance",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "low",
+      "expectedGain": 0.8,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "balance"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:balance"
+      ],
+      "filesHint": [
+        "src/engine/simulation.js",
+        "src/engine/processing.js"
+      ],
+      "rationale": "扩建前期同时扣粮建工坊/民房易触及断粮底线，建议微调早期口粮缓冲或加工耗粮安全线。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "visual_audit_drawer_backdrop_scrim",
+      "title": "抽屉展开态可补一层极浅半透明背景遮罩以增强前景层次感",
+      "perspective": "visual",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "low",
+      "expectedGain": 0.7,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:visual"
+      ],
+      "filesHint": [
+        "src/styles/sheets.css",
+        "src/ui/app.js"
+      ],
+      "rationale": "隐藏 #world-labels 已彻底消除边缘探出，若给展开中的底部抽屉补一层轻微半透明暗化遮罩，前景抽屉与明亮 3D 地形的对比层次会更舒适。",
+      "acceptanceCriteria": [],
+      "createdRound": 0,
+      "attempts": 0,
+      "lastTouchedRound": 0,
+      "source": "evaluator"
+    },
+    {
+      "id": "visual_audit_wp_badge_spacing",
+      "title": "右上资源栏「工分」旁红色「派」角标间距略紧",
+      "perspective": "visual",
+      "kind": "exploit",
+      "status": "open",
+      "severity": "low",
+      "expectedGain": 0.4,
+      "riskCost": 1.5,
+      "consensusCount": 1,
+      "nominatedBy": [
+        "visual"
+      ],
+      "sources": [
+        "evaluator"
+      ],
+      "nominationKeys": [
+        "evaluator:visual"
+      ],
+      "filesHint": [
+        "src/styles/hud.css"
+      ],
+      "rationale": "1280×720 视口下资源栏高亮相邻角标「派」与「工分」紧贴，适当增加 2–3px 间距会更舒展。",
       "acceptanceCriteria": [],
       "createdRound": 0,
       "attempts": 0,

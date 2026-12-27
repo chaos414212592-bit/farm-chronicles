@@ -749,6 +749,11 @@
   box-shadow: 0 1px 3px rgba(35, 24, 12, 0.22);
 }
 
+/* 顶部公社快捷功能与静音按钮组（桌面端透传流式间距，移动端独立编组防折行碰撞） */
+.hud-quick-btns {
+  display: contents;
+}
+
 /* 静音切换按钮 */
 .mute-btn {
   width: 32px;
@@ -886,7 +891,7 @@
   align-items: center;
   justify-content: center;
   font-style: normal;
-  margin-left: 2px;
+  margin-left: 5px;
   padding: 0 4px;
   border-radius: var(--r-pill, 999px);
   background: var(--seal-red, #b53126);
@@ -2331,13 +2336,13 @@
   }
 }
 
-/* ==================== 手机端专项体验与 390×844 严苛像素预算（≤ 768px）==================== */
+/* ==================== 手机端专项体验与 390×844 / 375×667 严苛像素预算（≤ 768px）==================== */
 @media (max-width: 768px) {
-  /* 顶部容器：8px 边距（374px 宽），静态总高 6+48+6+48+6+38 = 152px */
+  /* 顶部容器：8px + 刘海安全区边距 */
   .hud-top-area {
     top: calc(6px + var(--safe-top));
-    left: 8px;
-    right: 8px;
+    left: calc(8px + var(--safe-left, 0px));
+    right: calc(8px + var(--safe-right, 0px));
     gap: 6px;
   }
 
@@ -2347,7 +2352,7 @@
     gap: 6px;
   }
 
-  /* Row 1 品牌/节气/变速/静音条：固定 48px 高，358px 内部精确排布 */
+  /* Row 1 品牌/节气/变速/快捷功能/静音条：窄屏自动双行收敛，保障节气完整可读与 36px 触控热区 */
   .hud-pill {
     padding: 5px 7px;
     gap: 5px;
@@ -2356,7 +2361,13 @@
   }
 
   .hud-brand-pill {
-    height: 48px;
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    row-gap: 5px;
+    column-gap: 6px;
   }
 
   .brand-txt {
@@ -2364,20 +2375,20 @@
   }
 
   .seal-mini {
-    width: 28px;
-    height: 28px;
-    font-size: 13px;
+    width: 26px;
+    height: 26px;
+    font-size: 12.5px;
   }
 
   .term-box {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 140px;
+    min-width: 132px;
   }
 
   .term-line {
     font-size: 12.5px;
-    gap: 3px;
-    overflow: hidden;
+    gap: 4px;
+    overflow: visible;
   }
 
   .w-chip {
@@ -2389,6 +2400,7 @@
   .speed-row {
     gap: 2px;
     padding: 2px;
+    flex-shrink: 0;
   }
 
   .speed-btn {
@@ -2399,12 +2411,51 @@
     font-size: 11.5px;
   }
 
-  .mute-btn {
-    width: 38px;
-    height: 38px;
+  .hud-quick-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
   }
 
-  /* Row 2 资源条：固定 48px 高，5 列等宽 + 细竖线分割（390px 零溢出） */
+  .hud-brand-pill .orders-hud-btn,
+  .hud-brand-pill .p1-hud-btn,
+  .hud-brand-pill .p2-hud-btn {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+
+  .hud-brand-pill .orders-hud-label,
+  .hud-brand-pill .p1-hud-label,
+  .hud-brand-pill .p2-hud-label {
+    display: none;
+  }
+
+  .hud-brand-pill .orders-hud-badge,
+  .hud-brand-pill .p1-hud-badge,
+  .hud-brand-pill .p2-hud-badge {
+    top: -2px;
+    right: -2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    line-height: 15px;
+  }
+
+  .mute-btn {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+  }
+
+  /* Row 2 资源条：固定 48px 高，5 列等宽 + 细竖线分割（375/390px 零溢出） */
   .res-group {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -2444,6 +2495,10 @@
     padding: 0 3px;
     margin-left: 1px;
     line-height: 1.35;
+  }
+
+  .idle-cta {
+    margin-left: 3px;
   }
 
   .res-val {
@@ -2783,6 +2838,34 @@
   }
 }
 
+/* 微信/手机竖屏窄屏（≤ 560px，覆盖 375×667、390×844、430×932）：顶栏自然分两行，保证节气完整可读且角标远离刘海区 */
+@media (max-width: 560px) {
+  .hud-brand-pill .term-box {
+    flex: 1 1 calc(100% - 34px);
+    min-width: 0;
+  }
+
+  .hud-brand-pill .term-line .w-chip {
+    margin-left: auto;
+  }
+
+  .hud-brand-pill .hud-quick-btns {
+    margin-left: auto;
+  }
+}
+
+/* 超窄屏（≤ 360px，如 320×568）微调变速键宽与间距，保持 3 入口按钮 ≥36×36px 且零水平溢出 */
+@media (max-width: 360px) {
+  .hud-brand-pill .speed-btn {
+    min-width: 28px;
+    width: 28px;
+  }
+
+  .hud-brand-pill .hud-quick-btns {
+    gap: 4px;
+  }
+}
+
 @keyframes hud-sheet-slide-up {
   from {
     opacity: 0;
@@ -2803,7 +2886,7 @@
     gap: 5px;
   }
 
-  /* 单行 40px 顶部主控条：品牌节气变速与 4 项资源并排零折行 */
+  /* 单行 44px 顶部主控条：品牌节气变速、3 个图标化功能键与资源条并排零折行零溢出 */
   .hud-top {
     flex-direction: row;
     flex-wrap: nowrap;
@@ -2813,15 +2896,19 @@
   }
 
   .hud-pill {
-    padding: 3px 7px;
-    gap: 6px;
+    padding: 3px 6px;
+    gap: 5px;
     border-radius: 10px;
   }
 
   .hud-brand-pill {
-    height: 40px;
+    height: 44px;
+    min-height: 44px;
     flex: 0 1 auto;
+    flex-wrap: nowrap;
     min-width: 0;
+    padding: 3px 5px;
+    gap: 4px;
   }
 
   .brand-txt {
@@ -2835,14 +2922,20 @@
     border-radius: 6px;
   }
 
+  .hud-brand-pill .term-box,
   .term-box {
     flex: 0 1 auto;
-    min-width: 84px;
+    min-width: 96px;
   }
 
   .term-line {
     font-size: 11.5px;
     gap: 3px;
+    overflow: visible;
+  }
+
+  .hud-brand-pill .term-line .w-chip {
+    margin-left: 0;
   }
 
   .w-chip {
@@ -2859,13 +2952,14 @@
   .speed-row {
     gap: 1px;
     padding: 2px;
+    flex-shrink: 0;
   }
 
   .speed-btn {
-    min-width: 26px;
+    min-width: 24px;
     width: auto;
     height: 28px;
-    padding: 0 6px;
+    padding: 0 5px;
     font-size: 11px;
   }
 
@@ -2873,18 +2967,59 @@
     display: none;
   }
 
+  .hud-brand-pill .hud-quick-btns,
+  .hud-quick-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    margin-left: 0;
+  }
+
+  .hud-brand-pill .orders-hud-btn,
+  .hud-brand-pill .p1-hud-btn,
+  .hud-brand-pill .p2-hud-btn {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+
+  .hud-brand-pill .orders-hud-label,
+  .hud-brand-pill .p1-hud-label,
+  .hud-brand-pill .p2-hud-label {
+    display: none;
+  }
+
+  .hud-brand-pill .orders-hud-badge,
+  .hud-brand-pill .p1-hud-badge,
+  .hud-brand-pill .p2-hud-badge {
+    top: -2px;
+    right: -2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    line-height: 15px;
+  }
+
   .mute-btn {
-    width: 30px;
-    height: 30px;
+    min-width: 32px;
+    min-height: 32px;
+    width: 32px;
+    height: 32px;
   }
 
   .res-group {
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
-    height: 40px;
-    padding: 3px 6px;
-    gap: 6px;
+    height: 44px;
+    padding: 3px 5px;
+    gap: 4px;
     min-width: 0;
     overflow: hidden;
   }
@@ -2898,7 +3033,7 @@
   }
 
   .res-item + .res-item::before {
-    left: -3px;
+    left: -2px;
     top: 6px;
     bottom: 6px;
   }
@@ -2906,7 +3041,7 @@
   .res-item.clickable,
   .res-item.danger {
     margin: 0;
-    padding: 1px 5px;
+    padding: 1px 4px;
   }
 
   .res-k {
@@ -2917,6 +3052,10 @@
   .res-k .res-ico {
     width: 10px;
     height: 10px;
+  }
+
+  .idle-cta {
+    margin-left: 3px;
   }
 
   .res-val {
@@ -3002,7 +3141,7 @@
   }
 
   .toast-float {
-    top: calc(50px + var(--safe-top));
+    top: calc(54px + var(--safe-top));
     max-width: min(380px, calc(100vw - 160px));
     font-size: 11.5px;
     padding: 5px 12px;
@@ -3217,6 +3356,13 @@
   .world-tag {
     backdrop-filter: none;
     background: rgba(252, 248, 240, 0.95);
+  }
+}
+
+/* 极紧凑小屏横屏（如 667×375）：隐藏装饰印章释放 28px 宽度，确保单行顶栏零溢出 */
+@media (max-width: 720px) and (max-height: 540px) and (orientation: landscape) {
+  .hud-brand-pill .seal-mini {
+    display: none;
   }
 }
 

@@ -18,10 +18,33 @@ import {
   getEntityWorldPos
 } from './TerrainAndFoliage.js';
 import { buildNodeGroup, buildGhostGroup } from './BuildingModels.js';
-import { createInteriorScene } from './InteriorScenes.js';
 import { VillagerAnimator } from './VillagerAnimator.js';
 import { isCanalUnlocked } from '../engine/simulation.js';
 import { isWinterTerm, getSolarTerm } from '../data/solarTerms.js';
+
+let _interiorScenesModule = null;
+let _interiorScenesPromise = null;
+
+export function loadInteriorScenesModule() {
+  if (_interiorScenesModule) {
+    return Promise.resolve(_interiorScenesModule);
+  }
+  if (!_interiorScenesPromise) {
+    _interiorScenesPromise = import('./InteriorScenes.js')
+      .then((mod) => {
+        if (!mod || typeof mod.createInteriorScene !== 'function') {
+          throw new Error('InteriorScenes module missing createInteriorScene');
+        }
+        _interiorScenesModule = mod;
+        return mod;
+      })
+      .catch((err) => {
+        _interiorScenesPromise = null;
+        throw err;
+      });
+  }
+  return _interiorScenesPromise;
+}
 
 // Three.js 主引擎：支持桌面键鼠 + 手机原生多点触控（1:1 贴地平移、惯性滑行、软边界回弹、
 // 双指防误触捏合/旋转/俯仰、零重建 3D 选中与反馈粒子、四季动态光照与天气、无穿墙室内剖面相机）
@@ -253,6 +276,8 @@ export class FarmWorld3D {
     this.interiorHotspots = [];
     this._interiorActionGroups = new Map();
     this._hoveredInteriorId = null;
+    this.interiorLoadSeq = 0;
+    this.interiorLoading = false;
     this.interiorCam = {
       yaw: 0.68, targetYaw: 0.68,
       pitch: 0.56, targetPitch: 0.56,
@@ -2163,7 +2188,7 @@ export class FarmWorld3D {
     this.mode = 'interior';
     this.interiorTileId = tileId;
     this._zeroVelocity();
-    this.hoverRing.visible = false;
+    if (this.hoverRing) this.hoverRing.visible = false;
 
     const isPortrait = this.canvas.clientWidth < this.canvas.clientHeight;
     const targetDist = isPortrait ? 19.5 : 15.5;
@@ -2175,21 +2200,26 @@ export class FarmWorld3D {
     this.interiorCam.pitch = 0.62;
     this.interiorCam.dist = targetDist + 3.2;
 
-    this._buildInterior(tileId, state);
-    this.renderer.shadowMap.needsUpdate = true;
+    return this._buildInterior(tileId, state);
   }
 
-  _buildInterior(tileId, state) {
+  _clearInteriorScene() {
     if (this.interiorScene) {
       this.disposeGroup(this.interiorScene);
+      this.interiorScene = null;
     }
-    this.disposeGroup(this.interiorHitRoot);
+    if (this.interiorHitRoot) {
+      this.disposeGroup(this.interiorHitRoot);
+    }
     this._interiorActionGroups.clear();
     this._hoveredInteriorId = null;
+    this.interiorHotspots = [];
+  }
 
-    const built = createInteriorScene(tileId, state, this.mats);
-    this.interiorScene = built.scene;
-    this.interiorHotspots = built.hotspots || [];
+  _applyBuiltInterior(built) {
+    this._clearInteriorScene();
+    this.interiorScene = built ? built.scene : null;
+    this.interiorHotspots = (built && built.hotspots) || [];
 
     // 收集室内互动根节点用于桌面悬停轻脉动
     if (this.interiorScene) {
@@ -2217,22 +2247,67 @@ export class FarmWorld3D {
       box.userData.interiorAction = sp;
       this.interiorHitRoot.add(box);
     }
-    this.interiorHitRoot.updateMatrixWorld(true);
+    if (this.interiorHitRoot) {
+      this.interiorHitRoot.updateMatrixWorld(true);
+    }
+    if (this.renderer && this.renderer.shadowMap) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  async _buildInterior(tileId, state) {
+    const seq = ++this.interiorLoadSeq;
+    const customLoader = typeof this._interiorScenesLoader === 'function' ? this._interiorScenesLoader : null;
+
+    // 模块已缓存时同步构建，避免室内状态刷新产生异步闪烁
+    if (!customLoader && _interiorScenesModule) {
+      this.interiorLoading = false;
+      const built = _interiorScenesModule.createInteriorScene(tileId, state, this.mats);
+      this._applyBuiltInterior(built);
+      return built;
+    }
+
+    // 首次按需动态加载室内模块：先清理旧场景残留，防止快速切房闪现旧室内
+    this._clearInteriorScene();
+    this.interiorLoading = true;
+    try {
+      const mod = await (customLoader ? customLoader() : loadInteriorScenesModule());
+      if (seq !== this.interiorLoadSeq || this.mode !== 'interior' || this.interiorTileId !== tileId) {
+        return null;
+      }
+      this.interiorLoading = false;
+      const latestState = this._lastState || state;
+      const built = mod.createInteriorScene(tileId, latestState, this.mats);
+      if (seq !== this.interiorLoadSeq || this.mode !== 'interior' || this.interiorTileId !== tileId) {
+        if (built && built.scene) this.disposeGroup(built.scene);
+        return null;
+      }
+      this._applyBuiltInterior(built);
+      return built;
+    } catch (err) {
+      if (seq === this.interiorLoadSeq) {
+        this.interiorLoading = false;
+        if (this.mode === 'interior') {
+          this.exitInterior();
+        }
+      }
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('[Engine3D] Failed to lazy-load InteriorScenes:', err);
+      }
+      return null;
+    }
   }
 
   exitInterior() {
+    this.interiorLoadSeq += 1;
+    this.interiorLoading = false;
     this.mode = 'outdoor';
     this.interiorTileId = null;
     this._zeroVelocity();
-    if (this.interiorScene) {
-      this.disposeGroup(this.interiorScene);
-      this.interiorScene = null;
+    this._clearInteriorScene();
+    if (this.renderer && this.renderer.shadowMap) {
+      this.renderer.shadowMap.needsUpdate = true;
     }
-    this.disposeGroup(this.interiorHitRoot);
-    this._interiorActionGroups.clear();
-    this._hoveredInteriorId = null;
-    this.interiorHotspots = [];
-    this.renderer.shadowMap.needsUpdate = true;
   }
 
   focusTile(tileId, { uiOffsetY = 0, uiOffsetX = 0, onlyIfOccluded = false, zoom = true } = {}) {
@@ -2551,7 +2626,7 @@ export class FarmWorld3D {
     const safeDt = clamp(dt || 0.016, 0.0001, 0.08);
     this._updateKeyboard(safeDt);
 
-    const isInterior = this.mode === 'interior';
+    const isInterior = this.mode === 'interior' && Boolean(this.interiorScene);
     const cam = isInterior ? this.interiorCam : this.outdoorCam;
 
     // 释放后的惯性滑行 + 软边界平滑回弹

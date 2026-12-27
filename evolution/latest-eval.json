@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-27T01:49:11.675Z",
-  "gitCommit": "bec8789",
-  "totalScore": 85.66,
+  "timestamp": "2026-12-27T02:10:58.034Z",
+  "gitCommit": "2fdd1e0",
+  "totalScore": 89.27,
   "hardFail": false,
   "hardFailReasons": [],
   "dimensions": {
@@ -41,36 +41,31 @@
       }
     },
     "engineering_perf": {
-      "score": 17.87,
+      "score": 21.48,
       "max": 25,
       "hardFail": false,
       "hardFailReasons": [],
       "breakdown": {
         "unitTests": 10,
-        "bundleSize": 3.87,
+        "bundleSize": 7.48,
         "moduleHealth": 4
       },
       "metrics": {
         "testsStatus": "passed",
-        "testFileCount": 10,
-        "testsTotal": 96,
-        "testsPassed": 96,
+        "testFileCount": 11,
+        "testsTotal": 111,
+        "testsPassed": 111,
         "testsFailed": 0,
         "buildStatus": "existing",
         "distExists": true,
-        "jsChunkCount": 1,
-        "maxJsChunkKb": 1308.06,
-        "totalJsKb": 1308.06,
-        "totalCssKb": 170.05,
-        "totalGzipKb": 406,
-        "oversizedChunks": [
-          {
-            "name": "index-BA7BAmBR.js",
-            "kb": 1308.06
-          }
-        ],
+        "jsChunkCount": 8,
+        "maxJsChunkKb": 350.94,
+        "totalJsKb": 1323.5,
+        "totalCssKb": 173.61,
+        "totalGzipKb": 411.5,
+        "oversizedChunks": [],
         "srcJsCount": 43,
-        "totalSrcLines": 32552,
+        "totalSrcLines": 33145,
         "largeModules": [
           {
             "file": "src/world3d/BuildingModels.js",
@@ -79,8 +74,8 @@
           },
           {
             "file": "src/world3d/Engine3D.js",
-            "lines": 2756,
-            "kb": 97.44
+            "lines": 2831,
+            "kb": 99.94
           },
           {
             "file": "src/world3d/TerrainAndFoliage.js",
@@ -89,13 +84,13 @@
           },
           {
             "file": "src/world3d/VillagerAnimator.js",
-            "lines": 2052,
-            "kb": 70.97
+            "lines": 2150,
+            "kb": 75.15
           },
           {
             "file": "src/world3d/VillagerModels3D.js",
-            "lines": 2648,
-            "kb": 92.86
+            "lines": 3066,
+            "kb": 108.31
           },
           {
             "file": "src/ui/app.js",
@@ -185,7 +180,7 @@
       101,
       202
     ],
-    "totalElapsedMs": 819.08,
+    "totalElapsedMs": 870.34,
     "byStrategy": {
       "steady": {
         "runs": 2,
@@ -206,7 +201,7 @@
         "avgMaxSpecialtyStars": 3,
         "avgPeakGrain": 1080,
         "avgStarveTicks": 1.5,
-        "avgElapsedMs": 127.81
+        "avgElapsedMs": 149.31
       },
       "expander": {
         "runs": 2,
@@ -227,7 +222,7 @@
         "avgMaxSpecialtyStars": 4,
         "avgPeakGrain": 1364,
         "avgStarveTicks": 61,
-        "avgElapsedMs": 154
+        "avgElapsedMs": 174.28
       },
       "casual": {
         "runs": 2,
@@ -248,7 +243,7 @@
         "avgMaxSpecialtyStars": 5,
         "avgPeakGrain": 1997,
         "avgStarveTicks": 0,
-        "avgElapsedMs": 126.29
+        "avgElapsedMs": 110
       }
     },
     "runs": [
@@ -272,7 +267,7 @@
         "maxSpecialtyStars": 3,
         "peakGrain": 1000,
         "starveTicks": 0,
-        "elapsedMs": 153.91
+        "elapsedMs": 176.52
       },
       {
         "strategy": "steady",
@@ -294,7 +289,7 @@
         "maxSpecialtyStars": 3,
         "peakGrain": 1160,
         "starveTicks": 3,
-        "elapsedMs": 101.71
+        "elapsedMs": 122.1
       },
       {
         "strategy": "expander",
@@ -316,7 +311,7 @@
         "maxSpecialtyStars": 4,
         "peakGrain": 897,
         "starveTicks": 79,
-        "elapsedMs": 146.29
+        "elapsedMs": 204.26
       },
       {
         "strategy": "expander",
@@ -338,7 +333,7 @@
         "maxSpecialtyStars": 4,
         "peakGrain": 1831,
         "starveTicks": 43,
-        "elapsedMs": 161.71
+        "elapsedMs": 144.3
       },
       {
         "strategy": "casual",
@@ -360,7 +355,7 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 1994,
         "starveTicks": 0,
-        "elapsedMs": 139.34
+        "elapsedMs": 83.79
       },
       {
         "strategy": "casual",
@@ -382,25 +377,11 @@
         "maxSpecialtyStars": 5,
         "peakGrain": 2000,
         "starveTicks": 0,
-        "elapsedMs": 113.24
+        "elapsedMs": 136.22
       }
     ]
   },
   "findings": [
-    {
-      "id": "perf_oversized_js_chunk",
-      "perspective": "perf",
-      "title": "主 JS 单包体积超 500 KB 阈值（最大 1308.06 KB，总 gzip 406 KB）",
-      "reason": "检测到 1 个超过 500 KB 的 JS chunk（index-BA7BAmBR.js 1308.06KB），建议通过 Vite manualChunks 拆分 three.js 供应商包并动态导入室内场景/立绘/长名录。",
-      "severity": "high",
-      "estimatedGain": 3.69,
-      "suggestedFiles": [
-        "vite.config.js",
-        "src/world3d/InteriorScenes.js",
-        "src/ui/villagerPortrait.js",
-        "src/data/villagerRoster.js"
-      ]
-    },
     {
       "id": "balance_victory_too_early",
       "perspective": "balance",
@@ -430,7 +411,7 @@
       "id": "perf_large_source_modules",
       "perspective": "perf",
       "title": "存在 7 个超大单文件模块（>85 KB 或 >1800 行）",
-      "reason": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (97.44KB/2756行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerAnimator.js (70.97KB/2052行)、src/world3d/VillagerModels3D.js (92.86KB/2648行)、src/ui/app.js (68.4KB/2139行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
+      "reason": "大文件列表：src/world3d/BuildingModels.js (98.06KB/2263行)、src/world3d/Engine3D.js (99.94KB/2831行)、src/world3d/TerrainAndFoliage.js (76.74KB/2123行)、src/world3d/VillagerAnimator.js (75.15KB/2150行)、src/world3d/VillagerModels3D.js (108.31KB/3066行)、src/ui/app.js (68.4KB/2139行)、src/engine/simulation.js (73.58KB/1911行)；按职责拆分可降低并发协作冲突并提升按需加载空间。",
       "severity": "low",
       "estimatedGain": 2,
       "suggestedFiles": [
@@ -479,10 +460,10 @@
     {
       "id": "perf_css_size",
       "perspective": "perf",
-      "title": "样式表产物总计 170.05 KB，可精简冗余规则",
-      "reason": "dist/assets/*.css 合计 170.05 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。",
+      "title": "样式表产物总计 173.61 KB，可精简冗余规则",
+      "reason": "dist/assets/*.css 合计 173.61 KB（>150 KB），合并重复断点规则可改善移动端首屏样式解析耗时。",
       "severity": "low",
-      "estimatedGain": 0.4,
+      "estimatedGain": 0.44,
       "suggestedFiles": [
         "src/styles/sheets.css",
         "src/styles/hud.css"

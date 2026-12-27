@@ -28,6 +28,7 @@ import {
   evaluateActionTargetPose,
   applyProceduralMicroMotion
 } from '../src/world3d/VillagerAnimator.js';
+import { createSculptedVillager3D } from '../src/world3d/VillagerModels3D.js';
 import { findRoadCommutePath } from '../src/engine/gridSystem.js';
 import { getTerrainZone, GRID_CELL } from '../src/data/terrainMath.js';
 import { createInitialState } from '../src/data/initialState.js';
@@ -847,4 +848,263 @@ test('VillagerAnimator: commute walks along rotated-parent road path, follows te
   // 最终严格落回工位局部坐标，零漂移
   assert.ok(Math.abs(fig.position.x - 1.5) < 1e-6 && Math.abs(fig.position.z - (-0.5)) < 1e-6);
 });
+
+// ============================================================================
+// 8. 季节服饰与天气装扮（冬季棉袄/围巾、雨天蓑衣/斗笠/油纸伞）
+// ============================================================================
+
+test('createSculptedVillager3D: weatherGear uses shared pool tags, defaults hidden, preserves 11 bones/4 SkinnedMeshes/y=0 grounding, and guards rainHatGroup by hat', () => {
+  const vHatless = createSculptedVillager3D(
+    {
+      id: 'v_wg_hatless',
+      gender: 'f',
+      appearance: {
+        hat: 'none',
+        outfitStyle: 'floral_blouse',
+        outfitColor: 'plum_floral',
+        tool: 'hoe'
+      }
+    },
+    { mode: 'work', idx: 0 }
+  );
+  const vHatted = createSculptedVillager3D(
+    {
+      id: 'v_wg_hatted',
+      gender: 'm',
+      appearance: {
+        hat: 'straw_brim',
+        outfitStyle: 'mao_jacket',
+        outfitColor: 'indigo_blue',
+        tool: 'sickle'
+      }
+    },
+    { mode: 'work', idx: 1 }
+  );
+
+  for (const [label, fig, expectRainHat] of [
+    ['hatless', vHatless, true],
+    ['hatted', vHatted, false]
+  ]) {
+    const rig = fig.userData.rig;
+    assert.ok(rig && rig.weatherGear, `${label}: rig.weatherGear exposed`);
+
+    // 校验 11 骨骼 & 4 个 SkinnedMesh 契约不被破坏
+    let boneCount = 0;
+    let skinnedCount = 0;
+    fig.traverse((obj) => {
+      if (obj.isBone) boneCount++;
+      if (obj.isSkinnedMesh) skinnedCount++;
+    });
+    assert.equal(boneCount, 11, `${label}: preserves 11 bones`);
+    assert.equal(skinnedCount, 4, `${label}: preserves 4 SkinnedMeshes`);
+
+    // 校验脚底贴地 y = 0.000
+    fig.updateMatrixWorld(true);
+    const leftFootPos = new THREE.Vector3();
+    const rightFootPos = new THREE.Vector3();
+    rig.feet.left.getWorldPosition(leftFootPos);
+    rig.feet.right.getWorldPosition(rightFootPos);
+    assert.ok(Math.abs(leftFootPos.y) < 1e-5, `${label}: left foot grounded at y=0 (got ${leftFootPos.y})`);
+    assert.ok(Math.abs(rightFootPos.y) < 1e-5, `${label}: right foot grounded at y=0 (got ${rightFootPos.y})`);
+
+    const { winterGroup, rainCloakGroup, rainHatGroup, umbrellaGroup } = rig.weatherGear;
+    assert.ok(winterGroup && winterGroup.parent === rig.torsoPivot, `${label}: winterGroup mounted on torsoPivot`);
+    assert.ok(rainCloakGroup && rainCloakGroup.parent === rig.torsoPivot, `${label}: rainCloakGroup mounted on torsoPivot`);
+    assert.ok(umbrellaGroup && umbrellaGroup.parent === rig.torsoPivot, `${label}: umbrellaGroup mounted on torsoPivot`);
+    assert.equal(winterGroup.visible, false, `${label}: winterGroup default hidden`);
+    assert.equal(rainCloakGroup.visible, false, `${label}: rainCloakGroup default hidden`);
+    assert.equal(umbrellaGroup.visible, false, `${label}: umbrellaGroup default hidden`);
+
+    if (expectRainHat) {
+      assert.ok(rainHatGroup && rainHatGroup.parent === rig.headGroup, 'hatless villager mounts rainHatGroup on headGroup');
+      assert.equal(rainHatGroup.visible, false, 'rainHatGroup default hidden');
+    } else {
+      assert.equal(rainHatGroup, null, 'hatted villager skips rainHatGroup to prevent clipping');
+    }
+
+    // 校验所有新增天气装扮网格均严格标记 sharedVillagerGeo / sharedVillagerMat，且零 transmission
+    const gearGroups = [winterGroup, rainCloakGroup, rainHatGroup, umbrellaGroup].filter(Boolean);
+    for (const grp of gearGroups) {
+      let meshCount = 0;
+      grp.traverse((obj) => {
+        if (!obj.isMesh) return;
+        meshCount++;
+        assert.equal(obj.geometry.userData?.sharedVillagerGeo, true, `${label}/${grp.name}: geometry tagged sharedVillagerGeo`);
+        assert.equal(obj.geometry.userData?.shared, true, `${label}/${grp.name}: geometry tagged shared`);
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          assert.equal(m.userData?.sharedVillagerMat, true, `${label}/${grp.name}: material tagged sharedVillagerMat`);
+          assert.equal(m.transmission, undefined, `${label}/${grp.name}: never uses MeshPhysicalMaterial transmission`);
+          if (m.map) {
+            assert.equal(m.map.userData?.sharedVillagerTex, true, `${label}/${grp.name}: map tagged sharedVillagerTex`);
+          }
+        }
+      });
+      assert.ok(meshCount > 0, `${label}/${grp.name}: contains at least 1 mesh`);
+    }
+  }
+});
+
+test('VillagerAnimator: toggles winterGroup on winter terms (>=18) or snow (瑞雪), hides on sunny seasons, and culls at >70m LOD2', () => {
+  clearPoseCache();
+  const animator = new VillagerAnimator();
+  const cam = new THREE.PerspectiveCamera(45, 1.6, 0.5, 400);
+  cam.position.set(0, 6, 0);
+  cam.lookAt(0, 0.8, -50);
+  cam.updateMatrixWorld(true);
+  cam.updateProjectionMatrix();
+
+  const nearFig = createSculptedVillager3D(
+    { id: 'v_winter_near', appearance: { hat: 'none', tool: 'hoe' } },
+    { mode: 'work', idx: 0 }
+  );
+  nearFig.userData.baseX = 0;
+  nearFig.userData.baseY = 0;
+  nearFig.userData.baseZ = -18;
+  nearFig.userData.baseRotY = 0;
+
+  const farFig = createSculptedVillager3D(
+    { id: 'v_winter_far', appearance: { hat: 'none', tool: 'hoe' } },
+    { mode: 'work', idx: 1 }
+  );
+  farFig.userData.baseX = 0;
+  farFig.userData.baseY = 0;
+  farFig.userData.baseZ = -90; // >70m -> LOD2
+  farFig.userData.baseRotY = 0;
+
+  // 1. 立冬 (termIndex=18) -> 开启冬季棉袄，>70m LOD2 自动隐藏
+  animator.update([nearFig, farFig], 1.0, 0.016, cam, null, { termIndex: 18, weather: '晴冷' });
+  assert.equal(nearFig.userData.rig.weatherGear.winterGroup.visible, true, 'winter term >= 18 shows winterGroup');
+  assert.equal(nearFig.userData.rig.weatherGear.rainCloakGroup.visible, false);
+  assert.equal(nearFig.userData.rig.weatherGear.umbrellaGroup.visible, false);
+  assert.equal(farFig.userData.rig.weatherGear.winterGroup.visible, false, '>70m LOD2 hides non-critical weather gear');
+
+  // 2. 春季晴暖 -> 全部隐藏
+  animator.update([nearFig, farFig], 1.1, 0.016, cam, null, { termIndex: 3, weather: '晴暖' });
+  assert.equal(nearFig.userData.rig.weatherGear.winterGroup.visible, false, 'sunny spring hides winterGroup');
+  assert.equal(nearFig.userData.rig.weatherGear.rainCloakGroup.visible, false);
+  assert.equal(nearFig.userData.rig.weatherGear.rainHatGroup.visible, false);
+  assert.equal(nearFig.userData.rig.weatherGear.umbrellaGroup.visible, false);
+
+  // 3. 瑞雪天气（即使非冬季节气）-> 开启冬季棉袄
+  animator.update([nearFig, farFig], 1.2, 0.016, cam, null, { termIndex: 1, weather: '瑞雪' });
+  assert.equal(nearFig.userData.rig.weatherGear.winterGroup.visible, true, 'snow weather (瑞雪) shows winterGroup');
+});
+
+test('VillagerAnimator: rainy weather equips rainCloak/rainHat for workers and raises gently swaying umbrella for idle & road-commuting villagers', () => {
+  clearPoseCache();
+  const animator = new VillagerAnimator();
+  const cam = createCameraLookingAtOrigin(16, 6);
+
+  const workerHatless = createSculptedVillager3D(
+    { id: 'v_rain_w1', appearance: { hat: 'none', tool: 'hoe' } },
+    { mode: 'work', idx: 0 }
+  );
+  workerHatless.userData.baseX = -3;
+  workerHatless.userData.baseY = 0;
+  workerHatless.userData.baseZ = 0;
+
+  const workerHatted = createSculptedVillager3D(
+    { id: 'v_rain_w2', appearance: { hat: 'straw_conical', tool: 'sickle' } },
+    { mode: 'work', idx: 1 }
+  );
+  workerHatted.userData.baseX = -1;
+  workerHatted.userData.baseY = 0;
+  workerHatted.userData.baseZ = 0;
+
+  const idler = createSculptedVillager3D(
+    { id: 'v_rain_idle', appearance: { hat: 'none', tool: 'hoe' } },
+    { mode: 'idle', idx: 2 }
+  );
+  idler.userData.baseX = 1;
+  idler.userData.baseY = 0;
+  idler.userData.baseZ = 0;
+
+  const commuter = createSculptedVillager3D(
+    { id: 'v_rain_commute', appearance: { hat: 'none', tool: 'hoe' } },
+    { mode: 'work', idx: 3 }
+  );
+  commuter.userData.baseX = 3;
+  commuter.userData.baseY = 0;
+  commuter.userData.baseZ = 0;
+  commuter.userData.commute = {
+    path: [
+      { x: 3, z: -4 },
+      { x: 3, z: 4 }
+    ],
+    speed: 1.4,
+    cycleDuration: 25,
+    homeDwell: 3,
+    initialPhase: 'outbound',
+    initialProgress: 0.7
+  };
+
+  const figs = [workerHatless, workerHatted, idler, commuter];
+  const rainState = { termIndex: 4, weather: '喜雨' };
+
+  animator.update(figs, 1.0, 0.05, cam, null, rainState);
+
+  // 劳作态：穿蓑衣，无帽者同步戴临时斗笠，不打伞
+  const w1Gear = workerHatless.userData.rig.weatherGear;
+  assert.equal(w1Gear.rainCloakGroup.visible, true, 'working villager wears rainCloak in 喜雨');
+  assert.equal(w1Gear.rainHatGroup.visible, true, 'hatless working villager wears rainHat in 喜雨');
+  assert.equal(w1Gear.umbrellaGroup.visible, false, 'working villager does not hold umbrella');
+
+  const w2Gear = workerHatted.userData.rig.weatherGear;
+  assert.equal(w2Gear.rainCloakGroup.visible, true, 'hatted working villager wears rainCloak in 喜雨');
+  assert.equal(w2Gear.rainHatGroup, null, 'hatted working villager has no duplicate rainHat');
+  assert.equal(w2Gear.umbrellaGroup.visible, false);
+
+  // 闲聊与道路通勤（outbound）态：优先打油纸伞，不穿蓑衣
+  const idleGear = idler.userData.rig.weatherGear;
+  assert.equal(idleGear.umbrellaGroup.visible, true, 'idle villager holds umbrella in 喜雨');
+  assert.equal(idleGear.rainCloakGroup.visible, false);
+  assert.equal(idleGear.rainHatGroup.visible, false);
+
+  const commGear = commuter.userData.rig.weatherGear;
+  assert.equal(commGear.umbrellaGroup.visible, true, 'commuting (outbound) villager holds umbrella in 喜雨');
+  assert.equal(commGear.rainCloakGroup.visible, false);
+  assert.equal(commGear.rainHatGroup.visible, false);
+
+  // 验证油纸伞随时间/步伐轻柔小幅摆动（非静止且幅度受控）
+  const restZ = commGear.umbrellaGroup.userData.restRot.z;
+  const z0 = commGear.umbrellaGroup.rotation.z;
+  let moved = false;
+  for (let i = 1; i <= 20; i++) {
+    animator.update(figs, 1.0 + i * 0.05, 0.05, cam, null, { termIndex: 9, weather: '小雨' });
+    const zCur = commGear.umbrellaGroup.rotation.z;
+    assert.ok(Math.abs(zCur - restZ) < 0.15, `umbrella sway stays gentle (delta=${Math.abs(zCur - restZ)})`);
+    if (Math.abs(zCur - z0) > 0.01) moved = true;
+  }
+  assert.ok(moved, 'umbrella gently sways while walking/idling in rain');
+});
+
+test('VillagerAnimator: degrades safely with null/missing worldState and legacy rigs without weatherGear', () => {
+  clearPoseCache();
+  const animator = new VillagerAnimator();
+  const cam = createCameraLookingAtOrigin(14, 5);
+
+  const sculpted = createSculptedVillager3D(
+    { id: 'v_wg_nullsafe', appearance: { hat: 'none', tool: 'hoe' } },
+    { mode: 'idle', idx: 0 }
+  );
+  const legacy = createMockVillagerFig({ id: 'v_legacy_nowg', mode: 'work', tool: 'hoe', withExtras: false });
+
+  // 先在冬雨下开启棉袄与油纸伞
+  animator.update([sculpted, legacy.fig], 1.0, 0.02, cam, null, { termIndex: 20, weather: '冻雨' });
+  assert.equal(sculpted.userData.rig.weatherGear.winterGroup.visible, true);
+  assert.equal(sculpted.userData.rig.weatherGear.umbrellaGroup.visible, true);
+
+  // 传入 null / undefined worldState 时安全降级：不抛错且全部天气装扮隐藏
+  assert.doesNotThrow(() => {
+    animator.update([sculpted, legacy.fig], 1.1, 0.02, cam, null, null);
+    animator.update([sculpted, legacy.fig], 1.2, 0.02, cam, null, undefined);
+  });
+  const wg = sculpted.userData.rig.weatherGear;
+  assert.equal(wg.winterGroup.visible, false, 'null worldState hides winterGroup');
+  assert.equal(wg.rainCloakGroup.visible, false, 'null worldState hides rainCloakGroup');
+  assert.equal(wg.rainHatGroup.visible, false, 'null worldState hides rainHatGroup');
+  assert.equal(wg.umbrellaGroup.visible, false, 'null worldState hides umbrellaGroup');
+});
+
 

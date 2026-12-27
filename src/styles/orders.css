@@ -544,9 +544,27 @@
 
 @media (max-width: 768px) {
   .orders-hud-btn {
-    width: 32px;
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
     padding: 0;
+    gap: 0;
     justify-content: center;
+  }
+
+  .orders-hud-label {
+    display: none;
+  }
+
+  .orders-hud-badge {
+    top: -2px;
+    right: -2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    line-height: 15px;
   }
 
   .orders-grid {
@@ -562,5 +580,31 @@
     width: 36px;
     height: 36px;
     font-size: 13px;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .orders-hud-btn {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+
+  .orders-hud-label {
+    display: none;
+  }
+
+  .orders-hud-badge {
+    top: -2px;
+    right: -2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    line-height: 15px;
   }
 }

@@ -107,3 +107,114 @@ test('evaluateVisualUx reports zOrderOk=true, hasDrawerLabelSuppression=true, an
   assert.equal(res.findings.some((f) => f.id === 'visual_drawer_label_occlusion'), false);
   assert.equal(res.findings.some((f) => f.id === 'visual_zindex_order'), false);
 });
+
+function extractMediaBlocks(css, headerRegex) {
+  const blocks = [];
+  const re = new RegExp(headerRegex.source, 'g');
+  let m;
+  while ((m = re.exec(css)) !== null) {
+    const startBrace = css.indexOf('{', m.index);
+    if (startBrace < 0) continue;
+    let depth = 0;
+    let end = startBrace;
+    for (let i = startBrace; i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}') {
+        depth--;
+        if (depth === 0) {
+          end = i + 1;
+          break;
+        }
+      }
+    }
+    blocks.push(css.slice(m.index, end));
+  }
+  return blocks;
+}
+
+function assertCompactIconButtonRules(cssBlock, prefix, contextLabel) {
+  const btnRe = new RegExp(`\\.${prefix}-hud-btn[^{]*\\{([^}]*)\\}`);
+  const btnMatch = cssBlock.match(btnRe);
+  assert.ok(btnMatch, `[${contextLabel}] Expected .${prefix}-hud-btn rule`);
+  const btnBody = btnMatch[1];
+  const minW = btnBody.match(/min-width\s*:\s*(\d+)px/);
+  const minH = btnBody.match(/min-height\s*:\s*(\d+)px/);
+  assert.ok(minW && Number(minW[1]) >= 36, `[${contextLabel}] Expected .${prefix}-hud-btn min-width >= 36px`);
+  assert.ok(minH && Number(minH[1]) >= 36, `[${contextLabel}] Expected .${prefix}-hud-btn min-height >= 36px`);
+
+  const labelRe = new RegExp(`\\.${prefix}-hud-label[^{]*\\{[^}]*display\\s*:\\s*none`);
+  assert.match(cssBlock, labelRe, `[${contextLabel}] Expected .${prefix}-hud-label to be hidden via display: none`);
+
+  const badgeRe = new RegExp(`\\.${prefix}-hud-badge[^{]*\\{([^}]*)\\}`);
+  const badgeMatch = cssBlock.match(badgeRe);
+  assert.ok(badgeMatch, `[${contextLabel}] Expected .${prefix}-hud-badge rule`);
+  const badgeTop = badgeMatch[1].match(/top\s*:\s*(-?\d+)px/);
+  const badgeRight = badgeMatch[1].match(/right\s*:\s*(-?\d+)px/);
+  assert.ok(badgeTop && Number(badgeTop[1]) >= -3, `[${contextLabel}] Expected .${prefix}-hud-badge top tucked (>= -3px)`);
+  assert.ok(badgeRight && Number(badgeRight[1]) >= -3, `[${contextLabel}] Expected .${prefix}-hud-badge right tucked (>= -3px)`);
+}
+
+test('mobile portrait (<=768px) enforces >=36px icon-only 3 buttons, tucked badges, safe-area padding, and readable wrap', () => {
+  const hudCss = readRepoFile('src/styles/hud.css');
+  const ordersCss = readRepoFile('src/styles/orders.css');
+  const p1Css = readRepoFile('src/styles/p1.css');
+  const p2Css = readRepoFile('src/styles/p2.css');
+
+  const portraitHeader = /@media\s*\(max-width:\s*768px\)/;
+  const hudPortrait = extractMediaBlocks(hudCss, portraitHeader).join('\n');
+  const ordersPortrait = extractMediaBlocks(ordersCss, portraitHeader).join('\n');
+  const p1Portrait = extractMediaBlocks(p1Css, portraitHeader).join('\n');
+  const p2Portrait = extractMediaBlocks(p2Css, portraitHeader).join('\n');
+
+  assert.ok(hudPortrait.length > 0, 'Expected @media (max-width: 768px) block in hud.css');
+  assert.match(hudPortrait, /\.hud-brand-pill\s*\{[^}]*flex-wrap\s*:\s*wrap/);
+  assert.match(hudPortrait, /\.hud-top-area\s*\{[^}]*var\(--safe-top\)/);
+  assert.match(hudPortrait, /\.hud-quick-btns\s*\{[^}]*display\s*:\s*inline-flex/);
+  assert.match(hudCss, /@media\s*\(max-width:\s*560px\)\s*\{[\s\S]*\.hud-brand-pill\s+\.term-box/);
+
+  for (const prefix of ['orders', 'p1', 'p2']) {
+    assertCompactIconButtonRules(hudPortrait, prefix, `hud.css <=768px`);
+  }
+  assertCompactIconButtonRules(ordersPortrait, 'orders', 'orders.css <=768px');
+  assertCompactIconButtonRules(p1Portrait, 'p1', 'p1.css <=768px');
+  assertCompactIconButtonRules(p2Portrait, 'p2', 'p2.css <=768px');
+});
+
+test('mobile landscape (max-height: 540px and orientation: landscape) hides 3 button labels, enforces >=36px targets, and keeps single-row safe layout', () => {
+  const hudCss = readRepoFile('src/styles/hud.css');
+  const ordersCss = readRepoFile('src/styles/orders.css');
+  const p1Css = readRepoFile('src/styles/p1.css');
+  const p2Css = readRepoFile('src/styles/p2.css');
+
+  const landscapeHeader = /@media\s*\(max-height:\s*540px\)\s*and\s*\(orientation:\s*landscape\)/;
+  const hudLandscape = extractMediaBlocks(hudCss, landscapeHeader).join('\n');
+  const ordersLandscape = extractMediaBlocks(ordersCss, landscapeHeader).join('\n');
+  const p1Landscape = extractMediaBlocks(p1Css, landscapeHeader).join('\n');
+  const p2Landscape = extractMediaBlocks(p2Css, landscapeHeader).join('\n');
+
+  assert.ok(hudLandscape.length > 0, 'Expected landscape <=540px block in hud.css');
+  assert.match(hudLandscape, /\.hud-brand-pill\s*\{[^}]*flex-wrap\s*:\s*nowrap/);
+  assert.match(hudLandscape, /\.hud-top-area\s*\{[^}]*var\(--safe-left/);
+  assert.match(hudLandscape, /\.hud-top-area\s*\{[^}]*var\(--safe-right/);
+
+  for (const prefix of ['orders', 'p1', 'p2']) {
+    assertCompactIconButtonRules(hudLandscape, prefix, 'hud.css landscape <=540px');
+  }
+  assertCompactIconButtonRules(ordersLandscape, 'orders', 'orders.css landscape <=540px');
+  assertCompactIconButtonRules(p1Landscape, 'p1', 'p1.css landscape <=540px');
+  assertCompactIconButtonRules(p2Landscape, 'p2', 'p2.css landscape <=540px');
+});
+
+test('desktop top HUD preserves text labels, keeps .hud-quick-btns transparent on desktop, and adds breathing room to .idle-cta', () => {
+  const hudCss = readRepoFile('src/styles/hud.css');
+  const hudViewsJs = readRepoFile('src/ui/hudViews.js');
+
+  assert.match(hudCss, /\.hud-quick-btns\s*\{\s*display\s*:\s*contents;\s*\}/);
+  const idleMatch = hudCss.match(/\.idle-cta\s*\{([^}]*)\}/);
+  assert.ok(idleMatch, 'Expected base .idle-cta rule in hud.css');
+  const marginLeft = idleMatch[1].match(/margin-left\s*:\s*(\d+)px/);
+  assert.ok(marginLeft && Number(marginLeft[1]) >= 4, `Expected desktop .idle-cta margin-left >= 4px, got ${marginLeft?.[0]}`);
+
+  assert.match(hudViewsJs, /<div class="hud-quick-btns"[^>]*>[\s\S]*renderOrdersHudButtonHtml[\s\S]*renderP1HudButtonHtml[\s\S]*renderP2HudButtonHtml[\s\S]*id="btn-mute"[\s\S]*<\/div>/);
+});
+

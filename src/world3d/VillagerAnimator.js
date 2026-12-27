@@ -1721,6 +1721,73 @@ export class VillagerAnimator {
   }
 
   /**
+   * 轻量季节/天气装扮切换（冬季棉袄/围巾、雨天蓑衣/斗笠/油纸伞）：
+   * 仅做布尔 visible 赋值与标量旋转，零每帧对象分配；>70m（LOD2）自动隐藏非关键细节。
+   */
+  _updateWeatherGear(rig, state, lod, isWinter, isRaining, effectiveMode, timeSec, phaseOffset) {
+    const wg = rig.weatherGear;
+    if (!wg) return false;
+
+    // >70m 远距 LOD 自动隐藏非关键天气装扮
+    if (lod.tier === 2) {
+      if (wg.winterGroup && wg.winterGroup.visible) wg.winterGroup.visible = false;
+      if (wg.rainCloakGroup && wg.rainCloakGroup.visible) wg.rainCloakGroup.visible = false;
+      if (wg.rainHatGroup && wg.rainHatGroup.visible) wg.rainHatGroup.visible = false;
+      if (wg.umbrellaGroup && wg.umbrellaGroup.visible) wg.umbrellaGroup.visible = false;
+      return false;
+    }
+
+    const showWinter = isWinter;
+    const isCommuting = Boolean(
+      state.commute && (state.commute.phase === 'outbound' || state.commute.phase === 'inbound')
+    );
+    const preferUmbrella = isCommuting || effectiveMode === 'idle' || effectiveMode === 'walk';
+
+    const showUmbrella = Boolean(isRaining && preferUmbrella && wg.umbrellaGroup);
+    const showRainCloak = Boolean(isRaining && !showUmbrella);
+    const showRainHat = showRainCloak;
+
+    if (wg.winterGroup && wg.winterGroup.visible !== showWinter) {
+      wg.winterGroup.visible = showWinter;
+    }
+    if (wg.rainCloakGroup && wg.rainCloakGroup.visible !== showRainCloak) {
+      wg.rainCloakGroup.visible = showRainCloak;
+    }
+    if (wg.rainHatGroup && wg.rainHatGroup.visible !== showRainHat) {
+      wg.rainHatGroup.visible = showRainHat;
+    }
+    if (wg.umbrellaGroup && wg.umbrellaGroup.visible !== showUmbrella) {
+      wg.umbrellaGroup.visible = showUmbrella;
+    }
+
+    // 油纸伞随步伐/微风轻柔小幅摆动（纯标量运算，零分配）
+    if (showUmbrella && wg.umbrellaGroup && (lod.shouldUpdate || !state.hasAppliedOnce)) {
+      const umb = wg.umbrellaGroup;
+      const rr = umb.userData && umb.userData.restRot;
+      const baseX = rr ? rr.x : -0.20;
+      const baseY = rr ? rr.y : 0;
+      const baseZ = rr ? rr.z : 0.21;
+      const tempo = state.personality ? state.personality.tempo : 1.0;
+
+      let swayX;
+      let swayZ;
+      if (isCommuting || effectiveMode === 'walk') {
+        const stridePh = timeSec * 6.4 * tempo + phaseOffset;
+        swayX = Math.cos(2 * stridePh) * 0.032 + Math.sin(timeSec * 1.45 + phaseOffset) * 0.022;
+        swayZ = Math.sin(stridePh) * 0.048 + Math.cos(timeSec * 1.15 + phaseOffset * 0.7) * 0.024;
+      } else {
+        swayX = Math.cos(timeSec * 1.05 + phaseOffset * 0.7) * 0.028;
+        swayZ = Math.sin(timeSec * 1.4 + phaseOffset) * 0.038;
+      }
+      umb.rotation.x = baseX + swayX;
+      umb.rotation.y = baseY;
+      umb.rotation.z = baseZ + swayZ;
+    }
+
+    return showUmbrella;
+  }
+
+  /**
    * 每帧驱动所有社员动画
    * @param {THREE.Object3D[]} villagers
    * @param {number} timeSec
@@ -1735,6 +1802,14 @@ export class VillagerAnimator {
     this._frameIndex++;
     const safeDt = clamp(Number.isFinite(dt) && dt > 0 ? dt : 0.016, 0.0001, 0.08);
     const commuteSpeedMul = worldState && worldState.speed >= 2 ? 1.35 : 1.0;
+
+    // 季节与天气装扮全局判定（每帧计算一次，零对象分配）
+    const rawTermIndex = worldState && Number.isFinite(worldState.termIndex)
+      ? (((worldState.termIndex % 24) + 24) % 24)
+      : -1;
+    const weatherStr = worldState && typeof worldState.weather === 'string' ? worldState.weather : '';
+    const isWinter = Boolean(worldState && (rawTermIndex >= 18 || weatherStr === '瑞雪'));
+    const isRaining = Boolean(worldState && (weatherStr === '喜雨' || /雨/.test(weatherStr)));
 
     // 每 2 秒清理一次过期跨重建姿态缓存
     if (timeSec - this._lastPruneTime > 2.0) {
@@ -1829,8 +1904,22 @@ export class VillagerAnimator {
         continue;
       }
 
+      const phaseOffset = fig.userData?.phase ?? rig.phase ?? 0;
+
       // LOD 细节显示/隐藏（边沿触发）
       this._setDetailVisible(rig, state, lod.showDetail);
+
+      // 季节与天气装扮切换（冬季棉袄/雨天蓑衣斗笠/闲聊通勤油纸伞，>70m 自动隐藏）
+      const holdingUmbrella = this._updateWeatherGear(
+        rig,
+        state,
+        lod,
+        isWinter,
+        isRaining,
+        effectiveMode,
+        timeSec,
+        phaseOffset
+      );
 
       // >35m 时重置次级动作至静息态并跳过次级弹簧与 IK
       if (!lod.runSecondary) {
@@ -1871,8 +1960,6 @@ export class VillagerAnimator {
       state.lastMode = effectiveMode;
       state.lastTool = rig.tool;
 
-      const phaseOffset = fig.userData?.phase ?? rig.phase ?? 0;
-
       // A. 动作目标姿态层
       const actionResult = evaluateActionTargetPose(
         rig,
@@ -1891,6 +1978,17 @@ export class VillagerAnimator {
         state.personality,
         actionResult.weightShiftScale
       );
+
+      // 雨天打伞时左臂轻抬自然握持伞柄，经重叠弹簧平滑过渡，与右手农具互不干扰
+      if (holdingUmbrella) {
+        const umbSway = Math.sin(timeSec * 1.4 + phaseOffset) * 0.024;
+        this._scratchTargetPose.leftArm.x = -0.56 + umbSway;
+        this._scratchTargetPose.leftArm.y = 0.05;
+        this._scratchTargetPose.leftArm.z = 0.06;
+        this._scratchTargetPose.leftElbow.x = -0.84 + umbSway * 0.6;
+        this._scratchTargetPose.leftElbow.y = 0;
+        this._scratchTargetPose.leftElbow.z = 0;
+      }
 
       // C. 闲聊注视同伴视线（LOD0/LOD1，行走时不歪头盯路人）
       if (effectiveMode === 'idle' && lod.runFace) {

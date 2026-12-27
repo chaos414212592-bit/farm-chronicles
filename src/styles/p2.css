@@ -1006,13 +1006,65 @@
   color: var(--seal-red-deep, #8e2118);
 }
 
-/* ===== 响应式（窄屏/移动端单列排布） ===== */
+/* ===== 响应式（窄屏/移动端单列排布与顶部图标化紧凑热区） ===== */
+@media (max-width: 768px) {
+  .p2-hud-btn {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+
+  .p2-hud-label {
+    display: none;
+  }
+
+  .p2-hud-badge {
+    top: -2px;
+    right: -2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    line-height: 15px;
+  }
+}
+
 @media (max-width: 640px) {
   .p2-almanac-grid,
   .p2-theme-grid,
   .p2-perks-grid,
   .p2-breakdown-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .p2-hud-btn {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+
+  .p2-hud-label {
+    display: none;
+  }
+
+  .p2-hud-badge {
+    top: -2px;
+    right: -2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    line-height: 15px;
   }
 }
 

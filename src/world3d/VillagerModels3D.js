@@ -68,6 +68,7 @@ const faceMatCache = new Map();
 const clothMatCache = new Map();
 const pantsMatCache = new Map();
 const hatTexCache = new Map();
+const weatherTexCache = new Map();
 
 const VALID_EXPRESSIONS = new Set(['smile', 'determined', 'gentle', 'cheerful', 'focus', 'talk']);
 
@@ -919,6 +920,178 @@ function getHatTexture(kind) {
 }
 
 /**
+ * Generates 128x128 procedural shared textures for seasonal/weather villager gear
+ * (1960s-70s quilted cotton winter coat, knit scarf, Jianghuai woven palm/straw rain cloak,
+ * and traditional tung-oil / vermilion bamboo-ribbed oil-paper umbrella). Node-safe.
+ */
+function getWeatherTexture(kind) {
+  if (weatherTexCache.has(kind)) return weatherTexCache.get(kind);
+  const canvas = makeCanvas(128, 128);
+  if (!canvas) return null;
+
+  const ctx = canvas.getContext('2d');
+  const W = 128;
+  const H = 128;
+  const cx = 64; // u = 0.5 -> front center (+Z)
+
+  if (
+    kind === 'winter_quilted_indigo' ||
+    kind === 'winter_quilted_olive' ||
+    kind === 'winter_quilted_maroon'
+  ) {
+    const baseHex =
+      kind === 'winter_quilted_olive'
+        ? '#495838'
+        : kind === 'winter_quilted_maroon'
+          ? '#7c3534'
+          : '#2a3e5c';
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, W, H);
+
+    // Thick quilted cotton batting channels with puffy highlight/shadow shading
+    const rowH = 16;
+    for (let y = 0; y < H; y += rowH) {
+      const puff = ctx.createLinearGradient(0, y, 0, y + rowH);
+      puff.addColorStop(0.0, 'rgba(14, 12, 14, 0.24)');
+      puff.addColorStop(0.32, 'rgba(255, 248, 236, 0.14)');
+      puff.addColorStop(0.68, 'rgba(255, 248, 236, 0.04)');
+      puff.addColorStop(1.0, 'rgba(14, 12, 14, 0.26)');
+      ctx.fillStyle = puff;
+      ctx.fillRect(0, y, W, rowH);
+    }
+
+    // Subtle vertical quilting seams & cotton weave grain
+    ctx.strokeStyle = 'rgba(16, 14, 16, 0.18)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 16) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+
+    // Classic 1960s-70s padded coat center placket + frog knots (棉袄盘扣)
+    ctx.fillStyle = 'rgba(14, 12, 14, 0.24)';
+    ctx.fillRect(cx - 3, 6, 6, H - 8);
+    ctx.strokeStyle = 'rgba(244, 236, 220, 0.28)';
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(cx - 3, 6, 6, H - 8);
+    for (const by of [24, 46, 68, 90, 110]) {
+      ctx.fillStyle = '#e8dec8';
+      ctx.fillRect(cx - 6, by - 1, 12, 2.2);
+      ctx.beginPath();
+      ctx.arc(cx, by, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (kind === 'winter_scarf_red' || kind === 'winter_scarf_ochre') {
+    const baseHex = kind === 'winter_scarf_ochre' ? '#c58a34' : '#b94132';
+    const stripeHex = kind === 'winter_scarf_ochre' ? '#7a4522' : '#efd7a2';
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, W, H);
+    // Chunky knit rib texture
+    for (let x = 0; x < W; x += 4) {
+      ctx.fillStyle = x % 8 === 0 ? 'rgba(255, 246, 228, 0.14)' : 'rgba(20, 12, 10, 0.15)';
+      ctx.fillRect(x, 0, 2, H);
+    }
+    for (let y = 0; y < H; y += 6) {
+      ctx.fillStyle = 'rgba(20, 12, 10, 0.08)';
+      ctx.fillRect(0, y, W, 1.5);
+    }
+    // Warm traditional knitted stripes
+    ctx.fillStyle = stripeHex;
+    ctx.fillRect(0, 18, W, 7);
+    ctx.fillRect(0, 30, W, 3);
+    ctx.fillRect(0, 96, W, 7);
+    ctx.fillRect(0, 108, W, 3);
+  } else if (kind === 'rain_cloak_straw') {
+    // Jianghuai woven palm/rice-straw rain cloak (棕褐蓑衣) derived from straw/bamboo weave
+    ctx.fillStyle = '#7e5a30';
+    ctx.fillRect(0, 0, W, H);
+    const rng = seededRand('rain_cloak_straw_v1');
+
+    // Dense vertical layered palm/straw thatch fibers
+    for (let i = 0; i < 260; i++) {
+      const fx = rng() * W;
+      const fy = rng() * H;
+      const fh = 12 + rng() * 26;
+      const shade = rng();
+      ctx.fillStyle =
+        shade > 0.68
+          ? 'rgba(196, 152, 82, 0.42)'
+          : shade > 0.34
+            ? 'rgba(84, 54, 24, 0.44)'
+            : 'rgba(148, 106, 52, 0.36)';
+      ctx.fillRect(fx, fy, 1.4 + rng() * 1.6, fh);
+    }
+
+    // Horizontal braided hemp binding courses across the layered cape
+    for (const ry of [12, 42, 74, 104]) {
+      ctx.fillStyle = 'rgba(54, 34, 16, 0.56)';
+      ctx.fillRect(0, ry, W, 3.5);
+      ctx.fillStyle = 'rgba(218, 178, 104, 0.28)';
+      for (let x = 0; x < W; x += 6) {
+        ctx.fillRect(x, ry, 3, 2);
+      }
+    }
+
+    // Wet darkened rain sheen toward lower shaggy fringe
+    const dampGrad = ctx.createLinearGradient(0, 0, 0, H);
+    dampGrad.addColorStop(0.0, 'rgba(255, 240, 200, 0.10)');
+    dampGrad.addColorStop(0.65, 'rgba(28, 18, 10, 0.08)');
+    dampGrad.addColorStop(1.0, 'rgba(26, 16, 8, 0.34)');
+    ctx.fillStyle = dampGrad;
+    ctx.fillRect(0, 0, W, H);
+  } else if (kind === 'umbrella_tung' || kind === 'umbrella_vermilion') {
+    const isVermilion = kind === 'umbrella_vermilion';
+    // Traditional Jianghuai oiled-paper canopy (u = angle around canopy, v = rim -> apex)
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, H);
+    if (isVermilion) {
+      baseGrad.addColorStop(0.0, '#9f2a20');
+      baseGrad.addColorStop(0.28, '#c63d2d');
+      baseGrad.addColorStop(0.82, '#d14a35');
+      baseGrad.addColorStop(1.0, '#8d241b');
+    } else {
+      baseGrad.addColorStop(0.0, '#c48324');
+      baseGrad.addColorStop(0.28, '#dfa43c');
+      baseGrad.addColorStop(0.82, '#e8b954');
+      baseGrad.addColorStop(1.0, '#b57420');
+    }
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Traditional outer tung-oil border & lacquer ring near rim (bottom of canvas, v near 0)
+    ctx.fillStyle = isVermilion ? '#dca23d' : '#9c4e1c';
+    ctx.fillRect(0, H - 14, W, 9);
+    ctx.fillStyle = '#47281a';
+    ctx.fillRect(0, H - 5, W, 5);
+    ctx.fillRect(0, H - 22, W, 2.5);
+
+    // Radial split-bamboo umbrella ribs (16 ribs spaced every 8px along u)
+    for (let x = 0; x < W; x += 8) {
+      ctx.fillStyle = 'rgba(64, 38, 18, 0.42)';
+      ctx.fillRect(x, 0, 1.6, H);
+      ctx.fillStyle = 'rgba(255, 246, 214, 0.14)';
+      ctx.fillRect(x + 1.6, 0, 1.0, H);
+    }
+
+    // Subtle decorative Jianghuai ink/floral accents between ribs
+    ctx.fillStyle = isVermilion ? 'rgba(255, 236, 194, 0.48)' : 'rgba(138, 48, 28, 0.42)';
+    for (let x = 4; x < W; x += 16) {
+      ctx.beginPath();
+      ctx.arc(x, H - 36, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x + 8, H - 46, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = createSharedTex(canvas, { wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping });
+  weatherTexCache.set(kind, tex);
+  return tex;
+}
+
+/**
  * Module-level cached shared material palette for all 3D sculpted villagers.
  * Zero per-character material allocations; protected from disposeGroup().
  */
@@ -928,6 +1101,14 @@ export function getCharacterPalette() {
   const bambooTex = getHatTexture('bamboo_conical');
   const strawTex = getHatTexture('straw_brim');
   const kerchiefTex = getHatTexture('red_kerchief');
+  const winterIndigoTex = getWeatherTexture('winter_quilted_indigo');
+  const winterOliveTex = getWeatherTexture('winter_quilted_olive');
+  const winterMaroonTex = getWeatherTexture('winter_quilted_maroon');
+  const winterScarfRedTex = getWeatherTexture('winter_scarf_red');
+  const winterScarfOchreTex = getWeatherTexture('winter_scarf_ochre');
+  const rainCloakTex = getWeatherTexture('rain_cloak_straw');
+  const umbrellaTungTex = getWeatherTexture('umbrella_tung');
+  const umbrellaVermilionTex = getWeatherTexture('umbrella_vermilion');
 
   cachedPalette = {
     skin: {
@@ -987,7 +1168,29 @@ export function getCharacterPalette() {
     ledgerRed: createSharedMat(0xbc342c, { roughness: 0.74 }),
     ledgerPage: createSharedMat(0xf5efe0, { roughness: 0.88 }),
     waterCyan: createSharedMat(0x5abbd0, { roughness: 0.18, metalness: 0.12 }),
-    woodPin: createSharedMat(0x6e4625, { roughness: 0.68 })
+    woodPin: createSharedMat(0x6e4625, { roughness: 0.68 }),
+    // Seasonal & weather gear shared materials (pooled, zero transmission)
+    winterCoatIndigo: createSharedMat(0x2a3e5c, { map: winterIndigoTex, roughness: 0.90 }),
+    winterCoatOlive: createSharedMat(0x495838, { map: winterOliveTex, roughness: 0.90 }),
+    winterCoatMaroon: createSharedMat(0x7c3534, { map: winterMaroonTex, roughness: 0.90 }),
+    winterFleece: createSharedMat(0xece1cd, { roughness: 0.94, side: THREE.DoubleSide }),
+    winterScarfRed: createSharedMat(0xb94132, { map: winterScarfRedTex, roughness: 0.92 }),
+    winterScarfOchre: createSharedMat(0xc58a34, { map: winterScarfOchreTex, roughness: 0.92 }),
+    rainCloakStraw: createSharedMat(0x7e5a30, { map: rainCloakTex, roughness: 0.92, side: THREE.DoubleSide }),
+    umbrellaTung: createSharedMat(0xdfa43c, {
+      map: umbrellaTungTex,
+      roughness: 0.52,
+      metalness: 0.04,
+      side: THREE.DoubleSide
+    }),
+    umbrellaVermilion: createSharedMat(0xc63d2d, {
+      map: umbrellaVermilionTex,
+      roughness: 0.52,
+      metalness: 0.04,
+      side: THREE.DoubleSide
+    }),
+    umbrellaBamboo: createSharedMat(0x9b7238, { roughness: 0.72 }),
+    umbrellaLacquer: createSharedMat(0x3a241b, { roughness: 0.48 })
   };
 
   return cachedPalette;
@@ -1500,6 +1703,80 @@ function createFivePointStarGeo(outerR = 0.028, innerR = 0.012) {
 }
 
 /**
+ * 1960s-70s quilted rural winter cotton padded vest/jacket outer shell (棉袄/棉马甲外衬).
+ * Tapers cleanly inside shoulder arm sockets to prevent arm-swing clipping.
+ */
+function createWinterVestGeo(isFemale) {
+  const pad = 0.022;
+  const profile = isFemale
+    ? [
+      [0.194 + pad, -0.018],
+      [0.204 + pad, 0.040],
+      [0.188 + pad, 0.115],
+      [0.194 + pad, 0.195],
+      [0.204 + pad, 0.285],
+      [0.200 + pad, 0.355],
+      [0.168 + pad, 0.415],
+      [0.112 + pad, 0.456]
+    ]
+    : [
+      [0.202 + pad, -0.018],
+      [0.212 + pad, 0.045],
+      [0.204 + pad, 0.120],
+      [0.212 + pad, 0.205],
+      [0.220 + pad, 0.295],
+      [0.214 + pad, 0.365],
+      [0.178 + pad, 0.422],
+      [0.118 + pad, 0.460]
+    ];
+  return createOvalLatheGeo(profile, 20, 0.84);
+}
+
+/**
+ * Layered Jianghuai woven palm/rice-straw rain cloak (蓑衣) shoulder cape with subtle
+ * shaggy bottom-edge thatch flutes.
+ */
+function createRainCloakLayerGeo(profilePts, scaleZ = 0.86, fluteAmp = 0.012, radialSegs = 22) {
+  const geo = createOvalLatheGeo(profilePts, radialSegs, scaleZ);
+  const minY = profilePts[0][1];
+  const maxY = profilePts[profilePts.length - 1][1];
+  const span = Math.max(0.01, maxY - minY);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const lowerFactor = 1 - Math.max(0, Math.min(1, (y - minY) / span));
+    if (lowerFactor > 0.2) {
+      const ang = Math.atan2(z, x);
+      const flute = Math.sin(ang * 11) * fluteAmp * lowerFactor * lowerFactor;
+      const r = Math.hypot(x, z) || 1;
+      pos.setX(i, x + (x / r) * flute);
+      pos.setZ(i, z + (z / r) * flute);
+      pos.setY(i, y + Math.cos(ang * 11) * fluteAmp * 0.45 * lowerFactor * lowerFactor);
+    }
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Traditional 16-rib Jianghuai oiled-paper umbrella canopy (桐油黄/朱红竹骨油纸伞).
+ */
+function createUmbrellaCanopyGeo() {
+  const profile = [
+    [0.585, 0.825],
+    [0.485, 0.874],
+    [0.345, 0.925],
+    [0.188, 0.968],
+    [0.056, 0.994],
+    [0.004, 1.002]
+  ];
+  return createOvalLatheGeo(profile, 16, 1.0);
+}
+
+/**
  * Module-level cached shared geometries for all sculpted body parts, hair, hats, accessories, and tools.
  */
 function getCharacterGeometries() {
@@ -1883,7 +2160,71 @@ function getCharacterGeometries() {
     pencil: tagSharedGeo(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6)),
     basketBody: tagSharedGeo(new THREE.CylinderGeometry(0.175, 0.118, 0.23, 12)),
     basketRim: tagSharedGeo(new THREE.TorusGeometry(0.175, 0.016, 6, 14)),
-    basketArch: tagSharedGeo(new THREE.TorusGeometry(0.160, 0.013, 5, 12, Math.PI))
+    basketArch: tagSharedGeo(new THREE.TorusGeometry(0.160, 0.013, 5, 12, Math.PI)),
+
+    // Seasonal & weather gear (pooled shared geometries)
+    winterVestMale: createWinterVestGeo(false),
+    winterVestFemale: createWinterVestGeo(true),
+    winterLapelCollar: createOvalLatheGeo(
+      [
+        [0.146, 0.432],
+        [0.142, 0.464],
+        [0.126, 0.492],
+        [0.106, 0.496]
+      ],
+      16,
+      0.88,
+      -Math.PI * 0.74,
+      Math.PI * 1.48
+    ),
+    winterScarfRing: tagSharedGeo(new THREE.TorusGeometry(0.114, 0.029, 8, 18)),
+    winterScarfDrape: createTaperedTubeGeo(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.042, 0.464, 0.132),
+        new THREE.Vector3(0.064, 0.376, 0.186),
+        new THREE.Vector3(0.056, 0.278, 0.190)
+      ]),
+      8,
+      (t) => 0.028 * (1 - 0.18 * t),
+      7
+    ),
+    rainCloakLower: createRainCloakLayerGeo(
+      [
+        [0.274, 0.042],
+        [0.264, 0.125],
+        [0.252, 0.215],
+        [0.234, 0.305]
+      ],
+      0.86,
+      0.014,
+      22
+    ),
+    rainCloakUpper: createRainCloakLayerGeo(
+      [
+        [0.292, 0.256],
+        [0.276, 0.326],
+        [0.246, 0.394],
+        [0.184, 0.444],
+        [0.116, 0.468]
+      ],
+      0.86,
+      0.011,
+      22
+    ),
+    rainCloakCollar: tagSharedGeo(new THREE.TorusGeometry(0.116, 0.016, 6, 16)),
+    umbrellaShaft: tagSharedGeo(new THREE.CylinderGeometry(0.010, 0.012, 0.98, 6)),
+    umbrellaHandle: tagSharedGeo(new THREE.CylinderGeometry(0.017, 0.016, 0.11, 7)),
+    umbrellaCanopy: createUmbrellaCanopyGeo(),
+    umbrellaFinial: tagSharedGeo(new THREE.CylinderGeometry(0.012, 0.022, 0.042, 7)),
+    umbrellaHub: tagSharedGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.045, 7)),
+    umbrellaStretcher: createOvalLatheGeo(
+      [
+        [0.220, 0.896],
+        [0.024, 0.785]
+      ],
+      8,
+      1.0
+    )
   };
 
   return cachedGeos;
@@ -2390,6 +2731,79 @@ function addHeadwear(headGroup, hat, geos, pal, secondaryList, lodDetail) {
 }
 
 /**
+ * Pre-attaches lightweight default-hidden (visible = false) seasonal & weather gear
+ * groups onto existing bones (torsoPivot / headGroup), using strictly pooled shared
+ * geometries and materials (sharedVillagerGeo / sharedVillagerMat).
+ */
+function addWeatherGear(torsoPivot, headGroup, app, isFemale, villager, idx, geos, pal, lodDetail) {
+  const idTail = villager?.id ? villager.id.charCodeAt(villager.id.length - 1) : 0;
+  const styleBit = Math.abs((idx | 0) + idTail) & 1;
+
+  // 1. Winter quilted cotton vest/coat shell + plush fleece lapel + warm knit scarf
+  const winterGroup = new THREE.Group();
+  winterGroup.name = 'weatherWinterGear';
+  winterGroup.visible = false;
+  torsoPivot.add(winterGroup);
+
+  const winterCoatMat = isFemale
+    ? (styleBit === 0 ? pal.winterCoatMaroon : pal.winterCoatIndigo)
+    : (styleBit === 0 ? pal.winterCoatIndigo : pal.winterCoatOlive);
+  const winterScarfMat = styleBit === 0 ? pal.winterScarfRed : pal.winterScarfOchre;
+
+  addPart(winterGroup, isFemale ? geos.winterVestFemale : geos.winterVestMale, winterCoatMat, 0, 0, 0);
+  addPart(winterGroup, geos.winterLapelCollar, pal.winterFleece, 0, 0, 0);
+  addPart(winterGroup, geos.winterScarfRing, winterScarfMat, 0, 0.476, 0.008, { rx: Math.PI * 0.51 });
+  addPart(winterGroup, geos.winterScarfDrape, winterScarfMat, 0, 0, 0, { lodDetail });
+
+  // 2. Jianghuai woven palm/rice-straw rain cloak (蓑衣肩披)
+  const rainCloakGroup = new THREE.Group();
+  rainCloakGroup.name = 'weatherRainCloak';
+  rainCloakGroup.visible = false;
+  torsoPivot.add(rainCloakGroup);
+
+  addPart(rainCloakGroup, geos.rainCloakLower, pal.rainCloakStraw, 0, 0, 0);
+  addPart(rainCloakGroup, geos.rainCloakUpper, pal.rainCloakStraw, 0, 0, 0);
+  addPart(rainCloakGroup, geos.rainCloakCollar, pal.hatBand, 0, 0.468, 0.004, { rx: Math.PI * 0.5, lodDetail });
+
+  // 3. Rain temporary bamboo conical hat (斗笠) — mounted ONLY when original hat === 'none'
+  let rainHatGroup = null;
+  if (app.hat === 'none') {
+    rainHatGroup = new THREE.Group();
+    rainHatGroup.name = 'weatherRainHat';
+    rainHatGroup.visible = false;
+    headGroup.add(rainHatGroup);
+
+    addPart(rainHatGroup, geos.strawConical, pal.bambooHat, 0, 0.355, -0.006);
+    addPart(rainHatGroup, geos.strawConicalInner, pal.hatBand, 0, 0.362, -0.006, { rx: Math.PI * 0.5, lodDetail });
+  }
+
+  // 4. Traditional Jianghuai tung-oil / vermilion bamboo-ribbed oil-paper umbrella (油纸伞)
+  // Mounted on torsoPivot at left-hand holding socket, tilted gracefully overhead without tool conflict
+  const umbrellaGroup = new THREE.Group();
+  umbrellaGroup.name = 'weatherUmbrella';
+  umbrellaGroup.position.set(0.205, 0.22, 0.275);
+  umbrellaGroup.rotation.set(-0.20, 0, 0.21);
+  umbrellaGroup.userData.restRot = umbrellaGroup.rotation.clone();
+  umbrellaGroup.visible = false;
+  torsoPivot.add(umbrellaGroup);
+
+  const canopyMat = styleBit === 0 ? pal.umbrellaTung : pal.umbrellaVermilion;
+  addPart(umbrellaGroup, geos.umbrellaShaft, pal.umbrellaBamboo, 0, 0.48, 0);
+  addPart(umbrellaGroup, geos.umbrellaHandle, pal.umbrellaLacquer, 0, 0.01, 0);
+  addPart(umbrellaGroup, geos.umbrellaCanopy, canopyMat, 0, 0, 0);
+  addPart(umbrellaGroup, geos.umbrellaFinial, pal.umbrellaLacquer, 0, 1.012, 0, { lodDetail });
+  addPart(umbrellaGroup, geos.umbrellaHub, pal.umbrellaBamboo, 0, 0.785, 0, { lodDetail });
+  addPart(umbrellaGroup, geos.umbrellaStretcher, pal.umbrellaBamboo, 0, 0, 0, { lodDetail });
+
+  return {
+    winterGroup,
+    rainCloakGroup,
+    rainHatGroup,
+    umbrellaGroup
+  };
+}
+
+/**
  * Builds a refined, storybook-sculpted, skinned-mesh 3D villager (~1.58m tall at scale 1.0)
  * with 11-bone hierarchy, continuous smoothstep-skinned limbs, secondary motion pivots,
  * blinking/expressive face rig, LOD detail list, ground contact shadow, and IK foot markers.
@@ -2550,6 +2964,9 @@ export function createSculptedVillager3D(villager, { mode = 'work', idx = 0 } = 
   addHairStyle(headGroup, app.hairStyle, hairMat, app.hat, geos, pal, secondary, lodDetail);
   addHeadwear(headGroup, app.hat, geos, pal, secondary, lodDetail);
 
+  // Pre-attached default-hidden seasonal & weather gear (winter coat/scarf, rain cloak/hat, oil-paper umbrella)
+  const weatherGear = addWeatherGear(torsoPivot, headGroup, app, isFemale, villager, idx, geos, pal, lodDetail);
+
   // 5. Bind all SkinnedMeshes in strict unit-rotation rest pose, then apply relaxed pose & bodyScale
   root.updateMatrixWorld(true);
   leftLegBuilt.legMesh.bind(new THREE.Skeleton(leftLegBuilt.bones));
@@ -2636,6 +3053,7 @@ export function createSculptedVillager3D(villager, { mode = 'work', idx = 0 } = 
     secondary,
     face,
     lod: { detail: lodDetail },
+    weatherGear,
     contactShadow,
     feet: { left: leftLegBuilt.footMarker, right: rightLegBuilt.footMarker },
     legLengths: { thigh: 0.26, shin: 0.32 },

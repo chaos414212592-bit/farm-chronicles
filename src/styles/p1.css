@@ -808,3 +808,55 @@
   padding: 0 7px;
   font-size: 11px;
 }
+
+@media (max-width: 768px) {
+  .p1-hud-btn {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+
+  .p1-hud-label {
+    display: none;
+  }
+
+  .p1-hud-badge {
+    top: -2px;
+    right: -2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    line-height: 15px;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .p1-hud-btn {
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+
+  .p1-hud-label {
+    display: none;
+  }
+
+  .p1-hud-badge {
+    top: -2px;
+    right: -2px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    line-height: 15px;
+  }
+}

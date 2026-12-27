@@ -135,10 +135,12 @@ export function renderTopHudHtml({
           <button id="btn-speed-2" class="speed-btn tabular ${state.speed === 2 ? 'active' : ''}" data-action="speed" data-val="2" title="2倍速 (2)">2×</button>
           <button id="btn-speed-4" class="speed-btn tabular ${state.speed === 4 ? 'active' : ''}" data-action="speed" data-val="4" title="4倍速 (4)">4×</button>
         </div>
-        ${renderOrdersHudButtonHtml({ state, mobile })}
-        ${renderP1HudButtonHtml({ state, mobile })}
-        ${renderP2HudButtonHtml({ state, mobile })}
-        <button id="btn-mute" class="mute-btn ${muted ? 'muted' : ''}" data-action="toggle-mute" title="${muted ? '开启音效' : '静音'}" aria-label="${muted ? '开启音效' : '静音'}">${icon(muted ? 'sound-off' : 'sound-on', { size: 16 })}</button>
+        <div class="hud-quick-btns" role="group" aria-label="公社快捷功能">
+          ${renderOrdersHudButtonHtml({ state, mobile })}
+          ${renderP1HudButtonHtml({ state, mobile })}
+          ${renderP2HudButtonHtml({ state, mobile })}
+          <button id="btn-mute" class="mute-btn ${muted ? 'muted' : ''}" data-action="toggle-mute" title="${muted ? '开启音效' : '静音'}" aria-label="${muted ? '开启音效' : '静音'}">${icon(muted ? 'sound-off' : 'sound-on', { size: 16 })}</button>
+        </div>
       </div>
 
       <div class="hud-pill res-group">

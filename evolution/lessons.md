@@ -44,3 +44,6 @@
 
 - **Round 1 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+3.93`，涉及任务：`evo-visual-01`(visual)、`evo-balance-01`(balance)、`evo-visual-03`(visual)）
   - Round 1 经验：浏览器 1280×720 实拍能第一时间抓到静态规则检不出的顶栏横向挤压问题；新增顶部功能按钮时须同步检查 1180–1400px 断点的 flex-shrink 与内边距；动态任务池单测应断言 >= 初始种子数而非写死等于 14。
+
+- **Round 2 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+3.61`，涉及任务：`evo-player-04`(player)、`evo-perf-01`(perf)、`evo-visual-04`(visual)）
+  - Round 2 经验：Vite 8 下通过 rolldownOptions.output.codeSplitting 将 three.core 与 three.module 双核分包即可彻底消除 >500KB 警告；将 initialState.js 归入 game-engine chunk 可避免 data↔engine 循环依赖。
