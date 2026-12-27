@@ -80,6 +80,9 @@ export function ensureProcessingState(state) {
       if (typeof tile.processPaused !== 'boolean') {
         tile.processPaused = false;
       }
+      if (typeof tile.pausedByGrainReserve !== 'boolean') {
+        tile.pausedByGrainReserve = false;
+      }
     }
   }
 
@@ -87,21 +90,22 @@ export function ensureProcessingState(state) {
 }
 
 /** 计算工坊在岗社员的对口特长速度加成（上限 +50%） */
-export function getWorkshopSpecialtyBonus(state, tile) {
+export function getWorkshopSpecialtyBonus(state, tile, prefilteredWorkers = null) {
   if (!state || !tile || !Array.isArray(state.villagers)) {
     return { bonus: 0, contributors: [] };
   }
   const recipe = getRecipeByBuildingKind(tile.kind);
   if (!recipe) return { bonus: 0, contributors: [] };
-  const matchSet = new Set(recipe.matchingSpecialties || []);
-  const workers = state.villagers.filter(
-    (v) => v.assignedTileId === tile.id && (v.sickTerms || 0) <= 0
-  );
+  const matchSpecs = recipe.matchingSpecialties || [];
+  const workers = Array.isArray(prefilteredWorkers)
+    ? prefilteredWorkers
+    : state.villagers.filter((v) => v.assignedTileId === tile.id && (v.sickTerms || 0) <= 0);
   let bonus = 0;
   const contributors = [];
-  for (const w of workers) {
+  for (let i = 0; i < workers.length; i++) {
+    const w = workers[i];
     const sp = getVillagerSpecialty(w);
-    if (!sp || !matchSet.has(sp.id)) continue;
+    if (!sp || !matchSpecs.includes(sp.id)) continue;
     const base = sp.id === 'veteran' ? 0.08 : 0.16;
     const val = +(base * sp.mult).toFixed(4);
     bonus += val;
@@ -120,12 +124,39 @@ export function getWorkshopSpecialtyBonus(state, tile) {
   };
 }
 
+/** 动态口粮安全留底线（至少 180 斤或 2 个节气全村口粮消耗），防止自动加工/交付抽空救命粮 */
+export function getGrainSafetyReserve(state) {
+  const pop = Math.max(1, (state && Array.isArray(state.villagers) && state.villagers.length) || 10);
+  const contestMult = state && state.contest && state.contest.active ? 1.15 : 1.0;
+  const quotaMult = (state && Number.isFinite(Number(state.quotaMultiplier)) && Number(state.quotaMultiplier) > 0)
+    ? Number(state.quotaMultiplier)
+    : 1.0;
+  return Math.max(180, Math.round(pop * 9 * 2.4 * contestMult * quotaMult));
+}
+
+function checkInputsAffordability(state, inputs) {
+  if (!inputs) return { ok: true, pausedByGrainReserve: false };
+  if (inputs.grain) {
+    const grain = state.grain || 0;
+    const reserve = getGrainSafetyReserve(state);
+    if (grain < inputs.grain) {
+      return { ok: false, pausedByGrainReserve: true };
+    }
+    if (grain - inputs.grain < reserve) {
+      return { ok: false, pausedByGrainReserve: true };
+    }
+  }
+  if (inputs.manure && (state.manure || 0) < inputs.manure) {
+    return { ok: false, pausedByGrainReserve: false };
+  }
+  if (inputs.workpoints && (state.workpoints || 0) < inputs.workpoints) {
+    return { ok: false, pausedByGrainReserve: false };
+  }
+  return { ok: true, pausedByGrainReserve: false };
+}
+
 function canAffordInputs(state, inputs) {
-  if (!inputs) return true;
-  if (inputs.grain && (state.grain || 0) < inputs.grain) return false;
-  if (inputs.manure && (state.manure || 0) < inputs.manure) return false;
-  if (inputs.workpoints && (state.workpoints || 0) < inputs.workpoints) return false;
-  return true;
+  return checkInputsAffordability(state, inputs).ok;
 }
 
 function spendInputs(state, inputs) {
@@ -164,51 +195,80 @@ export function toggleWorkshopAuto(state, target, forceVal) {
 
 /** 每日推进所有已落成工坊的加工进度（由 simulation.tickDay 调用） */
 export function tickProcessingDay(state) {
-  ensureProcessingState(state);
+  if (!state || !state.goods || !state.processing || !state.processing.autoEnabled) {
+    ensureProcessingState(state);
+  }
   const tiles = Array.isArray(state.tiles) ? state.tiles : [];
+  const workshops = [];
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    if (t && t.fog === 'unlocked' && PROCESSING_RECIPES[t.kind]) {
+      workshops.push(t);
+    }
+  }
+  if (workshops.length === 0) {
+    return { produced: [], activeWorkshops: 0, pausedWorkshops: 0 };
+  }
+
   const villagers = Array.isArray(state.villagers) ? state.villagers : [];
-  const workshops = tiles.filter((t) => t && t.fog === 'unlocked' && WORKSHOP_KINDS.includes(t.kind));
+  const workersByTile = new Map();
+  for (let i = 0; i < villagers.length; i++) {
+    const v = villagers[i];
+    if (!v.assignedTileId || (v.sickTerms || 0) > 0 || (v.stamina ?? 100) <= 5) continue;
+    let list = workersByTile.get(v.assignedTileId);
+    if (!list) {
+      list = [];
+      workersByTile.set(v.assignedTileId, list);
+    }
+    list.push(v);
+  }
 
   const produced = [];
   let activeWorkshops = 0;
   let pausedWorkshops = 0;
   const keeperBoost = isKeeperWorkshopBoostActive(state) ? 0.15 : 0;
 
-  for (const tile of workshops) {
-    const recipe = getRecipeByBuildingKind(tile.kind);
+  for (let wi = 0; wi < workshops.length; wi++) {
+    const tile = workshops[wi];
+    const recipe = PROCESSING_RECIPES[tile.kind];
     if (!recipe) continue;
 
     if (tile.processPaused || state.processing.autoEnabled[tile.kind] === false) {
       tile.processStatus = 'paused';
+      tile.pausedByGrainReserve = false;
       pausedWorkshops += 1;
       continue;
     }
 
-    const workers = villagers.filter(
-      (v) => v.assignedTileId === tile.id && (v.sickTerms || 0) <= 0 && (v.stamina ?? 100) > 5
-    );
-    if (workers.length === 0) {
+    const workers = workersByTile.get(tile.id);
+    if (!workers || workers.length === 0) {
       tile.processStatus = 'no_workers';
+      tile.pausedByGrainReserve = false;
       continue;
     }
 
     if (!tile.processInputLoaded) {
-      if (!canAffordInputs(state, recipe.inputs)) {
+      const afford = checkInputsAffordability(state, recipe.inputs);
+      if (!afford.ok) {
         tile.processStatus = 'no_input';
+        tile.pausedByGrainReserve = afford.pausedByGrainReserve;
         continue;
       }
+      tile.pausedByGrainReserve = false;
       spendInputs(state, recipe.inputs);
       tile.processInputLoaded = true;
     }
 
-    const effSum = workers.reduce((sum, w) => {
+    let effSum = 0;
+    for (let j = 0; j < workers.length; j++) {
+      const w = workers[j];
       const fatigueFactor = (w.stamina ?? 80) < 25 ? 0.65 : 1.0;
-      return sum + (w.efficiency || 1.0) * fatigueFactor;
-    }, 0);
-    const specBonus = getWorkshopSpecialtyBonus(state, tile).bonus;
+      effSum += (w.efficiency || 1.0) * fatigueFactor;
+    }
+    const specBonus = getWorkshopSpecialtyBonus(state, tile, workers).bonus;
     const level = (state.buildingLevels && state.buildingLevels[tile.id]) || tile.level || 1;
     const levelMult = 1 + (level - 1) * 0.2;
-    const gain = +(12 * effSum * (1 + specBonus + keeperBoost) * levelMult).toFixed(2);
+    const gain = +(8.0 * effSum * (1 + specBonus + keeperBoost) * levelMult).toFixed(2);
 
     for (const w of workers) {
       w.stamina = Math.max(8, +((w.stamina ?? 80) - 1.1).toFixed(2));
@@ -216,6 +276,7 @@ export function tickProcessingDay(state) {
 
     tile.processProgress = +((tile.processProgress || 0) + gain).toFixed(2);
     tile.processStatus = 'running';
+    tile.pausedByGrainReserve = false;
     activeWorkshops += 1;
 
     while (tile.processProgress >= recipe.workRequired) {
@@ -256,10 +317,13 @@ export function tickProcessingDay(state) {
 
       // 如果有结余进度，尝试立刻装入下一批原料，否则限制溢出的空转进度
       if (tile.processProgress > 0) {
-        if (canAffordInputs(state, recipe.inputs)) {
+        const nextAfford = checkInputsAffordability(state, recipe.inputs);
+        if (nextAfford.ok) {
+          tile.pausedByGrainReserve = false;
           spendInputs(state, recipe.inputs);
           tile.processInputLoaded = true;
         } else {
+          tile.pausedByGrainReserve = nextAfford.pausedByGrainReserve;
           tile.processProgress = Math.min(tile.processProgress, recipe.workRequired * 0.25);
           break;
         }
@@ -450,6 +514,7 @@ export function getProcessingSummary(state) {
         ratio,
         inputLoaded: Boolean(t.processInputLoaded),
         paused: !autoOn,
+        pausedByGrainReserve: Boolean(t.pausedByGrainReserve),
         status: t.fog !== 'unlocked' ? 'constructing' : (t.processStatus || (autoOn ? 'idle' : 'paused')),
         specBonusPct: Math.round(spec.bonus * 100),
         canAffordNext: recipe ? canAffordInputs(state, recipe.inputs) : false
@@ -472,6 +537,7 @@ export function getProcessingSummary(state) {
     goods: { ...state.goods },
     goodsList,
     basketBonus: getBasketHarvestBonus(state),
+    grainReserve: getGrainSafetyReserve(state),
     workshops,
     recipes,
     loops: PROCESSING_CHAIN_LOOPS,

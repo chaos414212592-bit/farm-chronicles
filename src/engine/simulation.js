@@ -37,7 +37,8 @@ import {
 } from './automation.js';
 import {
   onVillageScoreTermAdvance,
-  getDormCanteenRestBonus,
+  CANTEEN_AURA_RADIUS,
+  CANTEEN_DORM_REST_BONUS,
   getCanalPaddyYieldBonus,
   getVillageMigrationBonus
 } from './villageScore.js';
@@ -138,17 +139,61 @@ export function getPopulationCap(state) {
   return cap;
 }
 
+const DEFAULT_LEGACY_BONUSES = Object.freeze({
+  yieldMult: 1,
+  evapMult: 1,
+  restBonus: 0,
+  buildCostMult: 1
+});
+
+function getFastLegacyBonuses(state) {
+  const perks = state && state.legacy && state.legacy.perks;
+  if (!perks || typeof perks !== 'object') return DEFAULT_LEGACY_BONUSES;
+  for (const k in perks) {
+    if (perks[k] > 0) return getLegacyBonuses(state);
+  }
+  return DEFAULT_LEGACY_BONUSES;
+}
+
 export function getDormRestBonus(state) {
   const tiles = (state && state.tiles) || [];
   let bonus = 0;
+  const dorms = [];
+  const canteens = [];
   for (let i = 0; i < tiles.length; i++) {
     const t = tiles[i];
-    if (t.fog !== 'unlocked' || t.kind !== 'dorm') continue;
-    const lv = (state.buildingLevels && state.buildingLevels[t.id]) || t.level || 1;
-    bonus += getDormStats(lv).restBonus;
+    if (!t || t.fog !== 'unlocked') continue;
+    if (t.kind === 'dorm') {
+      const lv = (state.buildingLevels && state.buildingLevels[t.id]) || t.level || 1;
+      bonus += getDormStats(lv).restBonus;
+      dorms.push(t);
+    } else if (t.kind === 'canteen') {
+      canteens.push(t);
+    }
   }
-  const canteenBonus = getDormCanteenRestBonus(state);
-  const legacyRest = getLegacyBonuses(state).restBonus || 0;
+  let canteenBonus = 0;
+  if (dorms.length > 0 && canteens.length > 0) {
+    const r2 = CANTEEN_AURA_RADIUS * CANTEEN_AURA_RADIUS;
+    let covered = 0;
+    for (let i = 0; i < dorms.length; i++) {
+      const d = dorms[i];
+      const dx = typeof d.worldX === 'number' ? d.worldX : 0;
+      const dz = typeof d.worldZ === 'number' ? d.worldZ : 0;
+      for (let j = 0; j < canteens.length; j++) {
+        const c = canteens[j];
+        const cx = typeof c.worldX === 'number' ? c.worldX : 0;
+        const cz = typeof c.worldZ === 'number' ? c.worldZ : 0;
+        const ddx = dx - cx;
+        const ddz = dz - cz;
+        if (ddx * ddx + ddz * ddz <= r2) {
+          covered += 1;
+          break;
+        }
+      }
+    }
+    canteenBonus = +(CANTEEN_DORM_REST_BONUS * (covered / dorms.length)).toFixed(4);
+  }
+  const legacyRest = getFastLegacyBonuses(state).restBonus || 0;
   return Math.min(1.5, +(bonus + canteenBonus + legacyRest).toFixed(4));
 }
 
@@ -1316,64 +1361,104 @@ export function tickDay(state, rng = Math.random) {
   const term = getSolarTerm(state.termIndex);
   const globalMult = getGlobalEfficiencyMultiplier(state);
   const staminaCostScale = hasTech(state, 'iron_tools') ? 0.85 : 1.0;
+  const hasDieselWell = hasTech(state, 'diesel_well');
+  const tractorBonus = hasTech(state, 'tractor') ? 1.45 : 1.0;
+  const legacyB = getFastLegacyBonuses(state);
+  const festB = getFestivalBonuses(state);
+  const evapBonusMult = (legacyB.evapMult || 1) * (festB.evapMult || 1);
+  const festGrowthBoost = 1 + (festB.growthBonus || 0);
+  const winterTermNow = isWinterTerm(state.termIndex);
 
   // 已落成社员民房按等级累计休整体力恢复加成（上限 +150%）
   const idleStaminaRecovery = 5.5 * (1 + getDormRestBonus(state));
 
   // 1. 每日按人口消耗口粮（每人 9 斤/节气；10 人基准 90 斤/节气 = 6 斤/日）
-  const pop = Math.max(1, state.villagers.length);
-  const contestGrainMult = state.contest.active ? 1.15 : 1.0;
+  const villagers = state.villagers;
+  const tiles = state.tiles;
+  const pop = Math.max(1, villagers.length);
+  const contestActive = Boolean(state.contest && state.contest.active);
+  const contestTargetId = contestActive ? state.contest.targetTileId : null;
+  const contestGrainMult = contestActive ? 1.15 : 1.0;
   const dailyGrainEat = ((pop * POP_GRAIN_PER_TERM) / DAYS_PER_TERM) * contestGrainMult * state.quotaMultiplier;
   state.grain = Math.max(0, state.grain - dailyGrainEat);
 
-  // 预检缺粮停工工程
-  const stalledPreviewIds = new Set();
-  const tractorBonus = hasTech(state, 'tractor') ? 1.45 : 1.0;
-  state.tiles.forEach((tile) => {
-    if (tile.fog !== 'preview') return;
-    const workers = getTileWorkers(state, tile.id);
-    if (workers.length === 0) return;
-    const workerPower = workers.reduce((sum, w) => sum + w.efficiency * (w.stamina < 25 ? 0.6 : 1.0), 0);
-    const isContestTarget = state.contest.active && state.contest.targetTileId === tile.id;
-    const contestBoost = isContestTarget ? 1.35 : 1.0;
-    const specBuild = 1 + getTileSpecialtyBonus(state, tile, { workers }).build; // 社员特长：施工提速
-    const delta = workerPower * 1.65 * globalMult * contestBoost * tractorBonus * specBuild;
-    const grainNeeded = (delta / tile.projectRequired) * (tile.projectGrainCost || 0);
-    if (grainNeeded > 0 && state.grain < grainNeeded * 0.5) {
-      stalledPreviewIds.add(tile.id);
+  // 单遍索引地块与在岗健康社员，避免每帧 O(tiles × villagers) 重复扫描与临时数组分配
+  const tileById = new Map();
+  let hasPreviewTile = false;
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    tileById.set(t.id, t);
+    if (t.fog === 'preview') hasPreviewTile = true;
+  }
+  const workersByTile = new Map();
+  for (let i = 0; i < villagers.length; i++) {
+    const v = villagers[i];
+    if (!v.assignedTileId || v.sickTerms > 0) continue;
+    let list = workersByTile.get(v.assignedTileId);
+    if (!list) {
+      list = [];
+      workersByTile.set(v.assignedTileId, list);
     }
-  });
+    list.push(v);
+  }
+  const emptyWorkers = [];
+
+  // 预检缺粮停工工程
+  let stalledPreviewIds = null;
+  if (hasPreviewTile) {
+    for (let i = 0; i < tiles.length; i++) {
+      const tile = tiles[i];
+      if (tile.fog !== 'preview' || !tile.projectGrainCost) continue;
+      const workers = workersByTile.get(tile.id);
+      if (!workers || workers.length === 0) continue;
+      let workerPower = 0;
+      for (let j = 0; j < workers.length; j++) {
+        const w = workers[j];
+        workerPower += w.efficiency * (w.stamina < 25 ? 0.6 : 1.0);
+      }
+      const contestBoost = contestTargetId === tile.id ? 1.35 : 1.0;
+      const specBuild = 1 + getTileSpecialtyBonus(state, tile, { workers }).build; // 社员特长：施工提速
+      const delta = workerPower * 1.65 * globalMult * contestBoost * tractorBonus * specBuild;
+      const grainNeeded = (delta / tile.projectRequired) * tile.projectGrainCost;
+      if (grainNeeded > 0 && state.grain < grainNeeded * 0.5) {
+        if (!stalledPreviewIds) stalledPreviewIds = new Set();
+        stalledPreviewIds.add(tile.id);
+      }
+    }
+  }
 
   // 2. 社员体力与休养更新
-  state.villagers.forEach((v) => {
+  let anyVillagerSickened = false;
+  for (let i = 0; i < villagers.length; i++) {
+    const v = villagers[i];
     if (v.sickTerms > 0) {
       v.stamina = Math.min(100, v.stamina + 4.5);
-      return;
+      continue;
     }
     if (!v.assignedTileId) {
       v.stamina = Math.min(100, v.stamina + idleStaminaRecovery);
-      return;
+      continue;
     }
-    const tile = state.tiles.find((t) => t.id === v.assignedTileId);
+    const tile = tileById.get(v.assignedTileId);
     if (!tile) {
       v.assignedTileId = null;
-      return;
+      continue;
     }
 
     const isFallowField = tile.fog === 'unlocked' && tile.kind === 'field' && !tile.cropId;
     const isWinterPausedField =
       tile.fog === 'unlocked' &&
       tile.kind === 'field' &&
-      Boolean(tile.cropId && CROPS[tile.cropId] && isWinterTerm(state.termIndex) && !CROPS[tile.cropId].isWinterHardy);
-    const isGrainStalledProject = tile.fog === 'preview' && stalledPreviewIds.has(tile.id);
+      Boolean(tile.cropId && CROPS[tile.cropId] && winterTermNow && !CROPS[tile.cropId].isWinterHardy);
+    const isGrainStalledProject = tile.fog === 'preview' && Boolean(stalledPreviewIds && stalledPreviewIds.has(tile.id));
 
     if (isFallowField || isWinterPausedField || isGrainStalledProject) {
       v.stamina = Math.min(100, v.stamina + 2.0);
-      return;
+      continue;
     }
 
     const isProject = tile.fog === 'preview';
-    const isContestTarget = state.contest.active && state.contest.targetTileId === tile.id;
+    const isContestTarget = contestTargetId === tile.id;
     let drain = isProject ? 1.85 : 1.15;
     if (isContestTarget) drain *= 1.4;
     drain *= staminaCostScale;
@@ -1381,7 +1466,7 @@ export function tickDay(state, rng = Math.random) {
     v.stamina = Math.max(5, v.stamina - drain);
 
     if (tile.kind !== 'self_plot') {
-      const basePts = isProject ? 12 : 8;
+      const basePts = isProject ? 1.2 : 0.75;
       const pts = (basePts / DAYS_PER_TERM) * (isContestTarget ? 1.2 : 1.0);
       v.workpoints += pts;
       state.workpoints += pts;
@@ -1393,20 +1478,39 @@ export function tickDay(state, rng = Math.random) {
       v.assignedTileId = null;
       state.hadSickThisSeason = true;
       state.lastToast = `${v.name} 过度劳累病倒，已回村休养 1 个节气！`;
+      anyVillagerSickened = true;
     }
-  });
+  }
+
+  // 若当日有社员病倒离岗，刷新受影响的岗位列表
+  if (anyVillagerSickened) {
+    workersByTile.clear();
+    for (let i = 0; i < villagers.length; i++) {
+      const v = villagers[i];
+      if (!v.assignedTileId || v.sickTerms > 0) continue;
+      let list = workersByTile.get(v.assignedTileId);
+      if (!list) {
+        list = [];
+        workersByTile.set(v.assignedTileId, list);
+      }
+      list.push(v);
+    }
+  }
 
   // 3. 各地块每日实时演进
-  state.tiles.forEach((tile) => {
-    if (tile.fog === 'shrouded') return;
-    const workers = getTileWorkers(state, tile.id);
-    const isContestTarget = state.contest.active && state.contest.targetTileId === tile.id;
+  const baseEvapPerDay = (term.evap / DAYS_PER_TERM) * (state.droughtActive ? 1.55 : 1.0);
+  for (let i = 0; i < tiles.length; i++) {
+    const tile = tiles[i];
+    if (tile.fog === 'shrouded') continue;
+    const workers = workersByTile.get(tile.id) || emptyWorkers;
+    const isContestTarget = contestTargetId === tile.id;
     const contestBoost = isContestTarget ? 1.35 : 1.0;
 
-    const workerPower = workers.reduce((sum, w) => {
-      const fatigueMult = w.stamina < 25 ? 0.6 : 1.0;
-      return sum + w.efficiency * fatigueMult;
-    }, 0);
+    let workerPower = 0;
+    for (let j = 0; j < workers.length; j++) {
+      const w = workers[j];
+      workerPower += w.efficiency * (w.stamina < 25 ? 0.6 : 1.0);
+    }
 
     // 3a. 在建工程施工推进
     if (tile.fog === 'preview' && workerPower > 0) {
@@ -1427,7 +1531,7 @@ export function tickDay(state, rng = Math.random) {
         tile.grainStalled = true;
         state.lastToast = `缺粮停工：「${tile.name}」因集体口粮不足暂时停工，请先保障口粮！`;
       }
-      return;
+      continue;
     }
 
     // 3b. 集体畜圈：产农家肥（按建筑自身等级倍率）
@@ -1443,12 +1547,12 @@ export function tickDay(state, rng = Math.random) {
         state.lastToast = '集体畜圈沤肥成熟：农家肥 +1 份！';
         pushFeedback(state, { type: 'manure', tileId: tile.id, text: '+1份 农家肥', tone: 'fert' });
       }
-      return;
+      continue;
     }
 
     // 3c. 微型自留地：补充口粮与士气
     if (tile.kind === 'self_plot' && tile.fog === 'unlocked') {
-      if (state.selfPlotPausedTerms > 0 || workerPower <= 0) return;
+      if (state.selfPlotPausedTerms > 0 || workerPower <= 0) continue;
       tile.harvestProgress = (tile.harvestProgress || 0) + 2.6 * workerPower;
       if (tile.harvestProgress >= 100) {
         tile.harvestProgress -= 100;
@@ -1456,37 +1560,41 @@ export function tickDay(state, rng = Math.random) {
         state.morale = Math.min(100, state.morale + 2);
         state.lastToast = '微型自留地喜收杂粮鲜菜：口粮 +58 斤，士气 +2！';
       }
-      return;
+      continue;
     }
 
     // 3d. 已落成赤脚农技站：驻守社员产出科研工分
     if (tile.kind === 'research' && tile.fog === 'unlocked') {
       if (workerPower > 0) {
-        const hasTechWorker = workers.some((w) => w.tier === 'tech');
-        const researchPts = workerPower * 1.4 * (hasTechWorker ? 1.5 : 1.0)
+        let hasTechWorker = false;
+        for (let j = 0; j < workers.length; j++) {
+          if (workers[j].tier === 'tech') {
+            hasTechWorker = true;
+            break;
+          }
+        }
+        const researchPts = workerPower * 0.14 * (hasTechWorker ? 1.4 : 1.0)
           * (1 + getTileSpecialtyBonus(state, tile, { workers }).research); // 社员特长：农技员
         state.workpoints += researchPts;
         state.seasonWorkpoints += researchPts;
       }
-      return;
+      continue;
     }
 
     // 3e. 已开垦熟田/水田/梯田
     if (tile.kind === 'field' && tile.fog === 'unlocked') {
-      const legacyB = getLegacyBonuses(state);
-      const festB = getFestivalBonuses(state);
-      let evap = (term.evap / DAYS_PER_TERM) * (state.droughtActive ? 1.55 : 1.0);
-      evap *= (tile.cropId && CROPS[tile.cropId] ? CROPS[tile.cropId].waterNeed : 0.7);
+      const crop = tile.cropId ? CROPS[tile.cropId] : null;
+      let evap = baseEvapPerDay * (crop ? crop.waterNeed : 0.7);
       if (tile.irrigated) evap *= 0.4;
       if (tile.soilType === 'terrace') evap *= 0.7;
-      if (hasTech(state, 'diesel_well')) evap *= 0.6;
-      evap *= (legacyB.evapMult || 1) * (festB.evapMult || 1);
+      if (hasDieselWell) evap *= 0.6;
+      evap *= evapBonusMult;
       tile.moisture = Math.max(5, tile.moisture - evap);
 
       if (tile.irrigated && tile.moisture < 68) {
         tile.moisture = Math.min(72, tile.moisture + 0.65);
       }
-      if (hasTech(state, 'diesel_well') && tile.moisture < 75) {
+      if (hasDieselWell && tile.moisture < 75) {
         tile.moisture = Math.min(78, tile.moisture + 0.55);
       }
       if (workerPower > 0 && tile.moisture < 50) {
@@ -1494,15 +1602,13 @@ export function tickDay(state, rng = Math.random) {
       }
 
       // 作物生长（含 14m 内农技站长势 +10% 邻接光环与节气盛事增益）
-      if (tile.cropId) {
-        const crop = CROPS[tile.cropId];
-        const winterPause = isWinterTerm(state.termIndex) && !crop.isWinterHardy;
+      if (crop) {
+        const winterPause = winterTermNow && !crop.isWinterHardy;
         if (!winterPause) {
           const basePerDay = 100 / (crop.growthTerms * DAYS_PER_TERM);
-          const careBoost = 0.65 + Math.min(1.1, workerPower * 0.42);
+          const careBoost = 0.58 + Math.min(0.72, workerPower * 0.30);
           const waterPenalty = tile.moisture < 28 ? 0.6 : 1.0;
           const researchAuraBoost = (tile.synergies && tile.synergies.research) ? 1.10 : 1.0;
-          const festGrowthBoost = 1 + (festB.growthBonus || 0);
           tile.cropProgress = Math.min(
             100,
             tile.cropProgress + basePerDay * careBoost * globalMult * contestBoost * waterPenalty * researchAuraBoost * festGrowthBoost
@@ -1514,7 +1620,7 @@ export function tickDay(state, rng = Math.random) {
         }
       }
     }
-  });
+  }
 
   // 3f. P1 加工链日推进（磨坊/榨油坊/竹编社）
   tickProcessingDay(state);
@@ -1602,7 +1708,7 @@ export function harvestField(state, tile) {
   tile.fertility = Math.max(15, Math.min(100, tile.fertility + fertDelta));
 
   // 收获记工分（12m 内晒谷石碾场光环 +15% + 记分员特长 + 节气盛事）
-  const baseHarvestWp = Math.max(10, Math.round(yieldAmount * 0.08));
+  const baseHarvestWp = Math.max(3, Math.round(yieldAmount * 0.016));
   const hasThreshing = Boolean(tile.synergies && tile.synergies.threshing);
   const scorerBonus = getTeamSpecialtyBonus(state, 'harvestWp').value; // 社员特长：记分员
   const festWpBonus = getFestivalBonuses(state).workpointsBonus || 0;

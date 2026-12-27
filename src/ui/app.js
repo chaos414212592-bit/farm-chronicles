@@ -54,7 +54,9 @@ import {
   renderBuildBarHtml,
   renderQuickBarHtml,
   renderWorldTagInnerHtml,
-  renderIndoorHotspotInnerHtml
+  renderIndoorHotspotInnerHtml,
+  renderVillagerHoverTagHtml,
+  renderVillagerCardHtml
 } from './hudViews.js';
 import {
   renderDockHtml,
@@ -138,6 +140,8 @@ let placementInfo = null;
 // 两级渐进式面板：'none' -> 'quick'（轻量快捷栏） -> 'detail'（完整详情卡）
 let panelMode = 'none';
 let cropPickerOpen = false;
+let selectedVillagerId = null;
+let hoveredVillager = null;
 let guideCollapsed = isMobileViewport();
 let touchMode = 'pan'; // 'pan' | 'orbit'
 let world3d = null;
@@ -145,7 +149,7 @@ let worldDirty = true;
 
 // 解耦 HUD 持久挂载节点与独立签名缓存
 let mounts = null;
-const mountKeys = { vignette: '', top: '', sub: '', toast: '', cam: '', thumb: '', panel: '', dock: '', modal: '' };
+const mountKeys = { vignette: '', top: '', sub: '', toast: '', cam: '', thumb: '', villagerHover: '', panel: '', dock: '', modal: '' };
 let lastPanelKind = 'none';
 
 // 资源脉冲反馈与自动消失独立 Toast
@@ -520,15 +524,55 @@ function scheduleMeasureBounds() {
 
     const bb = document.getElementById('build-bar');
     const drawer = document.querySelector('.hud-drawer');
+    const vc = document.getElementById('villager-card');
     const qb = document.getElementById('quick-bar');
     const dock = document.querySelector('.hud-dock');
-    const anchor = bb || drawer || qb || dock;
+    const anchor = bb || drawer || vc || qb || dock;
     if (anchor) {
       const r = anchor.getBoundingClientRect();
       cachedBottomSafeY = Math.max(cachedTopSafeY + 60, Math.floor(r.top) - 10);
     } else {
       cachedBottomSafeY = window.innerHeight - (mobile ? 88 : 64);
     }
+  });
+}
+
+function getVillagerById(villagerId) {
+  if (!villagerId || !Array.isArray(state.villagers)) return null;
+  return state.villagers.find((v) => v.id === villagerId) || null;
+}
+
+function renderVillagerHoverTag() {
+  if (!mounts || !mounts.villagerHover) return;
+  const inMode = world3d ? world3d.mode : 'outdoor';
+  const suppressed = Boolean(
+    placementInfo ||
+    openDrawer ||
+    state.activeModal ||
+    isOfflineReportOpen() ||
+    inMode !== 'outdoor' ||
+    !hoveredVillager ||
+    !hoveredVillager.villagerId
+  );
+  const v = suppressed ? null : getVillagerById(hoveredVillager.villagerId);
+  if (!v) {
+    if (mountKeys.villagerHover !== '') {
+      mountKeys.villagerHover = '';
+      mounts.villagerHover.innerHTML = '';
+    }
+    return;
+  }
+  const assignedTile = v.assignedTileId ? getTileById(v.assignedTileId) : null;
+  const clampX = Math.max(96, Math.min(window.innerWidth - 96, hoveredVillager.screenX));
+  const clampY = Math.max(66, Math.min(window.innerHeight - 48, hoveredVillager.screenY));
+  const key = `${v.id}|${v.name}|${v.assignedTileId || ''}|${assignedTile ? assignedTile.name : ''}|${v.sickTerms || 0}|${Math.round(v.stamina ?? 100)}|${v.specialty ? `${v.specialty.id}.${v.specialty.stars}` : ''}|${Math.round(clampX)}|${Math.round(clampY)}`;
+  if (key === mountKeys.villagerHover) return;
+  mountKeys.villagerHover = key;
+  mounts.villagerHover.innerHTML = renderVillagerHoverTagHtml({
+    villager: v,
+    assignedTile,
+    screenX: clampX,
+    screenY: clampY
   });
 }
 
@@ -543,21 +587,55 @@ function focusSelectedTile(tileId, { onlyIfOccluded = true, zoom = false } = {})
   });
 }
 
+function selectVillagerInWorld(villagerId, { onlyIfOccluded = true } = {}) {
+  const v = getVillagerById(villagerId);
+  if (!v) return false;
+  selectedVillagerId = villagerId;
+  hoveredVillager = null;
+  panelMode = 'none';
+  cropPickerOpen = false;
+  openDrawer = null;
+  world3d?.setSelectedTile?.(null);
+  world3d?.setSelectedVillager?.(villagerId);
+  world3d?.focusVillager?.(villagerId, {
+    uiOffsetY: isMobileViewport() ? 0.14 : 0.08,
+    onlyIfOccluded,
+    zoom: false
+  });
+  renderVillagerHoverTag();
+  return true;
+}
+
+function clearVillagerSelection() {
+  selectedVillagerId = null;
+  hoveredVillager = null;
+  world3d?.setSelectedVillager?.(null);
+  renderVillagerHoverTag();
+}
+
 function selectTileInWorld(tileId, { zoom = false, onlyIfOccluded = true } = {}) {
   if (!getTileById(tileId)) return;
   state.selectedTileId = tileId;
+  selectedVillagerId = null;
+  hoveredVillager = null;
   panelMode = 'quick';
   cropPickerOpen = false;
   openDrawer = null;
+  world3d?.setSelectedVillager?.(null);
   world3d?.setSelectedTile?.(tileId);
   focusSelectedTile(tileId, { onlyIfOccluded, zoom });
+  renderVillagerHoverTag();
 }
 
 function clearSelectionInWorld() {
   panelMode = 'none';
   cropPickerOpen = false;
   openDrawer = null;
+  selectedVillagerId = null;
+  hoveredVillager = null;
   world3d?.setSelectedTile?.(null);
+  world3d?.setSelectedVillager?.(null);
+  renderVillagerHoverTag();
 }
 
 function exitBuildFlow() {
@@ -575,6 +653,10 @@ function startBuildPlacement(typeId) {
   openDrawer = null;
   panelMode = 'none';
   cropPickerOpen = false;
+  selectedVillagerId = null;
+  hoveredVillager = null;
+  world3d?.setSelectedVillager?.(null);
+  renderVillagerHoverTag();
   if (world3d) {
     world3d.enterBuildMode(typeId, state);
   }
@@ -702,6 +784,7 @@ function initHudMounts() {
     <div id="hud-toast-mount" class="hud-mount"></div>
     <div id="hud-cam-mount" class="hud-mount"></div>
     <div id="hud-thumb-mount" class="hud-mount"></div>
+    <div id="hud-villager-hover-mount" class="hud-mount"></div>
     <div id="hud-panel-mount" class="hud-mount"></div>
     <div id="hud-dock-mount" class="hud-mount"></div>
     <div id="hud-modal-mount" class="hud-mount"></div>
@@ -714,6 +797,7 @@ function initHudMounts() {
     toast: document.getElementById('hud-toast-mount'),
     cam: document.getElementById('hud-cam-mount'),
     thumb: document.getElementById('hud-thumb-mount'),
+    villagerHover: document.getElementById('hud-villager-hover-mount'),
     panel: document.getElementById('hud-panel-mount'),
     dock: document.getElementById('hud-dock-mount'),
     modal: document.getElementById('hud-modal-mount')
@@ -805,9 +889,32 @@ function initThreeWorld() {
       selectTileInWorld(tileId, { onlyIfOccluded: true, zoom: false });
       renderHud();
     },
+    onSelectVillager(villagerId) {
+      if (placementInfo) return;
+      if (!getVillagerById(villagerId)) return;
+      haptic(8);
+      sfx.tap();
+      selectVillagerInWorld(villagerId, { onlyIfOccluded: true });
+      renderHud();
+    },
+    onHoverVillager(info) {
+      if (!info || !info.villagerId || placementInfo || openDrawer || state.activeModal || isOfflineReportOpen()) {
+        if (hoveredVillager !== null) {
+          hoveredVillager = null;
+          renderVillagerHoverTag();
+        }
+        return;
+      }
+      hoveredVillager = {
+        villagerId: info.villagerId,
+        screenX: info.screenX,
+        screenY: info.screenY
+      };
+      renderVillagerHoverTag();
+    },
     onClearSelect() {
       if (placementInfo) return;
-      if (panelMode !== 'none' || openDrawer) {
+      if (panelMode !== 'none' || openDrawer || selectedVillagerId) {
         clearSelectionInWorld();
         renderHud();
       }
@@ -1093,7 +1200,13 @@ function renderHud() {
   }
 
   // 4. 手机端单手大拇指镜头垫
-  const thumbKey = `${mobile}|${panelMode}|${Boolean(openDrawer)}|${placementActive}|${touchMode}|${inMode}|${cropPickerOpen}`;
+  const selVillager = selectedVillagerId ? getVillagerById(selectedVillagerId) : null;
+  if (selectedVillagerId && !selVillager) {
+    selectedVillagerId = null;
+    world3d?.setSelectedVillager?.(null);
+  }
+  const villagerCardOpen = Boolean(selVillager && !placementActive && !openDrawer && inMode !== 'interior');
+  const thumbKey = `${mobile}|${panelMode}|${Boolean(openDrawer)}|${placementActive}|${touchMode}|${inMode}|${cropPickerOpen}|${villagerCardOpen}`;
   if (thumbKey !== mountKeys.thumb) {
     mountKeys.thumb = thumbKey;
     mounts.thumb.innerHTML = renderThumbPadHtml({
@@ -1102,11 +1215,12 @@ function renderHud() {
       cropPickerOpen,
       inMode,
       touchMode,
-      placementActive
+      placementActive,
+      villagerCardOpen
     });
   }
 
-  // 5. 面板挂载层（建造确认栏 / 快捷条 / 详情卡 / 5大抽屉；严格保活 .sheet-body 滚动位置）
+  // 5. 面板挂载层（建造确认栏 / 社员人物卡片 / 快捷条 / 详情卡 / 5大抽屉；严格保活 .sheet-body 滚动位置）
   const selTile = getTileById(state.selectedTileId);
   let curPanelKind = 'none';
   let panelKey = 'none';
@@ -1149,6 +1263,23 @@ function renderHud() {
     } else {
       panelKey = `drawer|chronicle|${state.year}|${grainFloor}|${state.redFlags}|${ms.map((m) => `${m.done}:${m.detail}`).join('|')}|${state.chronicle.length}|${state.chronicle[0]?.stamp || ''}|${state.chronicle[0]?.title || ''}`;
     }
+  } else if (inMode !== 'interior' && selVillager) {
+    curPanelKind = `villager:${selVillager.id}`;
+    const dutyTile = selVillager.assignedTileId ? getTileById(selVillager.assignedTileId) : null;
+    const selTileWorkers = selTile ? getTileWorkers(state, selTile.id).length : 0;
+    panelKey = [
+      'villager-card',
+      mobile,
+      selVillager.id,
+      selVillager.name,
+      selVillager.assignedTileId || '',
+      dutyTile ? dutyTile.name : '',
+      Math.round(selVillager.stamina ?? 100),
+      Math.floor(selVillager.workpoints || 0),
+      selVillager.sickTerms || 0,
+      selVillager.specialty ? `${selVillager.specialty.id}.${selVillager.specialty.stars}.${selVillager.specialty.exp}` : '',
+      selTile ? `${selTile.id}:${selTile.fog}:${selTile.maxWorkers || 0}:${selTileWorkers}` : ''
+    ].join('|');
   } else if (inMode !== 'interior' && panelMode !== 'none' && selTile) {
     curPanelKind = panelMode;
     const workers = getTileWorkers(state, selTile.id);
@@ -1234,6 +1365,18 @@ function renderHud() {
         getTiredVillagers,
         hasTech,
         getMilestones
+      });
+    } else if (inMode !== 'interior' && selVillager) {
+      const dutyTile = selVillager.assignedTileId ? getTileById(selVillager.assignedTileId) : null;
+      const selTileWorkers = selTile ? getTileWorkers(state, selTile.id).length : 0;
+      html = renderVillagerCardHtml({
+        state,
+        villager: selVillager,
+        assignedTile: dutyTile,
+        selectedTile: selTile,
+        selectedTileWorkersCount: selTileWorkers,
+        mobile,
+        enterAnim
       });
     } else if (inMode !== 'interior' && selTile) {
       const pos = getEntityWorldPos(selTile);
@@ -1331,6 +1474,7 @@ function renderHud() {
     mounts.modal.innerHTML = renderModalHtml({ state });
   }
 
+  renderVillagerHoverTag();
   syncWorldLabelVisibility();
 
   if (boundsChanged) scheduleMeasureBounds();
@@ -1445,6 +1589,8 @@ document.addEventListener('click', (e) => {
         rosterSearch = '';
         panelMode = 'none';
         cropPickerOpen = false;
+        selectedVillagerId = null;
+        hoveredVillager = null;
         resetResourceSnapshot();
         sfx.upgrade();
         triggerSealStamp({
@@ -1456,6 +1602,7 @@ document.addEventListener('click', (e) => {
         if (world3d) {
           world3d.exitInterior();
           world3d.setSelectedTile?.(null);
+          world3d.setSelectedVillager?.(null);
           world3d.resetCamera();
         }
         markDirty();
@@ -1511,6 +1658,7 @@ document.addEventListener('click', (e) => {
         selectTileInWorld(targetId, { onlyIfOccluded: false, zoom: true });
       } else {
         // 如果引导目标是待新建建筑（如开垦新熟田/建造畜圈/建造农技站），直接打开「营造图鉴」！
+        clearVillagerSelection();
         openDrawer = 'build';
         panelMode = 'none';
         cropPickerOpen = false;
@@ -1520,6 +1668,7 @@ document.addEventListener('click', (e) => {
     case 'open-detail':
       haptic(8);
       sfx.tap();
+      clearVillagerSelection();
       panelMode = 'detail';
       cropPickerOpen = false;
       openDrawer = null;
@@ -1537,6 +1686,11 @@ document.addEventListener('click', (e) => {
       sfx.tap();
       clearSelectionInWorld();
       break;
+    case 'close-villager-card':
+      sfx.tap();
+      clearVillagerSelection();
+      renderHud();
+      return;
     case 'toggle-crop-picker':
       haptic(6);
       sfx.tap();
@@ -1584,6 +1738,7 @@ document.addEventListener('click', (e) => {
       }
       haptic(10);
       sfx.tap();
+      clearVillagerSelection();
       openDrawer = null;
       panelMode = 'none';
       cropPickerOpen = false;
@@ -1596,6 +1751,7 @@ document.addEventListener('click', (e) => {
     case 'start-road-erase':
       haptic(10);
       sfx.tap();
+      clearVillagerSelection();
       openDrawer = null;
       panelMode = 'none';
       cropPickerOpen = false;
@@ -1633,6 +1789,7 @@ document.addEventListener('click', (e) => {
       haptic(14);
       sfx.tap();
       exitBuildFlow();
+      clearVillagerSelection();
       if (world3d) {
         openDrawer = null;
         panelMode = 'none';
@@ -1691,6 +1848,7 @@ document.addEventListener('click', (e) => {
       haptic(8);
       sfx.tap();
       exitBuildFlow();
+      clearVillagerSelection();
       openDrawer = el.dataset.drawer || 'ledger';
       panelMode = 'none';
       cropPickerOpen = false;
@@ -1703,6 +1861,7 @@ document.addEventListener('click', (e) => {
       exitBuildFlow();
       openDrawer = openDrawer === el.dataset.drawer ? null : el.dataset.drawer;
       if (openDrawer) {
+        clearVillagerSelection();
         panelMode = 'none';
         cropPickerOpen = false;
         world3d?.setSelectedTile?.(null);
@@ -1964,11 +2123,14 @@ document.addEventListener('click', (e) => {
       rosterSearch = '';
       panelMode = 'none';
       cropPickerOpen = false;
+      selectedVillagerId = null;
+      hoveredVillager = null;
       resetResourceSnapshot();
       showToast(state.lastToast || '已重新开局（1965年 · 惊蛰）');
       if (world3d) {
         world3d.exitInterior();
         world3d.setSelectedTile?.(null);
+        world3d.setSelectedVillager?.(null);
         world3d.resetCamera();
       }
       markDirty();
@@ -2031,7 +2193,7 @@ document.addEventListener('keydown', (e) => {
       if (prevTile && getTileById(prevTile)) selectTileInWorld(prevTile, { onlyIfOccluded: true, zoom: false });
       else clearSelectionInWorld();
       renderHud();
-    } else if (panelMode !== 'none' || openDrawer) {
+    } else if (panelMode !== 'none' || openDrawer || selectedVillagerId) {
       sfx.tap();
       clearSelectionInWorld();
       renderHud();

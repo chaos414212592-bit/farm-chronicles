@@ -22,6 +22,21 @@ export const BASE_ORDER_SLOTS = 3;
 export const MAX_ORDER_SLOTS = 5;
 export const ORDER_EXPIRE_REPUTATION_PENALTY = 2;
 export const DEFAULT_REPUTATION = 55;
+export const NON_CONSUMING_ORDER_KINDS = new Set(['sown_fields', 'fertility', 'field_yield']);
+export const ORDER_DELIVERY_COOLDOWN_TERMS = Object.freeze({
+  sown_fields: 12,
+  fertility: 12,
+  field_yield: 12,
+  grain: 10,
+  manure: 10,
+  workpoints: 10,
+  crop: 8,
+  good: 6
+});
+const RECENT_TEMPLATE_HISTORY = 6;
+const REGULAR_RECENT_WEIGHT_MULT = 0.35;
+const NON_CONSUMING_RECENT_WEIGHT_MULT = 0.12;
+const NON_CONSUMING_STACK_WEIGHT_MULT = 0.25;
 
 export const REPUTATION_TIERS = [
   {
@@ -128,7 +143,8 @@ export function ensureOrdersState(state, rng) {
   state.reputation = clampRep(state.reputation);
 
   let board = state.orderBoard;
-  if (!board || typeof board !== 'object' || Array.isArray(board)) {
+  const isFresh = !board || typeof board !== 'object' || Array.isArray(board);
+  if (isFresh) {
     board = {};
     state.orderBoard = board;
   }
@@ -155,10 +171,18 @@ export function ensureOrdersState(state, rng) {
   if (typeof board.expiredCount !== 'number') board.expiredCount = 0;
   if (typeof board.abandonedCount !== 'number') board.abandonedCount = 0;
   if (!Array.isArray(board.recentTemplateIds)) board.recentTemplateIds = [];
+  if (!Array.isArray(board.deliveredThisTerm)) board.deliveredThisTerm = [];
+  if (!board.templateCooldowns || typeof board.templateCooldowns !== 'object' || Array.isArray(board.templateCooldowns)) {
+    board.templateCooldowns = {};
+  }
   if (!Array.isArray(board.log)) board.log = [];
   if (typeof board.lastTierId !== 'string') board.lastTierId = getReputationTier(state).id;
 
-  refillOrders(state, rng);
+  const needsInitialFill = isFresh || (!board.initialized && board.orders.length === 0);
+  board.initialized = true;
+  if (needsInitialFill) {
+    refillOrders(state, rng);
+  }
   return state;
 }
 
@@ -324,18 +348,50 @@ export function createOrderFromTemplate(state, tpl, rng = Math.random) {
   };
 }
 
-export function generateOrder(state, rng, excludeTemplateIds = []) {
+function isTemplateOnCooldown(board, templateId, now) {
+  const map = board && board.templateCooldowns;
+  if (!map || typeof map !== 'object') return false;
+  const until = map[templateId];
+  return typeof until === 'number' && until > now;
+}
+
+export function generateOrder(state, rng, excludeTemplateIds = [], opts = {}) {
   const board = state.orderBoard;
   const r = rng || boardRng(board);
+  const now = state.totalTermsElapsed || 0;
+  const allowCooldownFallback = opts.allowCooldownFallback !== false;
   const onBoard = new Set(board.orders.map((o) => o.templateId));
   const exclude = new Set(excludeTemplateIds);
   const recent = new Set(board.recentTemplateIds || []);
-  let pool = ORDER_TEMPLATES.filter((t) => isTemplateEligible(state, t) && !onBoard.has(t.id) && !exclude.has(t.id));
-  if (pool.length === 0) {
+  const activeNonConsuming = board.orders.filter(
+    (o) => o && o.req && NON_CONSUMING_ORDER_KINDS.has(o.req.kind)
+  ).length;
+  let pool = ORDER_TEMPLATES.filter(
+    (t) => isTemplateEligible(state, t) && !onBoard.has(t.id) && !exclude.has(t.id) && !isTemplateOnCooldown(board, t.id, now)
+  );
+  if (pool.length === 0 && allowCooldownFallback) {
+    pool = ORDER_TEMPLATES.filter(
+      (t) => isTemplateEligible(state, t) && !onBoard.has(t.id) && !isTemplateOnCooldown(board, t.id, now)
+    );
+  }
+  if (pool.length === 0 && allowCooldownFallback) {
+    pool = ORDER_TEMPLATES.filter((t) => isTemplateEligible(state, t) && !onBoard.has(t.id) && !exclude.has(t.id));
+  }
+  if (pool.length === 0 && allowCooldownFallback) {
     pool = ORDER_TEMPLATES.filter((t) => isTemplateEligible(state, t) && !onBoard.has(t.id));
   }
   if (pool.length === 0) return null;
-  const weights = pool.map((t) => (t.weight || 1) * (recent.has(t.id) ? 0.35 : 1));
+  const weights = pool.map((t) => {
+    const isNonConsuming = Boolean(t.req && NON_CONSUMING_ORDER_KINDS.has(t.req.kind));
+    let w = t.weight || 1;
+    if (recent.has(t.id)) {
+      w *= isNonConsuming ? NON_CONSUMING_RECENT_WEIGHT_MULT : REGULAR_RECENT_WEIGHT_MULT;
+    }
+    if (isNonConsuming && activeNonConsuming > 0) {
+      w *= NON_CONSUMING_STACK_WEIGHT_MULT;
+    }
+    return w;
+  });
   const total = weights.reduce((s, w) => s + w, 0);
   let pick = r() * total;
   let tpl = pool[pool.length - 1];
@@ -347,11 +403,11 @@ export function generateOrder(state, rng, excludeTemplateIds = []) {
     }
   }
   const order = createOrderFromTemplate(state, tpl, r);
-  board.recentTemplateIds = [tpl.id, ...(board.recentTemplateIds || []).filter((id) => id !== tpl.id)].slice(0, 4);
+  board.recentTemplateIds = [tpl.id, ...(board.recentTemplateIds || []).filter((id) => id !== tpl.id)].slice(0, RECENT_TEMPLATE_HISTORY);
   return order;
 }
 
-export function refillOrders(state, rng, excludeTemplateIds = []) {
+export function refillOrders(state, rng, excludeTemplateIds = [], opts = {}) {
   const board = state.orderBoard;
   if (!board) return [];
   const slots = getOrderSlots(state);
@@ -359,7 +415,7 @@ export function refillOrders(state, rng, excludeTemplateIds = []) {
   let guard = 0;
   while (board.orders.length < slots && guard < 10) {
     guard += 1;
-    const order = generateOrder(state, rng, excludeTemplateIds);
+    const order = generateOrder(state, rng, excludeTemplateIds, opts);
     if (!order) break;
     board.orders.push(order);
     added.push(order);
@@ -595,6 +651,12 @@ export function deliverOrder(state, orderId) {
 
   board.orders = board.orders.filter((o) => o.id !== orderId);
   board.completedCount += 1;
+  board.recentTemplateIds = [order.templateId, ...(board.recentTemplateIds || []).filter((id) => id !== order.templateId)].slice(0, RECENT_TEMPLATE_HISTORY);
+  if (!board.deliveredThisTerm.includes(order.templateId)) {
+    board.deliveredThisTerm.push(order.templateId);
+  }
+  const cooldownTerms = ORDER_DELIVERY_COOLDOWN_TERMS[req.kind] || 6;
+  board.templateCooldowns[order.templateId] = (state.totalTermsElapsed || 0) + cooldownTerms;
   pushBoardLog(board, `完成「${order.title}」：${rewardText(reward)}`);
 
   const tierChange = checkTierChange(state);
@@ -606,7 +668,8 @@ export function deliverOrder(state, orderId) {
     );
   }
 
-  const added = refillOrders(state, undefined, [order.templateId]);
+  // 交付后不在同节气即时补满，空出的槽位留待下节气 onOrdersTermAdvance 统一补齐
+  const added = [];
   const hqId = getHqTileId(state);
   if (!state.offlineQuiet) {
     pushFeedback(state, { type: 'order', tileId: hqId, text: '任务完成!', tone: 'gold' });
@@ -647,7 +710,6 @@ export function abandonOrder(state, orderId, rng) {
   board.abandonedCount += 1;
   const replacement = generateOrder(state, rng, [old.templateId]);
   if (replacement) board.orders.splice(idx, 0, replacement);
-  refillOrders(state, rng, [old.templateId]);
   pushBoardLog(board, `婉拒「${old.title}」，换来「${replacement ? replacement.title : '新任务'}」`);
   const msg = replacement
     ? `已向公社说明情况，换来新任务「${replacement.title}」（本节气换单机会已用）`
@@ -661,6 +723,11 @@ export function onOrdersTermAdvance(state, rng) {
   ensureOrdersState(state, rng);
   const board = state.orderBoard;
   const now = state.totalTermsElapsed || 0;
+  for (const [tplId, until] of Object.entries(board.templateCooldowns || {})) {
+    if (typeof until !== 'number' || until <= now) {
+      delete board.templateCooldowns[tplId];
+    }
+  }
   const expired = board.orders.filter((o) => (o.expiresAtTerm || 0) <= now);
   let penalty = 0;
   if (expired.length > 0) {
@@ -677,7 +744,12 @@ export function onOrdersTermAdvance(state, rng) {
     }
   }
   const tierChange = checkTierChange(state);
-  const added = refillOrders(state, rng, expired.map((o) => o.templateId));
+  const excludeIds = [
+    ...expired.map((o) => o.templateId),
+    ...(board.deliveredThisTerm || [])
+  ];
+  board.deliveredThisTerm = [];
+  const added = refillOrders(state, rng, excludeIds, { allowCooldownFallback: false });
   return { expired, added, penalty, tierChange };
 }
 

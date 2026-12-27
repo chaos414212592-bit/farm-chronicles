@@ -10,8 +10,35 @@ import { renderP2HudButtonHtml } from './p2Views.js';
 import {
   getMatchingSpecialtiesForTile,
   getIdleMatchingVillagers,
-  getVillagerSpecialty
+  getVillagerSpecialty,
+  MAX_STARS,
+  findRosterEntryForVillager
 } from '../engine/specialties.js';
+
+const VILLAGER_TIER_LABELS = {
+  strong: '青壮劳力',
+  tech: '农技专才',
+  half: '半劳力',
+  elder: '老把式'
+};
+
+const VILLAGER_AGE_LABELS = {
+  youth: '青年',
+  adult: '壮年',
+  elder: '长者'
+};
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function stripParen(name) {
+  return String(name || '').replace(/（.*）/, '');
+}
 
 function formatRunway(runwayTerms) {
   if (!Number.isFinite(runwayTerms)) return '充裕';
@@ -256,9 +283,10 @@ export function renderThumbPadHtml({
   cropPickerOpen,
   inMode,
   touchMode,
-  placementActive = false
+  placementActive = false,
+  villagerCardOpen = false
 }) {
-  if (panelMode === 'detail' || openDrawer) return '';
+  if (panelMode === 'detail' || openDrawer || villagerCardOpen) return '';
   const cls = [
     'mobile-thumb-pad',
     placementActive ? 'with-build-bar' : (panelMode === 'quick' ? 'with-quick-bar' : ''),
@@ -689,3 +717,215 @@ export function renderIndoorHotspotInnerHtml({ spot, ready, isAction }) {
 
   return `<span class="ihot-ico" aria-hidden="true">${icon(icoName, { size: 14 })}</span><span class="wt-name">${spot.label}</span>${badge}`;
 }
+
+/**
+ * 9. 3D 社员悬停名牌（宣纸朱红微缩浮标，pointer-events: none，紧随鼠标/社员头顶上方）
+ */
+export function renderVillagerHoverTagHtml({
+  villager,
+  assignedTile = null,
+  screenX = 0,
+  screenY = 0
+} = {}) {
+  if (!villager) return '';
+  const spec = getVillagerSpecialty(villager);
+  const stars = spec ? Math.max(1, Math.min(MAX_STARS, spec.stars || 1)) : 0;
+  const starsText = stars > 0 ? '★'.repeat(stars) : '';
+  const isSick = (villager.sickTerms || 0) > 0;
+  const stam = Math.round(villager.stamina ?? 100);
+  const isLowStam = !isSick && stam < 28;
+
+  let statusCls = 'idle';
+  let statusText = isLowStam ? '待命·劳累' : '闲置待命';
+  if (isSick) {
+    statusCls = 'sick';
+    statusText = `病休(${villager.sickTerms}节)`;
+  } else if (assignedTile) {
+    statusCls = isLowStam ? 'tired' : 'busy';
+    statusText = `在岗·${stripParen(assignedTile.name)}${isLowStam ? '·乏' : ''}`;
+  } else if (villager.assignedTileId) {
+    statusCls = isLowStam ? 'tired' : 'busy';
+    statusText = `在岗·${villager.assignedTileId}`;
+  }
+
+  const sx = Number.isFinite(screenX) ? screenX.toFixed(1) : '0';
+  const sy = Number.isFinite(screenY) ? screenY.toFixed(1) : '0';
+  const specHtml = spec && spec.def
+    ? `<span class="vh-spec" style="--spec-c:${spec.def.color}"><span class="vh-spec-ico" aria-hidden="true">${spec.def.icon}</span><span>${escapeHtml(spec.name)}</span></span><span class="vh-stars tabular" aria-label="${stars}星">${starsText}</span>`
+    : '';
+
+  return `
+    <div id="villager-hover-tag" class="villager-hover-tag status-${statusCls}" style="left:${sx}px;top:${sy}px;" role="tooltip" aria-hidden="true">
+      <span class="vh-seal-dot" aria-hidden="true"></span>
+      <span class="vh-name">${escapeHtml(villager.name || '社员')}</span>
+      ${specHtml}
+      <span class="vh-status ${statusCls}">${escapeHtml(statusText)}</span>
+    </div>`;
+}
+
+/**
+ * 10. 3D 场景点击社员弹出的轻量悬浮人物卡片（#villager-card，不阻断全屏，复用现有 data-action 委托）
+ */
+export function renderVillagerCardHtml({
+  state = null,
+  villager,
+  assignedTile = null,
+  selectedTile = null,
+  selectedTileWorkersCount = null,
+  mobile = false,
+  enterAnim = false
+} = {}) {
+  if (!villager) return '';
+
+  const rosterMatch = findRosterEntryForVillager(villager);
+  const tier = villager.tier || (rosterMatch && rosterMatch.tier) || 'strong';
+  const tierLabel = VILLAGER_TIER_LABELS[tier] || '社员';
+  const ageGroup = villager.ageGroup || (rosterMatch && rosterMatch.ageGroup) || (tier === 'elder' ? 'elder' : 'adult');
+  const ageLabel = VILLAGER_AGE_LABELS[ageGroup] || '壮年';
+  const roleLabel = villager.role || (rosterMatch && rosterMatch.role) || tierLabel;
+  const bioText = villager.bio || (rosterMatch && rosterMatch.bio) || '';
+
+  const spec = getVillagerSpecialty(villager);
+  const stars = spec ? Math.max(1, Math.min(MAX_STARS, spec.stars || 1)) : 1;
+  const isMaxStar = stars >= MAX_STARS;
+  const starsText = `${'★'.repeat(stars)}${'☆'.repeat(Math.max(0, MAX_STARS - stars))}`;
+  const expPct = isMaxStar ? 100 : Math.max(0, Math.min(100, Math.round(((spec && spec.progress) || 0) * 100)));
+  const expText = isMaxStar ? '满星' : `${spec ? spec.exp : 0}/${spec ? spec.need : 1}`;
+
+  const isSick = (villager.sickTerms || 0) > 0;
+  const stamPct = Math.max(0, Math.min(100, Math.round(villager.stamina ?? 100)));
+  const stamZone = isSick ? 'sick' : stamPct < 28 ? 'low' : stamPct < 55 ? 'mid' : 'high';
+  const wpFloor = Math.floor(villager.workpoints || 0);
+  const effText = villager.efficiency != null ? `×${villager.efficiency}` : '';
+
+  const dutyTile = assignedTile || (
+    villager.assignedTileId && Array.isArray(state && state.tiles)
+      ? state.tiles.find((t) => t.id === villager.assignedTileId) || null
+      : null
+  );
+  const isAssigned = Boolean(dutyTile || villager.assignedTileId);
+
+  let dutyCls = 'idle';
+  let dutyLabel = '闲置待命';
+  if (isSick) {
+    dutyCls = 'sick';
+    dutyLabel = `病休调养（余 ${villager.sickTerms} 节）`;
+  } else if (dutyTile) {
+    dutyCls = 'busy';
+    dutyLabel = `在岗 · ${dutyTile.id} ${stripParen(dutyTile.name)}`;
+  } else if (villager.assignedTileId) {
+    dutyCls = 'busy';
+    dutyLabel = `在岗 · ${villager.assignedTileId}`;
+  }
+
+  const selTile = selectedTile || (
+    state && state.selectedTileId && Array.isArray(state.tiles)
+      ? state.tiles.find((t) => t.id === state.selectedTileId) || null
+      : null
+  );
+  const selWorkersCount = typeof selectedTileWorkersCount === 'number'
+    ? selectedTileWorkersCount
+    : (selTile && Array.isArray(state && state.villagers)
+      ? state.villagers.filter((v) => v.assignedTileId === selTile.id).length
+      : 0);
+  const canAssignSelected = Boolean(
+    selTile &&
+    selTile.fog !== 'shrouded' &&
+    (selTile.maxWorkers || 0) > 0 &&
+    selWorkersCount < selTile.maxWorkers &&
+    !isSick &&
+    villager.assignedTileId !== selTile.id
+  );
+
+  const specRowHtml = spec && spec.def
+    ? `
+      <div class="vc-spec-row">
+        <span class="vc-spec-badge" style="--spec-c:${spec.def.color}" title="${escapeHtml(`${spec.name}（${spec.def.effectLabel}）· ${spec.def.desc}`)}">
+          <span class="vc-spec-ico" aria-hidden="true">${spec.def.icon}</span>
+          <span>${escapeHtml(spec.name)}</span>
+        </span>
+        <span class="vc-spec-stars tabular" title="${escapeHtml(`${stars}星·${spec.title}，系数 ×${spec.mult.toFixed(2)}`)}">${starsText}</span>
+        <div class="vc-spec-exp-wrap" title="${escapeHtml(isMaxStar ? '已达 5 星满级熟练度' : `对口岗位每干满 1 节气 +1 经验（${expText}）`)}">
+          <div class="vc-spec-exp-track"><div class="vc-spec-exp-fill ${isMaxStar ? 'maxed' : ''}" style="width:${expPct}%"></div></div>
+          <span class="vc-spec-exp-val tabular">${expText}</span>
+        </div>
+      </div>`
+    : '';
+
+  const actionBtns = [];
+  if (isAssigned) {
+    actionBtns.push(
+      `<button id="vc-btn-unassign" class="vc-act-btn btn-primary" data-action="unassign" data-villager="${escapeHtml(villager.id)}">${icon('zoom-out', { size: 13 })}<span>调回休整</span></button>`
+    );
+    if (canAssignSelected) {
+      actionBtns.push(
+        `<button id="vc-btn-assign" class="vc-act-btn" data-action="assign" data-villager="${escapeHtml(villager.id)}" data-tile="${escapeHtml(selTile.id)}">${icon('workers', { size: 13 })}<span>调往 ${escapeHtml(selTile.id)}</span></button>`
+      );
+    }
+    actionBtns.push(
+      `<button id="vc-btn-ledger" class="vc-act-btn" data-action="open-drawer" data-drawer="ledger">${icon('tab-ledger', { size: 13 })}<span>打开账本</span></button>`
+    );
+  } else {
+    if (canAssignSelected) {
+      actionBtns.push(
+        `<button id="vc-btn-assign" class="vc-act-btn btn-green" data-action="assign" data-villager="${escapeHtml(villager.id)}" data-tile="${escapeHtml(selTile.id)}">${icon('workers', { size: 13 })}<span>派往 ${escapeHtml(selTile.id)} ${escapeHtml(stripParen(selTile.name))}</span></button>`
+      );
+      actionBtns.push(
+        `<button id="vc-btn-ledger" class="vc-act-btn" data-action="open-drawer" data-drawer="ledger">${icon('tab-ledger', { size: 13 })}<span>打开账本派工</span></button>`
+      );
+    } else {
+      actionBtns.push(
+        `<button id="vc-btn-ledger" class="vc-act-btn btn-primary" data-action="open-drawer" data-drawer="ledger">${icon('tab-ledger', { size: 13 })}<span>打开账本派工</span></button>`
+      );
+    }
+  }
+  actionBtns.push(
+    `<button id="vc-btn-close" class="vc-act-btn vc-act-close" data-action="close-villager-card"><span>关闭</span></button>`
+  );
+
+  const portraitSvg = renderVillagerPortraitSvg(villager, {
+    size: mobile ? 52 : 58,
+    className: 'vc-portrait-svg'
+  });
+
+  const cardCls = [
+    'villager-card',
+    enterAnim ? 'enter-anim' : '',
+    stamZone === 'sick' ? 'is-sick' : stamZone === 'low' ? 'is-low-stam' : ''
+  ].filter(Boolean).join(' ');
+
+  return `
+    <div id="villager-card" class="${cardCls}" data-villager-id="${escapeHtml(villager.id)}" role="region" aria-label="社员人物卡片 · ${escapeHtml(villager.name || '社员')}">
+      <div class="vc-head">
+        <div class="vc-portrait-frame tier-${escapeHtml(tier)}" aria-hidden="true">
+          ${portraitSvg}
+        </div>
+        <div class="vc-identity">
+          <div class="vc-title-row">
+            <strong class="vc-name">${escapeHtml(villager.name || '社员')}</strong>
+            <span class="vc-role-pill tier-${escapeHtml(tier)}">${escapeHtml(roleLabel)}</span>
+            <span class="vc-age-pill">${escapeHtml(ageLabel)}</span>
+            ${effText ? `<span class="vc-eff tabular" title="劳动效率">${effText}</span>` : ''}
+          </div>
+          ${specRowHtml}
+          ${bioText ? `<p class="vc-bio" title="${escapeHtml(bioText)}">${escapeHtml(bioText)}</p>` : ''}
+        </div>
+        <button id="vc-btn-close-x" class="vc-close-btn" data-action="close-villager-card" title="关闭" aria-label="关闭">${icon('close', { size: 14 })}</button>
+      </div>
+      <div class="vc-metrics">
+        <div class="vc-stam-wrap" title="当前体力">
+          <span class="vc-metric-k">体力</span>
+          <div class="vc-stam-track"><div class="vc-stam-fill ${stamZone}" style="width:${isSick ? 100 : stamPct}%"></div></div>
+          <span class="vc-stam-val tabular ${stamZone}">${isSick ? `${icon('status-sick', { size: 11 })}病休` : `${stamPct}%`}</span>
+        </div>
+        <div class="vc-meta-pills">
+          <span class="vc-duty-pill ${dutyCls}">${escapeHtml(dutyLabel)}</span>
+          <span class="vc-wp-pill tabular" title="累计工分">${icon('workpoints', { size: 11 })}<span>${wpFloor}分</span></span>
+        </div>
+      </div>
+      <div class="vc-actions">
+        ${actionBtns.join('')}
+      </div>
+    </div>`;
+}
+

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-27T02:11:03.496Z",
+  "updatedAt": "2026-12-27T02:33:33.182Z",
   "items": [
     {
       "id": "evo-perf-01",
@@ -270,7 +270,7 @@
       "title": "3D 场景点击社员直接弹出人物卡片与悬停名牌",
       "perspective": "visual",
       "kind": "explore",
-      "status": "open",
+      "status": "done",
       "severity": "medium",
       "expectedGain": 4,
       "riskCost": 2,
@@ -295,9 +295,11 @@
         "与建筑点击/相机拖拽互不冲突"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 3,
+      "source": "seed",
+      "completedRound": 3,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-balance-01",
@@ -342,7 +344,7 @@
       "title": "AI 多策略跑局数值平衡校准（加工产出、自动化门槛与节气收益曲线）",
       "perspective": "balance",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 5.2,
       "riskCost": 1.7,
@@ -375,9 +377,11 @@
         "加工、自动化、订单与节气系统实际激活率较基线提升"
       ],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "seed"
+      "attempts": 1,
+      "lastTouchedRound": 3,
+      "source": "seed",
+      "completedRound": 3,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "evo-player-01",
@@ -696,7 +700,7 @@
       "title": "公社订单前期刷新与完工频次偏高（单局均 56.5 单）",
       "perspective": "balance",
       "kind": "exploit",
-      "status": "open",
+      "status": "done",
       "severity": "high",
       "expectedGain": 3.6,
       "riskCost": 1.5,
@@ -722,9 +726,11 @@
       "rationale": "短时间内连续交付数十单使工分与声望快速封顶（100），削弱了中后期加工品高奖订单的稀缺价值。；[balance] deliverOrder 每次交付后立刻 refillOrders 导致同节气无限连刷数十单并瞬间封顶声望 100；改为节气推进统一补单或设每节气补单上限。；[balance] deliverOrder 瞬时 refillOrders 导致单局均 54.67 单且首年声望封顶 100；改为节气推进统一补单并回调常规单声望系数。",
       "acceptanceCriteria": [],
       "createdRound": 0,
-      "attempts": 0,
-      "lastTouchedRound": 0,
-      "source": "evaluator"
+      "attempts": 1,
+      "lastTouchedRound": 3,
+      "source": "evaluator",
+      "completedRound": 3,
+      "lastOutcome": "ACCEPT"
     },
     {
       "id": "perf_large_source_modules",

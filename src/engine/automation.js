@@ -5,6 +5,7 @@
 //   自动交付公社订单通过 hooks.deliverOrder(state, orderId) 注入，零耦合 orders.js
 
 import { WORKSHOP_KINDS } from '../data/processing.js';
+import { getGrainSafetyReserve } from './processing.js';
 import { getVillagerSpecialty, getAssignFitScore } from './specialties.js';
 import {
   getMilestones,
@@ -435,8 +436,8 @@ export function runAutomationOnTermAdvance(state, hooks = {}) {
     report.scorer.rate = rate;
 
     if (scr.options.workpointDividend && rate > 0) {
-      const baseWp = Math.max(50, Math.min(400, Number(state.seasonWorkpoints) || 0));
-      const bonusWp = Math.max(3, Math.round(baseWp * rate));
+      const baseWp = Math.max(20, Math.min(70, Math.round((Number(state.seasonWorkpoints) || 0) * 0.25)));
+      const bonusWp = Math.max(2, Math.round(baseWp * rate));
       state.workpoints = (state.workpoints || 0) + bonusWp;
       state.seasonWorkpoints = (state.seasonWorkpoints || 0) + bonusWp;
       report.scorer.bonusWorkpoints = bonusWp;
@@ -499,6 +500,14 @@ export function runAutomationOnTermAdvance(state, hooks = {}) {
         if (!order || !order.id) continue;
         if (typeof hooks.isOrderDeliverable === 'function' && !hooks.isOrderDeliverable(state, order)) {
           continue;
+        }
+        // 原粮类订单校验交付后余粮 >= 动态口粮留底线，防止保管员自动把救命口粮交空
+        if (order.req && (order.req.kind === 'grain' || order.req.kind === 'crop')) {
+          const needGrain = Math.max(0, Number(order.req.amount) || 0);
+          const reserve = getGrainSafetyReserve(state);
+          if ((state.grain || 0) - needGrain < reserve) {
+            continue;
+          }
         }
         const prevToast = state.lastToast;
         const res = hooks.deliverOrder(state, order.id);

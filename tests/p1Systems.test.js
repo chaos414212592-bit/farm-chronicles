@@ -12,6 +12,7 @@ import {
 } from '../src/data/processing.js';
 import {
   ensureProcessingState,
+  getGrainSafetyReserve,
   tickProcessingDay,
   sellProcessedGood,
   convertFlourToGrain,
@@ -586,4 +587,122 @@ test('P1 processing workshops integrate with high-reward commune good orders and
   assert.equal(autoRes.keeper.deliveredOrders.some((d) => d.id === oBasket.id), true);
   assert.equal(s.goods.baskets, 2);
 });
+
+test('grain safety reserve pauses grain-consuming workshops and guards keeper auto-delivery against draining emergency food', () => {
+  const s = createInitialState();
+  const reserve10 = getGrainSafetyReserve(s);
+  assert.ok(reserve10 >= 180, `10-pop grain reserve should be >= 180, got ${reserve10}`);
+
+  // Labor contest raises reserve by 1.15x
+  s.contest.active = true;
+  const reserveContest = getGrainSafetyReserve(s);
+  assert.ok(reserveContest > reserve10, 'active labor contest should increase grain safety reserve');
+  s.contest.active = false;
+
+  // Setup all 3 workshops with workers
+  const mill = addUnlockedTile(s, { id: 'M_RES', type: 'mill', kind: 'mill', worldX: -20, worldZ: 10 });
+  const press = addUnlockedTile(s, { id: 'O_RES', type: 'oil_press', kind: 'oil_press', worldX: -28, worldZ: 10 });
+  const bamboo = addUnlockedTile(s, { id: 'BS_RES', type: 'bamboo_shop', kind: 'bamboo_shop', worldX: -36, worldZ: 10 });
+  assignVillager(s, 'v3', mill.id);
+  assignVillager(s, 'v4', mill.id);
+  assignVillager(s, 'v6', press.id);
+  assignVillager(s, 'v7', press.id);
+  assignVillager(s, 'v8', bamboo.id);
+  assignVillager(s, 'v9', bamboo.id);
+
+  // Set grain right at reserve + 20: enough for raw cost (40 / 35), but spending would dip below reserve!
+  s.grain = reserve10 + 20;
+  s.manure = 5;
+  s.workpoints = 200;
+  const grainStart = s.grain;
+
+  for (let d = 0; d < 8; d++) tickProcessingDay(s);
+
+  assert.equal(s.grain, grainStart, 'mill & oil_press must not drain grain below safety reserve');
+  assert.equal(mill.pausedByGrainReserve, true, 'mill should flag pausedByGrainReserve');
+  assert.equal(press.pausedByGrainReserve, true, 'oil_press should flag pausedByGrainReserve');
+  assert.equal(mill.processStatus, 'no_input');
+  assert.equal(press.processStatus, 'no_input');
+  assert.equal(s.goods.flour, 0);
+  assert.equal(s.goods.oil, 0);
+  assert.ok(s.goods.baskets >= 6, 'non-grain bamboo_shop should continue producing normally');
+  assert.equal(bamboo.pausedByGrainReserve, false);
+
+  const summaryPaused = getProcessingSummary(s);
+  assert.equal(summaryPaused.grainReserve, reserve10);
+  assert.equal(summaryPaused.workshops.find((w) => w.id === mill.id).pausedByGrainReserve, true);
+
+  // Replenish grain above reserve + inputs -> mill & oil_press automatically resume and clear pausedByGrainReserve
+  s.grain = reserve10 + 300;
+  for (let d = 0; d < 8; d++) tickProcessingDay(s);
+  assert.equal(mill.pausedByGrainReserve, false);
+  assert.equal(press.pausedByGrainReserve, false);
+  assert.ok(s.goods.flour >= 25, 'mill should resume producing flour once grain exceeds reserve');
+  assert.ok(s.goods.oil >= 15, 'oil_press should resume producing oil once grain exceeds reserve');
+  assert.ok(s.grain >= reserve10, 'remaining grain must stay at or above safety reserve');
+
+  // Keeper auto-delivery must skip grain/crop orders that would breach safety reserve, while still delivering non-grain orders
+  addUnlockedTile(s, { id: 'F3_RES', type: 'field', kind: 'field', gx: -22, gz: 4, worldX: -40, worldZ: 12 });
+  s.workpoints = 500;
+  assert.equal(unlockAutomationRole(s, 'keeper').ok, true);
+  assert.equal(toggleAutomationOption(s, 'keeper', 'autoDeliverOrders', true).ok, true);
+
+  const templateId = s.orderBoard.orders[0].templateId;
+  const grainOrder = {
+    id: 'ord_reserve_grain',
+    templateId,
+    title: '原粮征购单',
+    issuer: '红星公社',
+    req: { kind: 'grain', amount: 120 },
+    reward: { workpoints: 30, reputation: 2 },
+    progress: 0,
+    best: 0,
+    expiresAtTerm: 10
+  };
+  const cropOrder = {
+    id: 'ord_reserve_crop',
+    templateId,
+    title: '小麦交售单',
+    issuer: '红星公社',
+    req: { kind: 'crop', cropIds: ['wheat'], amount: 100 },
+    reward: { workpoints: 35, reputation: 2 },
+    progress: 120,
+    best: 0,
+    expiresAtTerm: 10
+  };
+  const goodOrder = {
+    id: 'ord_reserve_good',
+    templateId,
+    title: '竹筐统购单',
+    issuer: '公社供销社',
+    req: { kind: 'good', goodId: 'baskets', amount: 4 },
+    reward: { workpoints: 20, reputation: 2 },
+    progress: 0,
+    best: 0,
+    expiresAtTerm: 10
+  };
+  s.goods.baskets = 6;
+  s.grain = reserve10 + 50; // enough to technically deliver 120/100, but would drop below reserve10!
+  s.orderBoard.orders = [grainOrder, cropOrder, goodOrder];
+
+  const reportGuarded = runAutomationOnTermAdvance(s, {
+    deliverOrder,
+    isOrderDeliverable: (st, o) => getOrderProgress(st, o).deliverable
+  });
+  assert.equal(reportGuarded.keeper.deliveredOrders.some((d) => d.id === 'ord_reserve_grain'), false, 'keeper must skip grain order breaching reserve');
+  assert.equal(reportGuarded.keeper.deliveredOrders.some((d) => d.id === 'ord_reserve_crop'), false, 'keeper must skip crop order breaching reserve');
+  assert.equal(reportGuarded.keeper.deliveredOrders.some((d) => d.id === 'ord_reserve_good'), true, 'keeper should still deliver non-grain order');
+  assert.ok(s.grain >= reserve10, 'grain must remain above reserve after guarded auto-delivery');
+
+  // Once grain is plentiful above reserve + 220, keeper delivers both grain and crop orders cleanly
+  s.grain = reserve10 + 300;
+  const reportSafe = runAutomationOnTermAdvance(s, {
+    deliverOrder,
+    isOrderDeliverable: (st, o) => getOrderProgress(st, o).deliverable
+  });
+  assert.equal(reportSafe.keeper.deliveredOrders.some((d) => d.id === 'ord_reserve_grain'), true);
+  assert.equal(reportSafe.keeper.deliveredOrders.some((d) => d.id === 'ord_reserve_crop'), true);
+  assert.ok(s.grain >= reserve10, 'grain stays above reserve even after delivering both orders');
+});
+
 

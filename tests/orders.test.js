@@ -16,6 +16,8 @@ import {
   BASE_ORDER_SLOTS,
   MAX_ORDER_SLOTS,
   ORDER_EXPIRE_REPUTATION_PENALTY,
+  NON_CONSUMING_ORDER_KINDS,
+  ORDER_DELIVERY_COOLDOWN_TERMS,
   REPUTATION_TIERS,
   ensureOrdersState,
   getOrderSlots,
@@ -110,7 +112,7 @@ test('order generation scales quantities with year and population and respects 3
   assert.equal(state.orderBoard.orders.length, MAX_ORDER_SLOTS);
 });
 
-test('deliverOrder deducts inventory, grants rewards, records harvest progress, and refills board', () => {
+test('deliverOrder deducts inventory, grants rewards, records harvest progress, and leaves slots empty until next term', () => {
   const state = createInitialState();
   const grainTpl = getOrderTemplate('aid_brother_team');
   const cropTpl = getOrderTemplate('summer_levy_wheat');
@@ -123,7 +125,7 @@ test('deliverOrder deducts inventory, grants rewards, records harvest progress, 
   const oYield = createOrderFromTemplate(state, yieldTpl, () => 0.5);
   state.orderBoard.orders = [oGrain, oCrop, oManure, oYield];
 
-  // 1. 口粮单：库存不足时拦截，足够时扣口粮并发工分与声望
+  // 1. 口粮单：库存不足时拦截，足够时扣口粮并发工分与声望，且同节气不立即补满
   state.grain = oGrain.req.amount - 1;
   assert.equal(deliverOrder(state, oGrain.id).ok, false);
 
@@ -132,6 +134,8 @@ test('deliverOrder deducts inventory, grants rewards, records harvest progress, 
   const repBefore = state.reputation;
   const resGrain = deliverOrder(state, oGrain.id);
   assert.equal(resGrain.ok, true);
+  assert.equal(resGrain.added.length, 0);
+  assert.equal(state.orderBoard.orders.length, 3);
   assert.equal(state.grain, 500 - oGrain.req.amount);
   assert.equal(state.workpoints, wpBefore + oGrain.reward.workpoints);
   assert.equal(state.reputation, repBefore + oGrain.reward.reputation);
@@ -155,20 +159,30 @@ test('deliverOrder deducts inventory, grants rewards, records harvest progress, 
   delete state.offlineQuiet;
   assert.equal(oCrop.progress, beforeQuiet + 60);
 
-  // 交付农家肥单：扣农家肥，发余粮/工分/声望
+  // 交付农家肥单：扣农家肥，发余粮/工分/声望；槽位继续空出
   state.manure = 5;
   const grainBeforeManure = state.grain;
   const resManure = deliverOrder(state, oManure.id);
   assert.equal(resManure.ok, true);
+  assert.equal(resManure.added.length, 0);
+  assert.equal(state.orderBoard.orders.length, 2);
   assert.equal(state.manure, 5 - oManure.req.amount);
   assert.equal(state.grain, grainBeforeManure + oManure.reward.grain);
 
-  // 交付高产竞赛单：达标不扣库存
+  // 交付高产竞赛单：达标不扣库存；同节气仍剩 1 张未交单
   oYield.best = oYield.req.amount;
   const grainBeforeYield = state.grain;
   const resYield = deliverOrder(state, oYield.id);
   assert.equal(resYield.ok, true);
+  assert.equal(resYield.added.length, 0);
+  assert.equal(state.orderBoard.orders.length, 1);
   assert.equal(state.grain, grainBeforeYield);
+
+  // 推进一节气后，onOrdersTermAdvance 自动补齐空出的槽位
+  state.totalTermsElapsed += 1;
+  const adv = onOrdersTermAdvance(state, () => 0.5);
+  assert.ok(adv.added.length > 0);
+  assert.equal(state.orderBoard.orders.length, getOrderSlots(state));
 });
 
 test('abandonOrder rerolls for free once per solar term without reputation penalty', () => {
@@ -427,3 +441,61 @@ test('processed-good orders: 20 total templates (5 good), workshop gating, 15%-3
   assert.equal(sDeliv.orderBoard.orders.some((o) => o.id.startsWith('bad_good_')), false);
 });
 
+test('same-term consecutive deliveries do not refill infinitely, abandonOrder swaps 1-for-1, and cooldowns/rewards are balanced', () => {
+  const state = createInitialState();
+  state.grain = 900;
+  state.workpoints = 300;
+  state.manure = 10;
+
+  const o1 = createOrderFromTemplate(state, getOrderTemplate('aid_brother_team'), () => 0.5);
+  const o2 = createOrderFromTemplate(state, getOrderTemplate('commune_waterworks'), () => 0.5);
+  const o3 = createOrderFromTemplate(state, getOrderTemplate('spring_manure'), () => 0.5);
+  state.orderBoard.orders = [o1, o2, o3];
+
+  // 同节气连续交付全部 3 单：槽位逐一空出（3 -> 2 -> 1 -> 0），绝不无限即时刷新
+  const r1 = deliverOrder(state, o1.id);
+  assert.equal(r1.ok, true);
+  assert.equal(r1.added.length, 0);
+  assert.equal(state.orderBoard.orders.length, 2);
+
+  // 空出 1 槽时调用 abandonOrder：仅立即 1 换 1 替换目标单，不趁机补满已交付的空槽
+  const rSwap = abandonOrder(state, o2.id, () => 0.4);
+  assert.equal(rSwap.ok, true);
+  assert.ok(rSwap.replacement && rSwap.replacement.id !== o2.id);
+  assert.equal(state.orderBoard.orders.length, 2);
+
+  // 继续交付剩余订单直至同节气清空
+  const r3 = deliverOrder(state, o3.id);
+  assert.equal(r3.ok, true);
+  assert.equal(state.orderBoard.orders.length, 1);
+
+  // 即便同节气中途重载（再次调用 ensureOrdersState），已初始化任务板也不会提前补满
+  ensureOrdersState(state);
+  assert.equal(state.orderBoard.orders.length, 1);
+
+  // 推进一节气：onOrdersTermAdvance 自动补齐空槽，且刚交付的模板进入冷却不会立即重复刷出
+  state.totalTermsElapsed += 1;
+  const adv = onOrdersTermAdvance(state, () => 0.5);
+  assert.ok(adv.added.length > 0);
+  assert.equal(state.orderBoard.orders.length, getOrderSlots(state));
+  const idsAfterRefill = new Set(state.orderBoard.orders.map((o) => o.templateId));
+  assert.equal(idsAfterRefill.has('aid_brother_team'), false);
+  assert.equal(idsAfterRefill.has('spring_manure'), false);
+  assert.ok(state.orderBoard.templateCooldowns.aid_brother_team > state.totalTermsElapsed);
+
+  // 验证 15 条常规单声望曲线回调至 [2, 4]，无消耗指标单冷却长于加工高奖单
+  const regularTemplates = ORDER_TEMPLATES.filter((t) => t.req && t.req.kind !== 'good');
+  assert.equal(regularTemplates.length, 15);
+  for (const tpl of regularTemplates) {
+    assert.ok(
+      tpl.reward.reputation >= 2 && tpl.reward.reputation <= 4,
+      `${tpl.id} reputation ${tpl.reward.reputation} should be within [2, 4]`
+    );
+  }
+  for (const kind of NON_CONSUMING_ORDER_KINDS) {
+    assert.ok(
+      ORDER_DELIVERY_COOLDOWN_TERMS[kind] > ORDER_DELIVERY_COOLDOWN_TERMS.good,
+      `non-consuming kind ${kind} cooldown must exceed processed-good cooldown`
+    );
+  }
+});

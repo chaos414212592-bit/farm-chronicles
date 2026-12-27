@@ -154,6 +154,22 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+const VILLAGER_HOVER_THROTTLE_MS = 80;
+
+/**
+ * 递归沿父链查找带 userData.villagerId 的社员根节点（供 3D Raycaster 拾取与悬停复用）
+ */
+export function findVillagerRootFromObject(obj) {
+  let cur = obj;
+  while (cur) {
+    if (cur.userData && cur.userData.villagerId) {
+      return { villagerId: cur.userData.villagerId, root: cur };
+    }
+    cur = cur.parent;
+  }
+  return null;
+}
+
 export class FarmWorld3D {
   constructor(canvas, callbacks) {
     this.canvas = canvas;
@@ -234,6 +250,10 @@ export class FarmWorld3D {
     this.canalCurve = null;
 
     this.selectedTileId = null;
+    this.selectedVillagerId = null;
+    this._selectedVillagerRef = null;
+    this._hoveredVillagerId = null;
+    this._lastVillagerHoverTs = 0;
     this._lightTarget = null;
     this._lightInitialized = false;
     this.weatherMode = 'none';
@@ -300,6 +320,11 @@ export class FarmWorld3D {
     this._tmpDummy = new THREE.Object3D();
     this._tmpColor = new THREE.Color();
     this._groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this._villagerRayHits = [];
+    this._villagerWorldPos = new THREE.Vector3();
+    this._villagerHeadPos = new THREE.Vector3();
+    this._tmpVillagerMatch = { villagerId: null, root: null, hit: null };
+    this._villagerHoverPayload = { villagerId: null, screenX: 0, screenY: 0 };
 
     this._bindControls();
     this._onResize();
@@ -415,6 +440,39 @@ export class FarmWorld3D {
     this.hoverRing.visible = false;
     this.hoverRing.renderOrder = 1;
     this.fxRoot.add(this.hoverRing);
+
+    // 社员脚下温和选中光环（零重建、跟随通勤社员实时移动）
+    const vSelGroup = new THREE.Group();
+    const vOuterGeo = new THREE.RingGeometry(0.46, 0.58, 36);
+    vOuterGeo.rotateX(-Math.PI / 2);
+    this._villagerSelOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xd93829,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const vOuterMesh = new THREE.Mesh(vOuterGeo, this._villagerSelOuterMat);
+    vOuterMesh.renderOrder = 2;
+    vSelGroup.add(vOuterMesh);
+
+    const vInnerGeo = new THREE.RingGeometry(0.30, 0.46, 36);
+    vInnerGeo.rotateX(-Math.PI / 2);
+    this._villagerSelInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xffd166,
+      transparent: true,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const vInnerMesh = new THREE.Mesh(vInnerGeo, this._villagerSelInnerMat);
+    vInnerMesh.position.y = -0.008;
+    vInnerMesh.renderOrder = 1;
+    vSelGroup.add(vInnerMesh);
+
+    vSelGroup.visible = false;
+    this.villagerSelectionRing = vSelGroup;
+    this.fxRoot.add(this.villagerSelectionRing);
   }
 
   _initTapRipples() {
@@ -927,6 +985,8 @@ export class FarmWorld3D {
     this._zeroVelocity();
     this.selectionRing.visible = false;
     this.hoverRing.visible = false;
+    if (this.villagerSelectionRing) this.villagerSelectionRing.visible = false;
+    this._clearHoveredVillager();
 
     const found = findNearestValidSpot(activeState, typeId, this.outdoorCam.tx, this.outdoorCam.tz, 0);
     let initGx = 0;
@@ -1001,6 +1061,8 @@ export class FarmWorld3D {
     this._zeroVelocity();
     this.selectionRing.visible = false;
     this.hoverRing.visible = false;
+    if (this.villagerSelectionRing) this.villagerSelectionRing.visible = false;
+    this._clearHoveredVillager();
 
     const rotStep = ((tile.rotStep || 0) % 4 + 4) % 4;
     let initGx = tile.gx;
@@ -1060,6 +1122,8 @@ export class FarmWorld3D {
     this._zeroVelocity();
     this.selectionRing.visible = false;
     this.hoverRing.visible = false;
+    if (this.villagerSelectionRing) this.villagerSelectionRing.visible = false;
+    this._clearHoveredVillager();
 
     const g = worldToGrid(this.outdoorCam.tx, this.outdoorCam.tz, 1, 1, 0);
     const clamped = this._clampGridForFootprint(g.gx, g.gz, 1, 1);
@@ -1160,27 +1224,166 @@ export class FarmWorld3D {
   setSelectedTile(tileId) {
     this.selectedTileId = tileId || null;
     if (!tileId || this._isPlacementMode()) {
-      this.selectionRing.visible = false;
+      if (this.selectionRing) this.selectionRing.visible = false;
       return;
     }
     const p = this.entityPosMap.get(tileId);
     if (!p) {
-      this.selectionRing.visible = false;
+      if (this.selectionRing) this.selectionRing.visible = false;
       return;
     }
     const baseY = getTerrainHeight(p.x, p.z);
-    this.selectionRing.position.set(p.x, baseY + 0.24, p.z);
-    this.selectionRing.userData.baseR = p.r;
-    this.selectionRing.scale.set(p.r, 1, p.r);
-    this.selectionRing.visible = true;
-    if (this.hoverRing.visible && this.hoverRing.userData.tileId === tileId) {
+    if (this.selectionRing) {
+      this.selectionRing.position.set(p.x, baseY + 0.24, p.z);
+      this.selectionRing.userData.baseR = p.r;
+      this.selectionRing.scale.set(p.r, 1, p.r);
+      this.selectionRing.visible = true;
+    }
+    if (this.hoverRing && this.hoverRing.visible && this.hoverRing.userData.tileId === tileId) {
       this.hoverRing.visible = false;
     }
   }
 
+  _findVillagerObjectById(villagerId) {
+    if (!villagerId) return null;
+    const list = this.animRefs && this.animRefs.villagers;
+    if (!Array.isArray(list) || list.length === 0) return null;
+    for (let i = 0; i < list.length; i++) {
+      const fig = list[i];
+      if (fig && fig.userData && fig.userData.villagerId === villagerId) {
+        return fig;
+      }
+    }
+    return null;
+  }
+
+  _clearHoveredVillager() {
+    if (this._hoveredVillagerId != null) {
+      this._hoveredVillagerId = null;
+      if (this.callbacks && this.callbacks.onHoverVillager) {
+        this.callbacks.onHoverVillager(null);
+      }
+    }
+  }
+
+  _pickVillagerHit(clientX, clientY, outMatch) {
+    const list = this.animRefs && this.animRefs.villagers;
+    if (!Array.isArray(list) || list.length === 0 || !this.raycaster) return null;
+    this._setRayFromClient(clientX, clientY);
+    const hits = this._villagerRayHits || (this._villagerRayHits = []);
+    hits.length = 0;
+    this.raycaster.intersectObjects(list, true, hits);
+    for (let i = 0; i < hits.length; i++) {
+      const h = hits[i];
+      if (!h || !h.object) continue;
+      const found = findVillagerRootFromObject(h.object);
+      if (found && found.root && found.root.visible !== false) {
+        const res = outMatch || { villagerId: null, root: null, hit: null };
+        res.villagerId = found.villagerId;
+        res.root = found.root;
+        res.hit = h;
+        return res;
+      }
+    }
+    return null;
+  }
+
+  _projectVillagerHeadScreen(root, fallbackX, fallbackY, outPayload) {
+    const wp = this._villagerWorldPos || (this._villagerWorldPos = new THREE.Vector3());
+    const hp = this._villagerHeadPos || (this._villagerHeadPos = new THREE.Vector3());
+    if (root && typeof root.getWorldPosition === 'function' && this.camera && this.canvas) {
+      root.getWorldPosition(wp);
+      hp.set(wp.x, wp.y + 1.92, wp.z).project(this.camera);
+      const w = this.canvas.clientWidth;
+      const h = this.canvas.clientHeight;
+      if (hp.z <= 1 && w > 0 && h > 0 && Number.isFinite(hp.x) && Number.isFinite(hp.y)) {
+        outPayload.screenX = (hp.x * 0.5 + 0.5) * w;
+        outPayload.screenY = (-hp.y * 0.5 + 0.5) * h;
+        return true;
+      }
+    }
+    outPayload.screenX = fallbackX;
+    outPayload.screenY = fallbackY;
+    return false;
+  }
+
+  setSelectedVillager(villagerId) {
+    this.selectedVillagerId = villagerId || null;
+    this._selectedVillagerRef = null;
+    if (!this.selectedVillagerId || this._isPlacementMode() || this.mode !== 'outdoor') {
+      if (this.villagerSelectionRing) this.villagerSelectionRing.visible = false;
+      return;
+    }
+    const fig = this._findVillagerObjectById(this.selectedVillagerId);
+    if (!fig) {
+      if (this.villagerSelectionRing) this.villagerSelectionRing.visible = false;
+      return;
+    }
+    this._selectedVillagerRef = fig;
+    if (this.selectionRing) this.selectionRing.visible = false;
+    if (this.villagerSelectionRing) {
+      const wp = this._villagerWorldPos || (this._villagerWorldPos = new THREE.Vector3());
+      if (typeof fig.getWorldPosition === 'function') {
+        fig.getWorldPosition(wp);
+      } else {
+        wp.copy(fig.position);
+      }
+      const gy = getTerrainHeight(wp.x, wp.z);
+      this.villagerSelectionRing.position.set(wp.x, Math.max(gy, wp.y) + 0.08, wp.z);
+      this.villagerSelectionRing.scale.set(1, 1, 1);
+      this.villagerSelectionRing.visible = true;
+    }
+  }
+
+  focusVillager(villagerId, { uiOffsetY = 0.08, uiOffsetX = 0, onlyIfOccluded = true, zoom = false } = {}) {
+    const fig = this._findVillagerObjectById(villagerId);
+    if (!fig || !this.outdoorCam || !this.camera || !this.canvas) return false;
+    const wp = this._villagerWorldPos || (this._villagerWorldPos = new THREE.Vector3());
+    if (typeof fig.getWorldPosition === 'function') {
+      fig.getWorldPosition(wp);
+    } else {
+      wp.copy(fig.position);
+    }
+    const baseY = Math.max(0, getTerrainHeight(wp.x, wp.z));
+    const cam = this.outdoorCam;
+
+    if (onlyIfOccluded) {
+      const scr = this.projectToScreen(this._tmpVec.set(wp.x, Math.max(baseY, wp.y) + 1.0, wp.z));
+      const w = Math.max(1, this.canvas.clientWidth);
+      const h = Math.max(1, this.canvas.clientHeight);
+      const isMobile = w <= 768;
+      const leftSafe = Math.max(56, w * 0.08);
+      const rightSafe = w - Math.max(56, w * 0.08) - (uiOffsetX < 0 ? Math.abs(uiOffsetX) * w * 1.45 : 0);
+      const topSafe = isMobile ? 148 : 88;
+      const bottomSafe = h - (isMobile ? 210 : 180) - (uiOffsetY > 0 ? uiOffsetY * h * 1.1 : 0);
+      if (scr && scr.x >= leftSafe && scr.x <= rightSafe && scr.y >= topSafe && scr.y <= bottomSafe) {
+        return true;
+      }
+    }
+
+    this._zeroVelocity();
+    const isPortrait = this.canvas.clientWidth < this.canvas.clientHeight;
+    const dist = zoom ? Math.min(cam.targetDist, isPortrait ? 26 : 22) : cam.targetDist;
+    if (zoom) cam.targetDist = dist;
+
+    const fovRad = THREE.MathUtils.degToRad(this.camera.fov);
+    const visH = 2 * dist * Math.tan(fovRad * 0.5);
+    const visW = visH * this.camera.aspect;
+    const shiftTowardCam = (uiOffsetY * visH) / Math.max(0.45, Math.sin(cam.targetPitch));
+    const shiftRight = -uiOffsetX * visW;
+    const sinY = Math.sin(cam.targetYaw);
+    const cosY = Math.cos(cam.targetYaw);
+
+    cam.targetTx = clamp(wp.x + sinY * shiftTowardCam + cosY * shiftRight, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
+    cam.targetTz = clamp(wp.z + cosY * shiftTowardCam - sinY * shiftRight, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);
+    cam.targetTy = Math.max(0, getTerrainHeight(cam.targetTx, cam.targetTz));
+    return true;
+  }
+
   spawnTapRipple(worldPos, isHit = true) {
-    if (!worldPos) return;
-    const slot = this.tapRipples[this._rippleCursor];
+    if (!worldPos || !Array.isArray(this.tapRipples) || this.tapRipples.length === 0) return;
+    const slot = this.tapRipples[this._rippleCursor || 0];
+    if (!slot) return;
     this._rippleCursor = (this._rippleCursor + 1) % this.tapRipples.length;
     const groundY = getTerrainHeight(worldPos.x, worldPos.z);
     slot.mesh.position.set(worldPos.x, groundY + 0.26, worldPos.z);
@@ -1508,6 +1711,7 @@ export class FarmWorld3D {
       } catch {
         // ignore synthetic / unsupported pointer capture
       }
+      this._clearHoveredVillager();
       this._zeroVelocity();
       this._lastMoveTs = performance.now();
       activePointers.set(e.pointerId, {
@@ -1578,8 +1782,9 @@ export class FarmWorld3D {
     });
 
     this.canvas.addEventListener('pointerleave', () => {
-      this.hoverRing.visible = false;
+      if (this.hoverRing) this.hoverRing.visible = false;
       this._hoveredInteriorId = null;
+      this._clearHoveredVillager();
     });
 
     // 外部标签拖动穿透监听器
@@ -1662,9 +1867,10 @@ export class FarmWorld3D {
     return true;
   }
 
-  _updateHoverCursor(clientX, clientY) {
+  _updateHoverCursor(clientX, clientY, nowMs) {
     if (this.mode === 'interior' && this.interiorScene) {
-      this.hoverRing.visible = false;
+      this._clearHoveredVillager();
+      if (this.hoverRing) this.hoverRing.visible = false;
       let hits = this._raycast(clientX, clientY, this.interiorScene);
       let hitAction = hits.find((h) => h.object.userData.interiorAction);
       if (!hitAction) {
@@ -1677,7 +1883,8 @@ export class FarmWorld3D {
     }
 
     if (this._isPlacementMode()) {
-      this.hoverRing.visible = false;
+      this._clearHoveredVillager();
+      if (this.hoverRing) this.hoverRing.visible = false;
       this._ghostFollowCenter = false;
       if (this._raycastGroundPoint(clientX, clientY, this._tmpVec2)) {
         this._snapWorldToPreviewGrid(this._tmpVec2.x, this._tmpVec2.z);
@@ -1687,6 +1894,35 @@ export class FarmWorld3D {
       } else {
         this.canvas.style.cursor = (this._placement && this._placement.valid) ? 'crosshair' : 'not-allowed';
       }
+      return;
+    }
+
+    if (this._pointerCount > 0) return;
+
+    // 桌面悬停优先做 80ms 节流、零堆分配社员 Raycaster 检测
+    const now = typeof nowMs === 'number'
+      ? nowMs
+      : (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+    const lastTs = this._lastVillagerHoverTs || 0;
+    if (now - lastTs >= VILLAGER_HOVER_THROTTLE_MS) {
+      this._lastVillagerHoverTs = now;
+      const vMatch = this._pickVillagerHit(clientX, clientY, this._tmpVillagerMatch);
+      if (vMatch) {
+        this._hoveredVillagerId = vMatch.villagerId;
+        this.canvas.style.cursor = 'pointer';
+        if (this.hoverRing) this.hoverRing.visible = false;
+        const payload = this._villagerHoverPayload || (this._villagerHoverPayload = { villagerId: null, screenX: 0, screenY: 0 });
+        payload.villagerId = vMatch.villagerId;
+        this._projectVillagerHeadScreen(vMatch.root, clientX, clientY, payload);
+        if (this.callbacks && this.callbacks.onHoverVillager) {
+          this.callbacks.onHoverVillager(payload);
+        }
+        return;
+      }
+      this._clearHoveredVillager();
+    } else if (this._hoveredVillagerId != null) {
+      this.canvas.style.cursor = 'pointer';
+      if (this.hoverRing) this.hoverRing.visible = false;
       return;
     }
 
@@ -1762,6 +1998,35 @@ export class FarmWorld3D {
         }
       }
       return;
+    }
+
+    // 室外点击：仅左键或触控生效（防止右键旋镜误触社员或地块）
+    if (pointerType === 'mouse' && button !== 0) return;
+
+    // 优先轻量 Raycaster 检测 3D 社员
+    const vMatch = this._pickVillagerHit(clientX, clientY, this._tmpVillagerMatch);
+    if (vMatch) {
+      this._clearHoveredVillager();
+      const wp = this._villagerWorldPos || (this._villagerWorldPos = new THREE.Vector3());
+      if (vMatch.root && typeof vMatch.root.getWorldPosition === 'function') {
+        vMatch.root.getWorldPosition(wp);
+      } else if (vMatch.hit && vMatch.hit.point) {
+        wp.copy(vMatch.hit.point);
+      }
+      if (typeof this.spawnTapRipple === 'function' && Array.isArray(this.tapRipples) && this.tapRipples.length > 0) {
+        this.spawnTapRipple(wp, true);
+      }
+      this.setSelectedVillager(vMatch.villagerId);
+      this.focusVillager(vMatch.villagerId, { uiOffsetY: 0.08, onlyIfOccluded: true, zoom: false });
+      if (this.callbacks && this.callbacks.onSelectVillager) {
+        this.callbacks.onSelectVillager(vMatch.villagerId);
+      }
+      return;
+    }
+
+    // 未命中社员，清除社员光环并照常走地块/建筑拾取
+    if (this.selectedVillagerId) {
+      this.setSelectedVillager(null);
     }
 
     // 先测可视建筑网格保证高建筑透视精准，未命中则回落到宽容命中盒（零漏点）
@@ -1858,6 +2123,7 @@ export class FarmWorld3D {
     this.disposeGroup(this.nodesRoot);
     this.disposeGroup(this.hitRoot);
     this.animRefs = this._createEmptyAnimRefs();
+    this._selectedVillagerRef = null;
 
     tiles.forEach((tile) => {
       const sel = state.selectedTileId === tile.id && !!hasSelection && this.mode === 'outdoor';
@@ -1883,6 +2149,11 @@ export class FarmWorld3D {
 
     // 同步持久 3D 选中环状态（建造/搬迁/拆路模式下自动隐藏）
     this.setSelectedTile(hasSelection && this.mode === 'outdoor' ? state.selectedTileId : null);
+    if (this.selectedVillagerId && this.mode === 'outdoor' && !this._isPlacementMode()) {
+      this.setSelectedVillager(this.selectedVillagerId);
+    } else if (this.villagerSelectionRing) {
+      this.villagerSelectionRing.visible = false;
+    }
 
     // 若正处于建造/搬迁/拆路模式，同步最新 state 并刷新虚影校验状态
     if (this._isPlacementMode() && this._placement) {
@@ -2189,6 +2460,8 @@ export class FarmWorld3D {
     this.interiorTileId = tileId;
     this._zeroVelocity();
     if (this.hoverRing) this.hoverRing.visible = false;
+    if (this.villagerSelectionRing) this.villagerSelectionRing.visible = false;
+    this._clearHoveredVillager();
 
     const isPortrait = this.canvas.clientWidth < this.canvas.clientHeight;
     const targetDist = isPortrait ? 19.5 : 15.5;
@@ -2791,6 +3064,35 @@ export class FarmWorld3D {
         this.selectionRing.scale.set(r, 1, r);
         this._selRingMat.opacity = 0.78 + wave * 0.18;
         this._selInnerMat.opacity = 0.24 + wave * 0.12;
+      }
+
+      if (this.villagerSelectionRing) {
+        if (this.selectedVillagerId && this.mode === 'outdoor' && !this._isPlacementMode()) {
+          let fig = this._selectedVillagerRef;
+          if (!fig || !fig.parent) {
+            fig = this._findVillagerObjectById(this.selectedVillagerId);
+            this._selectedVillagerRef = fig;
+          }
+          if (fig && fig.visible !== false) {
+            fig.getWorldPosition(this._villagerWorldPos);
+            const gy = getTerrainHeight(this._villagerWorldPos.x, this._villagerWorldPos.z);
+            this.villagerSelectionRing.position.set(
+              this._villagerWorldPos.x,
+              Math.max(gy, this._villagerWorldPos.y) + 0.08,
+              this._villagerWorldPos.z
+            );
+            const vWave = Math.sin(timeSec * 4.6);
+            const vSc = 1 + vWave * 0.06;
+            this.villagerSelectionRing.scale.set(vSc, 1, vSc);
+            this._villagerSelOuterMat.opacity = 0.76 + vWave * 0.18;
+            this._villagerSelInnerMat.opacity = 0.24 + vWave * 0.10;
+            this.villagerSelectionRing.visible = true;
+          } else {
+            this.villagerSelectionRing.visible = false;
+          }
+        } else if (this.villagerSelectionRing.visible) {
+          this.villagerSelectionRing.visible = false;
+        }
       }
 
       if (this._isPlacementMode() && this._placement && this.buildOverlayRoot.visible) {

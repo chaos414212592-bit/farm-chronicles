@@ -47,3 +47,6 @@
 
 - **Round 2 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+3.61`，涉及任务：`evo-player-04`(player)、`evo-perf-01`(perf)、`evo-visual-04`(visual)）
   - Round 2 经验：Vite 8 下通过 rolldownOptions.output.codeSplitting 将 three.core 与 three.module 双核分包即可彻底消除 >500KB 警告；将 initialState.js 归入 game-engine chunk 可避免 data↔engine 循环依赖。
+
+- **Round 3 · 2026-12-27 · ACCEPT（经验沉淀）**（总分变化 `+3.86`，涉及任务：`evo-balance-02`(balance)、`balance_order_inflation`(balance)、`evo-visual-06`(visual)）
+  - Round 3 经验：无头 AI 数值调优须同步检查既有单测预算（如 simulation.test.js 1965 研发预算与 p1Systems.test.js 500 粮出货测例），并为热路径方法避免每 tick 全量重算以守住 6 局模拟 <2.5s 预算；自动加工与自动交单必须共享动态口粮留底线，否则极易把扩建期余粮抽穿。
