@@ -279,7 +279,6 @@ const UNUSED_THREE_TYPE_FLAGS = new Set([
 
 const UNUSED_UNIFORMS_LIB_KEYS = new Set([
   'specularmap',
-  'envmap',
   'aomap',
   'lightmap',
   'normalmap',

@@ -296,3 +296,22 @@ test('compact icons.js expands every SVG cleanly with zero residual tokens and p
   assert.match(icon('unknown-fallback-name'), /<circle cx="10" cy="10" r="2\.2"/);
 });
 
+test('vite bundle slimming preserves UniformsLib.envmap dfgLUT for Desktop HD PCFShadowMap WebGL2 rendering', () => {
+  const viteCfg = readRepoFile('vite.config.js');
+  const m = viteCfg.match(/UNUSED_UNIFORMS_LIB_KEYS\s*=\s*new Set\(\[([\s\S]*?)\]\)/);
+  assert.ok(m, 'Expected UNUSED_UNIFORMS_LIB_KEYS in vite.config.js');
+  assert.doesNotMatch(
+    m[1],
+    /['"]envmap['"]/,
+    'UniformsLib.envmap holds dfgLUT required by MeshStandardMaterial; stripping it causes sampler unit 0 collision (GL_INVALID_OPERATION 1282) with PCFShadowMap'
+  );
+  const distAssetsDir = path.join(REPO_ROOT, 'dist', 'assets');
+  if (fs.existsSync(distAssetsDir)) {
+    const vendorThree = fs.readdirSync(distAssetsDir).find((f) => f.startsWith('vendor-three-') && !f.startsWith('vendor-three-core-') && f.endsWith('.js'));
+    assert.ok(vendorThree, 'Expected built vendor-three chunk');
+    const code = fs.readFileSync(path.join(distAssetsDir, vendorThree), 'utf8');
+    assert.match(code, /dfgLUT:\{value:null\}/, 'Built vendor-three chunk must preserve dfgLUT:{value:null} inside UniformsLib.envmap');
+  }
+});
+
+
